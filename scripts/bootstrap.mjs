@@ -5,7 +5,8 @@
 //   npm run bootstrap -- --url https://…           push, deploy to the team's Qovery project, migrate, seed, smoke test
 //   options: --repo owner/name (create the GitHub remote if none)  --live (one real model call through the server)
 //            --skip-push  --skip-deploy (e.g. when Qovery redeploys on push by itself)
-// Qovery and Claude on Amazon Bedrock are mandatory at the hack: there is no other deploy target.
+//            --skip-db (the deployed database isn't reachable from this laptop: the container sets it up at start)
+// Qovery is the only deploy target. The model is Claude through the hackathon gateway (HACKATHON_AI_* on the service).
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
@@ -79,13 +80,14 @@ else
   });
 
 // 2. Database: we take a connection string (Supabase in Paris, or what the Qovery environment provides).
-//    Schema and seed run before the deploy, so the new server starts against tables that exist.
-await step("database: schema and seed", () => {
-  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is empty in .env (pooled connection string)");
-  run("node", ["db/cli.ts", "migrate"], { capture: true });
-  run("node", ["db/cli.ts", "seed"], { capture: true });
-  return `schema "${process.env.DB_SCHEMA || "app"}"`;
-});
+//    Tables, and the demo data if it is empty, before the deploy. The container runs the same setup at start, so
+//    this step only matters when the database is reachable from here; a second run never resets the demo state.
+if (flag("skip-db")) skip("database", "--skip-db (the container sets it up at start)");
+else
+  await step("database: tables, and demo data if empty", () => {
+    if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is empty in .env (pooled connection string), or pass --skip-db");
+    return run("node", ["db/cli.ts", "setup"], { capture: true }).split("\n")[0];
+  });
 
 // 3. Deploy
 if (dry || flag("skip-deploy")) skip("deploy", dry ? "dry run" : "--skip-deploy");
@@ -116,7 +118,7 @@ if (flag("live"))
     if (!m.ok) throw new Error(`${m.provider ?? "?"}: ${m.reason ?? res.status}`);
     return `${m.provider} answered in ${m.ms} ms`;
   });
-else skip("live model", "pass --live (the server's MODEL_PROVIDER, key and MODEL_NAME)");
+else skip("live model", "pass --live (one real call through the gateway, with the server's HACKATHON_AI_* values)");
 
 // 5. Addresses
 summary();

@@ -37,7 +37,7 @@ Tests that need Postgres read `TEST_DATABASE_URL` and are skipped without it. CI
 | `apps/mobile` | Expo SDK 58 app, Expo Router in `src/app`. Use `npx expo install <pkg>`; check versioned docs at docs.expo.dev/versions/v58.0.0, not memory |
 | `apps/web` | Next.js 16: `app/api/*` routes, `/screen` (big screen, 1280×720), `/desk`, `/` landing, `/api/health` |
 | `packages/shared` | Zod schemas (the shared types), the typed client, `usePoll` (2 s) |
-| `packages/core` | Pure functions: the clock (`now()`, wall clock, `DEMO_NOW`), the model calls (text and images) and the stub provider. The real model is Claude on Amazon Bedrock (`MODEL_PROVIDER=bedrock`); deploys go to Qovery only |
+| `packages/core` | Pure functions: the clock (`now()`, wall clock, `DEMO_NOW`), the model calls (text and images) and the stub provider. The real model is Claude on Amazon Bedrock through the hackathon gateway (`HACKATHON_AI_BASE_URL`, `HACKATHON_AI_KEY`; set up in `apps/web/src/server/model.ts`); deploys go to Qovery only |
 | `db/` | `schema.sql`, migrate / seed / reset; plain Postgres via `DATABASE_URL` + `DB_SCHEMA` |
 | `packs/<idea>/` | The idea: specs, seed, design notes. Base code never imports a pack by name |
 | `.agents/skills/` | `brief`, `decompose`, `scaffold` (Codex: `$brief`; Claude Code: `/brief`) |

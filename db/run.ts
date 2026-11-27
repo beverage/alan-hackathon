@@ -37,6 +37,18 @@ export async function seed(sql: Sql): Promise<void> {
   }
 }
 
+/**
+ * What a deployed server runs at start: the tables every time, the demo data only into an empty database.
+ * A fresh database (a new Qovery preview, whose database is cloned empty) gets seeded; a restart during the demo keeps its state.
+ */
+export async function setup(sql: Sql, schema: string): Promise<"seeded" | "kept"> {
+  await migrate(sql, schema);
+  const users = (await sql`select count(*)::int as n from app_user`)[0]?.n ?? 0;
+  if (users > 0) return "kept";
+  await seed(sql);
+  return "seeded";
+}
+
 export async function reset(sql: Sql, schema: string): Promise<void> {
   await sql.unsafe(`drop schema if exists "${schema}" cascade`);
   await migrate(sql, schema);

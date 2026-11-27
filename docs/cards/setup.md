@@ -11,7 +11,7 @@ npm install                  # about a minute; also turns on the pre-commit guar
 cp .env.example .env
 ```
 
-Fill `.env` with the values Alex hands over **in person (AirDrop), never in the chat**. Locally, `MODEL_PROVIDER=stub` is fine; the team's Bedrock key is shared by the app and costs the team's $150, so use it only when you test a real model call. Then set your own `DB_SCHEMA` so your data doesn't collide with anyone's, and build it:
+Fill `.env` with the values Alex hands over **in person (AirDrop), never in the chat**. Locally, keep `MODEL_PROVIDER=stub`; the team's AI key (`HACKATHON_AI_KEY`) is shared by the app and costs the team's $150, so remove that line only when you test a real model call. Then set your own `DB_SCHEMA` so your data doesn't collide with anyone's, and build it:
 
 ```
 DB_SCHEMA=<your first name>   # in .env, lowercase

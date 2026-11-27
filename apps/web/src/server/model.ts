@@ -1,8 +1,11 @@
-// Picks the model provider from MODEL_PROVIDER. Moving the model is a change of environment values, never of code.
-//   bedrock    Claude on Amazon Bedrock, the hackathon's model (mandatory for the submission). MODEL_API_KEY holds the
-//              team's AI key (a Bedrock API key), or leave it empty to use the host's AWS credentials.
-//   anthropic  an Anthropic-compatible endpoint: the direct API, or a gateway if MODEL_BASE_URL is set.
-//   stub       deterministic answers (default): tests, local work without a key, the first smoke test.
+// Picks the model provider from the environment. Moving the model is a change of environment values, never of code.
+//   anthropic  an Anthropic-compatible endpoint. With a base URL it is the hackathon gateway (Claude on Amazon Bedrock,
+//              the team's key): the Qovery challenge's own names HACKATHON_AI_BASE_URL and HACKATHON_AI_KEY work as
+//              they are, and MODEL_BASE_URL / MODEL_API_KEY override them. Without one, the direct Anthropic API.
+//   bedrock    Bedrock itself, bypassing the gateway. MODEL_API_KEY holds a Bedrock API key, or leave it empty to use
+//              the host's AWS credentials. Requests this way don't show on the gateway, so they don't count for the challenge.
+//   stub       deterministic answers: tests, local work without a key, the first smoke test.
+// MODEL_PROVIDER defaults to anthropic when HACKATHON_AI_KEY is set, otherwise to stub.
 import Anthropic from "@anthropic-ai/sdk";
 import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
 import { stubProvider, type ModelRequest, type Provider } from "@base/core";
@@ -12,6 +15,29 @@ type MessagesClient = {
     create(body: Anthropic.MessageCreateParamsNonStreaming, opts?: { signal?: AbortSignal }): PromiseLike<Anthropic.Message>;
   };
 };
+
+export type ModelConfig =
+  | { kind: "stub" }
+  | { kind: "anthropic"; key: string | undefined; baseURL: string | undefined; model: string }
+  | { kind: "bedrock"; key: string | undefined; region: string | undefined; model: string | undefined };
+
+/** The SDK adds /v1/messages itself, so a gateway address given with /v1 (or a trailing slash) is trimmed. */
+function gatewayURL(url: string | undefined): string | undefined {
+  return url?.trim().replace(/\/+$/, "").replace(/\/v1$/, "") || undefined;
+}
+
+/** Reads the provider settings from the environment, without opening anything. */
+export function modelConfig(env: Record<string, string | undefined> = process.env): ModelConfig {
+  const kind = env.MODEL_PROVIDER || (env.HACKATHON_AI_KEY ? "anthropic" : "stub");
+  if (kind === "stub") return { kind };
+  if (kind === "anthropic") {
+    const baseURL = gatewayURL(env.MODEL_BASE_URL || env.HACKATHON_AI_BASE_URL);
+    const model = env.MODEL_NAME || (baseURL ? "claude-sonnet" : "claude-sonnet-5-5");
+    return { kind, key: env.MODEL_API_KEY || env.HACKATHON_AI_KEY || undefined, baseURL, model };
+  }
+  if (kind === "bedrock") return { kind, key: env.MODEL_API_KEY || undefined, region: env.AWS_REGION, model: env.MODEL_NAME };
+  throw new Error(`Unknown MODEL_PROVIDER "${kind}" (anthropic | bedrock | stub)`);
+}
 
 function content(req: ModelRequest): Anthropic.MessageParam["content"] {
   if (!req.images?.length) return req.prompt;
@@ -38,19 +64,17 @@ let cached: Provider | null = null;
 
 export function provider(): Provider {
   if (cached) return cached;
-  const kind = process.env.MODEL_PROVIDER || "stub";
-  const key = process.env.MODEL_API_KEY || undefined;
-  if (kind === "stub") cached = stubProvider();
-  else if (kind === "bedrock") {
-    const model = process.env.MODEL_NAME;
-    if (!model) throw new Error("MODEL_PROVIDER=bedrock needs MODEL_NAME: the Bedrock model or inference profile id from the team space");
-    const client = new AnthropicBedrock({ awsRegion: process.env.AWS_REGION, ...(key ? { apiKey: key } : {}), maxRetries: 0 });
-    cached = messagesProvider("bedrock", client, model);
-  } else if (kind === "anthropic") {
-    if (!key) throw new Error("MODEL_PROVIDER=anthropic needs MODEL_API_KEY");
-    const client = new Anthropic({ apiKey: key, baseURL: process.env.MODEL_BASE_URL || undefined, maxRetries: 0 });
-    cached = messagesProvider("anthropic", client, process.env.MODEL_NAME || "claude-sonnet-5-5");
-  } else throw new Error(`Unknown MODEL_PROVIDER "${kind}" (bedrock | anthropic | stub)`);
+  const c = modelConfig();
+  if (c.kind === "stub") cached = stubProvider();
+  else if (c.kind === "bedrock") {
+    if (!c.model) throw new Error("MODEL_PROVIDER=bedrock needs MODEL_NAME: the Bedrock model or inference profile id");
+    const client = new AnthropicBedrock({ awsRegion: c.region, ...(c.key ? { apiKey: c.key } : {}), maxRetries: 0 });
+    cached = messagesProvider("bedrock", client, c.model);
+  } else {
+    if (!c.key) throw new Error("MODEL_PROVIDER=anthropic needs HACKATHON_AI_KEY (the team key) or MODEL_API_KEY");
+    const client = new Anthropic({ apiKey: c.key, baseURL: c.baseURL, maxRetries: 0 });
+    cached = messagesProvider(c.baseURL ? "gateway" : "anthropic", client, c.model);
+  }
   return cached;
 }
 

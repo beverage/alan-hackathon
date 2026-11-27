@@ -21,7 +21,8 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /repo/apps/web/.next/standalone ./
 COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
-# Schema runner, so the container can migrate its own database: docker run ... node db/cli.ts migrate
+# Schema runner: at start the container sets up its own database (see CMD), so a deploy or a Qovery preview,
+# whose database is cloned empty, needs nothing run from a laptop
 COPY --from=build /repo/db ./db
 COPY --from=build /repo/pack.config.ts ./pack.config.ts
 COPY --from=build /repo/packs ./packs
@@ -29,4 +30,6 @@ COPY --from=build /repo/node_modules/postgres ./node_modules/postgres
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
-CMD ["node", "apps/web/server.js"]
+# With a database: tables, and the demo data if it is empty (a restart keeps the demo state). A failed setup stops
+# the container, so the reason shows in the deploy logs instead of a server that answers without tables.
+CMD ["sh", "-c", "if [ -n \"$DATABASE_URL\" ]; then node db/cli.ts setup || exit 1; fi; exec node apps/web/server.js"]
