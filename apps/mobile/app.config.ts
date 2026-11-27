@@ -12,8 +12,8 @@ import { join } from "node:path";
 const rootEnv = join(__dirname, "..", "..", ".env");
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
-const NAME = "Hack Base"; // rename here, once, when the product has a name
-const BUNDLE_ID = "com.alexbeverage.hackbase";
+const NAME = "4kthisrepo"; // rename here, once, when the product has a name
+const BUNDLE_ID = "com.4kthisrepo";
 const variant = process.env.APP_VARIANT === "development" ? "development" : "demo";
 const dev = variant === "development";
 
@@ -29,11 +29,11 @@ const projectId = process.env.EAS_PROJECT_ID; // set after `eas init` (Alex, bef
 
 const config: ExpoConfig = {
   name: dev ? `${NAME} Dev` : NAME,
-  slug: "hack-base",
+  slug: "4kthisrepo",
   version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
-  scheme: dev ? "hackbase-dev" : "hackbase",
+  scheme: dev ? "team4kthisrepo-dev" : "team4kthisrepo",
   userInterfaceStyle: "light",
   runtimeVersion: { policy: "appVersion" }, // bump `version` if the native module list ever changes
   ios: {

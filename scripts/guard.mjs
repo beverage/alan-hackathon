@@ -71,9 +71,9 @@ export function decide(payload, { branch, lock, now = Date.now() } = {}) {
   const secretFile = writtenPaths(input).find(isSecretFile);
   if (secretFile) return `Blocked: agents don't write ${secretFile}. Ask the person to fill it in from .env.example.`;
   if (branch === "main" && !process.env.GUARD_ALLOW_MAIN)
-    return "Blocked: don't edit on main. Work in your own worktree and branch: `git worktree add ../hack-<task> -b <you>/<task>`, then open a PR.";
+    return "Blocked: don't edit on main. Work in your own worktree and branch: `git worktree add ../4kthisrepo-<task> -b <task>`, then open a PR.";
   if (lock && payload.session_id && lock.session !== payload.session_id && now - lock.at < LOCK_TTL_MS)
-    return "Blocked: another agent session edited this checkout in the last 10 minutes. One session per worktree: `git worktree add ../hack-<task> -b <you>/<task>` and start this session there. If no other session is running, delete .git/agent-session.json (or the worktree's) and retry.";
+    return "Blocked: another agent session edited this checkout in the last 10 minutes. One session per worktree: `git worktree add ../4kthisrepo-<task> -b <task>` and start this session there. If no other session is running, delete .git/agent-session.json (or the worktree's) and retry.";
   return null;
 }
 

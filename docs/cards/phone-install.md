@@ -1,6 +1,6 @@
 # Phone install card
 
-Builds happen on Alex's Mac (Xcode, free Apple account), installs go by cable. Two installs per phone: **Hack Base Dev** (development, loads code from a laptop) and **Hack Base** (demo, carries its own code, takes over-the-air updates). Rehearse on Alex's iPhone tonight and correct this card from what happened.
+Builds happen on Alex's Mac (Xcode, free Apple account), installs go by cable. Two installs per phone: **4kthisrepo Dev** (development, loads code from a laptop) and **4kthisrepo** (demo, carries its own code, takes over-the-air updates). Rehearse on Alex's iPhone tonight and correct this card from what happened.
 
 ## Once, tonight (Alex)
 
@@ -16,15 +16,15 @@ Builds happen on Alex's Mac (Xcode, free Apple account), installs go by cable. T
 3. Install the development build: `npm run ios:dev -w @base/mobile` (pick the phone if asked).
 4. Install the demo build: `npm run ios:demo -w @base/mobile`.
 5. If an app won't open: Settings → General → VPN & Device Management → trust the developer. The phone must be online.
-6. Open **Hack Base** → Settings: read the build label. Press "Check for update now".
-7. Open **Hack Base Dev** while `npm run dev:mobile` runs on a laptop on the same hotspot (or `-- --tunnel`).
+6. Open **4kthisrepo** → Settings: read the build label. Press "Check for update now".
+7. Open **4kthisrepo Dev** while `npm run dev:mobile` runs on a laptop on the same hotspot (or `-- --tunnel`).
 
 **If Xcode refuses the phone** ("maximum number of registered devices"): the phone's owner signs in with their own Apple ID in Xcode on Alex's Mac (they need the password and will get a two-factor code), and that phone gets the app under a different bundle identifier: set `BUNDLE_ID` in `app.config.ts` on a local, uncommitted change for that one build.
 
 ## At 17:00 (the pin)
 
 1. `EXPO_PUBLIC_API_URL=https://<pinned host> npm run update:demo -w @base/mobile`
-2. On each phone: open **Hack Base**, "Check for update now", read the build label.
+2. On each phone: open **4kthisrepo**, "Check for update now", read the build label.
 3. All three labels match, or the phone that differs gets a cable reinstall of the demo build.
 4. Kyrylo runs the demo script on the phones against the hosted API.
 

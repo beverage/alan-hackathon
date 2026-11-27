@@ -1,5 +1,5 @@
 # The web app (API + pages) as one long-running server, for Qovery on AWS or any container host.
-# Build from the repo root:  docker build -t hack-web .   Run:  docker run -p 3000:3000 --env-file .env hack-web
+# Build from the repo root:  docker build -t 4kthisrepo-web .   Run:  docker run -p 3000:3000 --env-file .env 4kthisrepo-web
 FROM node:22-alpine AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./

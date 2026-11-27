@@ -25,9 +25,9 @@ Front end only? You can skip the database and point pages and the phone at the d
 ## 2. Work on a branch, one agent session per worktree
 
 ```
-git switch -c <you>/<task>                               # your first task, in your clone
-git worktree add ../hack-<task2> -b <you>/<task2>       # a second agent session in parallel, next to your clone
-cd ../hack-<task2> && npm install && cp ../hack/.env .env   # ../hack = your main clone
+git switch -c <task>                               # your first task, in your clone
+git worktree add ../4kthisrepo-<task2> -b <task2>       # a second agent session in parallel, next to your clone
+cd ../4kthisrepo-<task2> && npm install && cp ../4kthisrepo/.env .env   # ../4kthisrepo = your main clone
 ```
 
 The guard hooks refuse edits on `main`, a second agent session in the same checkout, `.env` writes, and anything that looks like a key. When done: `git push -u origin HEAD`, `gh pr create --fill`, merge when CI is green. Pull `main` often.
