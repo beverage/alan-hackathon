@@ -1,0 +1,38 @@
+import { useEffect, useState } from "react";
+import { Link, Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { Text } from "react-native";
+import { loadApiUrl } from "../lib/api.ts";
+import { loadUser } from "../lib/session.ts";
+import { colors } from "../lib/ui.tsx";
+
+export default function RootLayout() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void Promise.all([loadApiUrl(), loadUser()]).finally(() => setReady(true));
+  }, []);
+  if (!ready) return null;
+  return (
+    <>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.bg },
+          headerTintColor: colors.fg,
+          headerRight: () => (
+            <Link href="/settings">
+              <Text style={{ color: colors.accent }}>Settings</Text>
+            </Link>
+          ),
+        }}
+      >
+        <Stack.Screen name="index" options={{ title: "Who is this phone?" }} />
+        <Stack.Screen name="notes/index" options={{ title: "Notes" }} />
+        <Stack.Screen name="notes/[id]" options={{ title: "Note" }} />
+        <Stack.Screen name="scan" options={{ title: "Scan" }} />
+        <Stack.Screen name="record" options={{ title: "Hold to talk" }} />
+        <Stack.Screen name="settings" options={{ title: "Settings", headerRight: () => null }} />
+      </Stack>
+    </>
+  );
+}

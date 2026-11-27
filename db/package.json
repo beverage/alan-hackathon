@@ -1,0 +1,11 @@
+{
+  "name": "@base/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./client.ts"
+  },
+  "dependencies": {
+    "postgres": "^4.1.1"
+  }
+}

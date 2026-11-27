@@ -1,0 +1,25 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+.worktrees/
+.claude/worktrees/
+.claude/settings.local.json
+
+# Expo (native folders are generated: never edit them by hand)
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/.expo/
+apps/mobile/expo-env.d.ts
+apps/web/next-env.d.ts
+
+# Created by `npm install` (prepare): Claude Code reads skills here, Codex reads .agents/skills
+.claude/skills
+
+# Private datasets (the Thryve wearable data must never be shared or published): keep them here, load into Postgres
+data/

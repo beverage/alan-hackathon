@@ -1,0 +1,25 @@
+{
+  "name": "@base/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.1.3",
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@base/core": "*",
+    "@base/db": "*",
+    "@base/shared": "*",
+    "next": "^16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0"
+  }
+}

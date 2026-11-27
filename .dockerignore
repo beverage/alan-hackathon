@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+**/.next
+apps/mobile
+!apps/mobile/package.json
+.git
+.env
+.env.*
+!.env.example
+.worktrees
+docs
+data

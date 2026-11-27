@@ -1,0 +1,31 @@
+{
+  "name": "hack-base",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "db"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks; chmod +x .githooks/* scripts/*.mjs; ln -sfn ../.agents/skills .claude/skills; true",
+    "dev:web": "npm run dev -w @base/web",
+    "dev:mobile": "npm run start -w @base/mobile",
+    "typecheck": "tsc -p packages/shared && tsc -p packages/core && tsc -p db && tsc -p apps/web && tsc -p apps/mobile",
+    "test": "vitest run",
+    "guard": "node scripts/guard.mjs --all",
+    "db:migrate": "node db/cli.ts migrate",
+    "db:seed": "node db/cli.ts seed",
+    "db:reset": "node db/cli.ts reset",
+    "build:web": "npm run build -w @base/web",
+    "bootstrap": "node scripts/bootstrap.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

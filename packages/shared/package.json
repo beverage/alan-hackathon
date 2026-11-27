@@ -1,0 +1,15 @@
+{
+  "name": "@base/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./poll": "./src/poll.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "react": "*"
+  }
+}

@@ -1,0 +1,44 @@
+// Schema, seed and reset, used by the CLI, the bootstrap command and the tests.
+import { readFile } from "node:fs/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+import { pack } from "../pack.config.ts";
+import type { Sql } from "./client.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+export const demoUsers = [
+  { id: "u1", name: "Demo member A", role: "member" },
+  { id: "u2", name: "Demo member B", role: "member" },
+  { id: "u3", name: "Demo member C", role: "member" },
+  { id: "s1", name: "Demo staff", role: "staff" },
+] as const;
+
+export async function migrate(sql: Sql, schema: string): Promise<string[]> {
+  const files = ["db/schema.sql", ...pack.schema];
+  await sql.unsafe(`create schema if not exists "${schema}"`);
+  for (const f of files) {
+    const text = await readFile(join(root, f), "utf8");
+    await sql.begin(async (tx) => {
+      await tx.unsafe(`set local search_path to "${schema}"`);
+      await tx.unsafe(text);
+    });
+  }
+  return files;
+}
+
+export async function seed(sql: Sql): Promise<void> {
+  for (const u of demoUsers) {
+    await sql`insert into app_user ${sql(u)} on conflict (id) do update set name = excluded.name, role = excluded.role`;
+  }
+  if (pack.seed) {
+    const mod = (await import(pathToFileURL(join(root, pack.seed)).href)) as { seed: (sql: Sql) => Promise<void> };
+    await mod.seed(sql);
+  }
+}
+
+export async function reset(sql: Sql, schema: string): Promise<void> {
+  await sql.unsafe(`drop schema if exists "${schema}" cascade`);
+  await migrate(sql, schema);
+  await seed(sql);
+}

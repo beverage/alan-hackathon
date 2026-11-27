@@ -1,0 +1,48 @@
+# AGENTS.md
+
+Read this page, then your spec, then the code you touch. Claude Code and Codex both read this file.
+
+## What this repo is
+
+A hackathon base: an Expo phone app (iPhone), a Next.js web app that holds the API and the big-screen pages, one Postgres, and a model layer. It is idea-free. The idea lives in `packs/<idea>/`: specs, seed data, design notes, fixtures. **Specs live in `packs/<idea>/specs.md`.** Which pack is active is set in `pack.config.ts`.
+
+## Five rules
+
+1. **Done means run.** Every change names the check that proves it (a test, or a run on the phone or the big screen). Report each as *passed*, *passed on simulation*, or *not run*. Run `npm run typecheck && npm test` before saying done.
+2. **One agent session per worktree, never on main.** `git worktree add ../hack-<task> -b <you>/<task>` (a sibling folder, not inside the repo: Metro would see two apps), then `npm install` there, work there, open a PR, CI must pass. The guard hooks enforce this, and block secrets.
+3. **Secrets live in `.env` (filled by a person) or the host's settings.** Never in files, commands, commits or chat. Agents don't write `.env`. Private datasets (the Thryve wearable data) stay in `data/`: never committed, never in the image; load what's needed into Postgres with a seed script.
+4. **The model suggests, plain code checks.** Every model call goes through `extract`, `rank` or `reply` in `@base/core` (timeout 8 s, fallback, schema check). Counts, checks, streaks, money and safety rules are plain code. Fixed sentences (safety lines, refusals) come from a `sentences()` table, never from the model.
+5. **Copy the working slice.** Schema in `packages/shared/src/schemas.ts` → logic in `apps/web/src/server/` → route in `apps/web/app/api/` → client method in `packages/shared/src/client.ts` → screen that polls with `usePoll`. One test per layer. Read `apps/web/src/server/notes.ts` once and imitate it.
+
+**Cutoffs on the day:** after 17:00 no change to API shapes and no mobile app change. A new native module (anything in `apps/mobile` that needs `expo install` of a native package) needs Alex: it means rebuilding and re-cabling three phones.
+
+## Commands
+
+```
+npm install                 # once; also turns on the git pre-commit guard
+cp .env.example .env        # then fill it in (a person, not an agent)
+npm run dev:web             # API + pages on http://localhost:3000
+npm run dev:mobile          # Metro for the development build on the phone (add -- --tunnel off home Wi-Fi)
+npm run typecheck && npm test
+npm run db:migrate | db:seed | db:reset
+npm run bootstrap -- --dry-run
+```
+
+Tests that need Postgres read `TEST_DATABASE_URL` and are skipped without it. CI provides one.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `apps/mobile` | Expo SDK 58 app, Expo Router in `src/app`. Use `npx expo install <pkg>`; check versioned docs at docs.expo.dev/versions/v58.0.0, not memory |
+| `apps/web` | Next.js 16: `app/api/*` routes, `/screen` (big screen, 1280×720), `/desk`, `/` landing, `/api/health` |
+| `packages/shared` | Zod schemas (the shared types), the typed client, `usePoll` (2 s) |
+| `packages/core` | Pure functions: the clock (`now()`, wall clock, `DEMO_NOW`), the model calls (text and images) and the stub provider. The real model is Claude on Amazon Bedrock (`MODEL_PROVIDER=bedrock`); deploys go to Qovery only |
+| `db/` | `schema.sql`, migrate / seed / reset; plain Postgres via `DATABASE_URL` + `DB_SCHEMA` |
+| `packs/<idea>/` | The idea: specs, seed, design notes. Base code never imports a pack by name |
+| `.agents/skills/` | `brief`, `decompose`, `scaffold` (Codex: `$brief`; Claude Code: `/brief`) |
+| `docs/cards/` | Setup per person, first-hour card, phone install card |
+
+## Words and wording
+
+Times are wall clock, `YYYY-MM-DDTHH:mm:ss`, no time zone, from `now()`. Every public surface carries the line "A hackathon prototype with made-up data. Not a product, not medical advice." Pack-specific wording rules are in the pack's README.

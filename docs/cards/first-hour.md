@@ -1,0 +1,59 @@
+# First-hour card (Saturday 9:00 to 11:00)
+
+Qovery and Claude on Amazon Bedrock are mandatory. Alex runs the left column alone; the other three adapt the plan to the kickoff meanwhile. Times are targets.
+
+## 9:00, Alex: the team space
+
+1. The Qovery invite arrives by email, and the team's AI key appears in the team space (hackathon2026.qovery.com).
+2. From the team space, note: the AI key, the Bedrock model ids for Claude Sonnet and Haiku, the region, and the team's Qovery project. If the key turns out to be for a gateway rather than Bedrock itself, set `MODEL_PROVIDER=anthropic` and `MODEL_BASE_URL` instead.
+3. In the Qovery project: one application from the GitHub repo, **Dockerfile** at the repo root, port **3000**, health check `/api/health`. A Postgres database there too, if Qovery offers one (otherwise the Supabase project).
+4. Phones: cable Hlib's or Kyrylo's iPhone first (see `phone-install.md`).
+
+## 10:00, Alex: bootstrap (idea-free, doesn't wait for the call)
+
+1. Laptop on the phone hotspot if the venue network is slow.
+2. `.env` holds the real values: `DATABASE_URL` (pooled), `DB_SCHEMA=app`, `MODEL_PROVIDER=bedrock`, `MODEL_API_KEY` (the team's AI key), `MODEL_NAME`, `AWS_REGION`, `APP_URL` = the Qovery address.
+3. Set the same values in the Qovery console: the application → Environment variables (the key as a secret). Never in the chat.
+4. Run it:
+   ```
+   npm run bootstrap -- --url https://<qovery address> --live
+   ```
+   It pushes (first push: add `--repo <owner>/<name>`), checks CI, deploys, migrates and seeds, smoke-tests health, the working slice and one real Bedrock call through the server, and prints the addresses.
+   If the repo is new, invite the other three so they can push: `gh api -X PUT repos/<owner>/<name>/collaborators/<their GitHub username>` (better done the night before).
+5. Post the addresses in the team chat. Open `/screen` on a laptop.
+6. Point the demo phones at the hosted API: `EXPO_PUBLIC_API_URL=https://<host> npm run update:demo -w @base/mobile`, then "Check for update now" on each phone.
+
+## 10:00 to 10:10, Hlib and Kyrylo (Sundar joins): the call
+
+Check the idea against the challenges and criteria. One person writes them into `packs/<idea>/kickoff.md`, including what Thryve presents. At 10:10: **stay, adapt or pivot.** Pivot only if challenges are mandatory and none fits, or Alan already has this.
+
+## Stay or adapt (Move Together)
+
+| Time | What |
+| --- | --- |
+| 10:10 | Alex pushes the pack: `git add packs/move-together && git commit -m "Add the Move Together pack" && git push` (HANDOFF.md and docs/handoff/ stay local unless Alex decides otherwise) |
+| 10:10 to 10:25 | `scaffold` on `packs/move-together/specs.md` (Alex's agent), adapting at most one spec |
+| 10:25 | PR merged, CI green, deploy. Phones: "Check for update now" |
+| 10:30 | **Fan out** with the lane cards in `packs/move-together/cards/` |
+
+## Pivot
+
+| Time | What |
+| --- | --- |
+| 10:10 to 10:25 | Recorded brainstorm, 15 minutes, Move Together as the default to beat. Save the transcript to `packs/<slug>/brainstorm.md` |
+| 10:25 | `brief` → `concept.md`, then one round of questions, "accept all recommendations" allowed |
+| 10:35 to 10:50 | `decompose` → `specs.md`; `scaffold` → stubs and cards. The team reads the demo script meanwhile |
+| 10:50 to 11:00 | Lanes picked, PR merged, deployed |
+| 11:00 | **Fan out** onto a base that has been live since 10:30 |
+
+## The Thryve dataset
+
+One year of synthetic wearable data for 1,000 users (steps, sleep, heart rate, VO2max). The download link and its password are in the organisers' email of 27 Nov. It must not be shared or published, and is deleted after the event. Keep it in `data/` (gitignored, kept out of the image, and refused by the commit guard), and load what the demo needs into Postgres from a laptop with a seed script. The file itself never goes into git or the container.
+
+## If something fails
+
+- **Qovery deploy fails:** ask Romaric or Morgan (Qovery) on site straight away. Meanwhile the team works against Alex's local server through the hotspot. There is no other host to fall back to.
+- **Database unreachable:** check it's the pooled string (port 6543 on Supabase), then `npm run db:migrate` by hand.
+- **Bedrock fails:** `/api/health/model` names the reason (key, model id, region). Keep `MODEL_PROVIDER=stub` on the host until it's fixed; every call has a fallback.
+- **Budget:** $150 of Bedrock for the whole team, shared by the app and any Claude Code session that uses the team key. Code with your own subscriptions, and keep the team key for the app.
+- **Push refused by the guard:** it names the file and what it found. Remove the secret; never bypass with `--no-verify`.

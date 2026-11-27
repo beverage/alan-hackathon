@@ -1,0 +1,25 @@
+{
+  "description": "Same three guards as Claude Code: no secrets in files, no key literals, one agent session per worktree and never on main. Trust them once with /hooks.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/guard.mjs\" --hook",
+            "timeout": 10,
+            "statusMessage": "Checking repo guards"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/scripts/guard.mjs\" --release", "timeout": 3 }
+        ]
+      }
+    ]
+  }
+}

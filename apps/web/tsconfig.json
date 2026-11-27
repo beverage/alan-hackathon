@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "plugins": [{ "name": "next" }],
+    "paths": { "@/*": ["./src/*"], "@packs/*": ["../../packs/*"] }
+  },
+  "include": ["next-env.d.ts", "app", "src", "test", "next.config.ts", ".next/types/**/*.ts"],
+  "exclude": ["node_modules", ".next/standalone"]
+}

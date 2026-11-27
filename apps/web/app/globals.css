@@ -1,0 +1,28 @@
+/* Neutral base styles. A pack's design replaces these; keep them small. */
+:root {
+  --bg: #fafaf7;
+  --fg: #1d1d1b;
+  --muted: #6b6b66;
+  --accent: #2f5bea;
+  --card: #ffffff;
+  --line: #e4e4de;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+main { flex: 1; padding: 32px; max-width: 960px; margin: 0 auto; width: 100%; }
+h1 { margin: 0 0 8px; }
+.muted { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 12px 0; }
+.notice { padding: 12px 32px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
+button, input, select { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); }
+button { background: var(--accent); color: white; border: 0; cursor: pointer; }
+form { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Big screen: sized for 1280 x 720 projected, readable from the back of the room */
+.screen { max-width: none; height: calc(100vh - 45px); display: grid; place-content: center; text-align: center; padding: 48px; }
+.screen .big { font-size: 64px; font-weight: 700; line-height: 1.1; }
+.screen .reply { font-size: 36px; color: var(--accent); margin-top: 24px; }
+.screen .meta { font-size: 22px; margin-top: 24px; }
