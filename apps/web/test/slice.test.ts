@@ -9,7 +9,7 @@ const url = process.env.TEST_DATABASE_URL;
 const schema = `t_web_${process.pid}`;
 
 describe.skipIf(!url)("working slice: route -> row -> model -> route", () => {
-  const admin = connect(url, schema);
+  const admin = url ? connect(url, schema) : (undefined as never); // the body runs even when skipped
 
   beforeAll(async () => {
     process.env.DATABASE_URL = url;

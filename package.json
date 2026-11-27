@@ -21,7 +21,8 @@
     "db:seed": "node db/cli.ts seed",
     "db:reset": "node db/cli.ts reset",
     "build:web": "npm run build -w @base/web",
-    "bootstrap": "node scripts/bootstrap.mjs"
+    "bootstrap": "node scripts/bootstrap.mjs",
+    "doctor": "node scripts/doctor.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

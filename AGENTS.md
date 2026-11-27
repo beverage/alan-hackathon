@@ -2,6 +2,8 @@
 
 Read this page, then your spec, then the code you touch. Claude Code and Codex both read this file.
 
+**New on this machine, or asked to set someone up?** Use the `setup` skill first (Claude Code: `/setup`; Codex: `$setup`). It runs `npm run doctor` and works through what that reports.
+
 ## What this repo is
 
 A hackathon base: an Expo phone app (iPhone), a Next.js web app that holds the API and the big-screen pages, one Postgres, and a model layer. It is idea-free. The idea lives in `packs/<idea>/`: specs, seed data, design notes, fixtures. **Specs live in `packs/<idea>/specs.md`.** Which pack is active is set in `pack.config.ts`.
@@ -26,6 +28,7 @@ npm run dev:mobile          # Metro for the development build on the phone (add 
 npm run typecheck && npm test
 npm run db:migrate | db:seed | db:reset
 npm run bootstrap -- --dry-run
+npm run doctor               # is this machine ready? add -- --full to run the type check and tests too
 ```
 
 Tests that need Postgres read `TEST_DATABASE_URL` and are skipped without it. CI provides one.
@@ -40,7 +43,7 @@ Tests that need Postgres read `TEST_DATABASE_URL` and are skipped without it. CI
 | `packages/core` | Pure functions: the clock (`now()`, wall clock, `DEMO_NOW`), the model calls (text and images) and the stub provider. The real model is Claude on Amazon Bedrock through the hackathon gateway (`HACKATHON_AI_BASE_URL`, `HACKATHON_AI_KEY`; set up in `apps/web/src/server/model.ts`); deploys go to Qovery only |
 | `db/` | `schema.sql`, migrate / seed / reset; plain Postgres via `DATABASE_URL` + `DB_SCHEMA` |
 | `packs/<idea>/` | The idea: specs, seed, design notes. Base code never imports a pack by name |
-| `.agents/skills/` | `brief`, `decompose`, `scaffold` (Codex: `$brief`; Claude Code: `/brief`) |
+| `.agents/skills/` | `setup`, `brief`, `decompose`, `scaffold` (Codex: `$brief`; Claude Code: `/brief`) |
 | `docs/cards/` | Setup per person, first-hour card, phone install card |
 
 ## Words and wording

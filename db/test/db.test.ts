@@ -7,7 +7,7 @@ const url = process.env.TEST_DATABASE_URL;
 const schema = `t_db_${process.pid}`;
 
 describe.skipIf(!url)("database layer", () => {
-  const sql = connect(url, schema);
+  const sql = url ? connect(url, schema) : (undefined as never); // the body runs even when skipped
   afterAll(async () => {
     await sql.unsafe(`drop schema if exists "${schema}" cascade`);
     await sql.end();

@@ -2,12 +2,18 @@
 
 Qovery is mandatory, and the model is Claude on Amazon Bedrock through the hackathon gateway. We take all three Qovery challenges (see below). Alex runs the left column alone; the other three adapt the plan to the kickoff meanwhile. Times are targets.
 
-## 9:00, Alex: the team space
+## 9:00, Alex: the repo, then the team space
 
-1. The Qovery invite arrives by email, and the team's AI key appears in the team space (hackathon2026.qovery.com).
-2. From the team space, note: the gateway address and the team's AI key (`HACKATHON_AI_BASE_URL`, `HACKATHON_AI_KEY`), the model names (`claude-sonnet` is the default), and the team's Qovery project.
-3. In the Qovery project (the Challenge 01 prompt does this): one application from the GitHub repo, **Dockerfile** at the repo root, port **3000**, health check `/api/health`, and a Postgres database there, or `DATABASE_URL` pointing at the Supabase project. The container creates its tables, and the demo data if the database is empty, at every start.
-4. Phones: cable Hlib's or Kyrylo's iPhone first (see `phone-install.md`).
+1. **The repo goes on GitHub first** (it stays local until now), so the other three can clone while you do the rest. On `main`, check that nothing private is tracked: `git ls-files | grep -E '^(HANDOFF\.md|docs/handoff/|packs/(move-together|_rehearsal)/)'` prints nothing, and `npm run guard` passes. Then:
+   ```
+   gh repo create <owner>/<name> --public --source . --remote origin --push
+   gh api -X PUT repos/<owner>/<name>/collaborators/<their GitHub username>   # once per teammate
+   ```
+   Post the address in the team chat. The others follow part 2 of `setup.md`. CI runs for the first time on this push.
+2. The two who haven't joined the team space yet do it now, with the team password. The Qovery invite arrives by email, and the team's AI key appears in the team space (hackathon2026.qovery.com).
+3. From the team space, note: the gateway address and the team's AI key (`HACKATHON_AI_BASE_URL`, `HACKATHON_AI_KEY`), the model names (`claude-sonnet` is the default), and the team's Qovery project.
+4. In the Qovery project (the Challenge 01 prompt does this): one application from the GitHub repo, **Dockerfile** at the repo root, port **3000**, health check `/api/health`, and a Postgres database there, or `DATABASE_URL` pointing at the Supabase project. The container creates its tables, and the demo data if the database is empty, at every start.
+5. Phones: cable Hlib's or Kyrylo's iPhone first (see `phone-install.md`).
 
 ## 10:00, Alex: bootstrap (idea-free, doesn't wait for the call)
 
@@ -18,9 +24,7 @@ Qovery is mandatory, and the model is Claude on Amazon Bedrock through the hacka
    ```
    npm run bootstrap -- --url https://<qovery address> --live
    ```
-   It pushes (first push: add `--repo <owner>/<name>`), checks CI, sets up the database (add `--skip-db` if it isn't reachable from the laptop: the container does it anyway), deploys, smoke-tests health, the working slice and one real call through the gateway, and prints the addresses. `/api/health` should name the model `gateway:claude-sonnet`.
-   If the repo is new, invite the other three so they can push: `gh api -X PUT repos/<owner>/<name>/collaborators/<their GitHub username>` (better done the night before).
-5. Post the addresses in the team chat. Open `/screen` on a laptop.
+   It pushes, checks CI, sets up the database (add `--skip-db` if it isn't reachable from the laptop: the container does it anyway), deploys, smoke-tests health, the working slice and one real call through the gateway, and prints the addresses. `/api/health` should name the model `gateway:claude-sonnet`.5. Post the addresses in the team chat. Open `/screen` on a laptop.
 6. Point the demo phones at the hosted API: `EXPO_PUBLIC_API_URL=https://<host> npm run update:demo -w @base/mobile`, then "Check for update now" on each phone.
 
 ## 10:00 to 10:10, Hlib and Kyrylo (Sundar joins): the call
@@ -31,7 +35,7 @@ Check the idea against the challenges and criteria. One person writes them into 
 
 | Time | What |
 | --- | --- |
-| 10:10 | Alex pushes the pack: `git add packs/move-together && git commit -m "Add the Move Together pack" && git push` (HANDOFF.md and docs/handoff/ stay local unless Alex decides otherwise) |
+| 10:10 | Alex pushes the pack. The folder is listed in `.git/info/exclude`, so take it off that list first: `sed -i '' '\|^/packs/move-together/$|d' .git/info/exclude && git add packs/move-together && git commit -m "Add the Move Together pack" && git push` (HANDOFF.md and docs/handoff/ stay local unless Alex decides otherwise) |
 | 10:10 to 10:25 | `scaffold` on `packs/move-together/specs.md` (Alex's agent), adapting at most one spec |
 | 10:25 | PR merged, CI green, deploy. Phones: "Check for update now" |
 | 10:30 | **Fan out** with the lane cards in `packs/move-together/cards/` |
