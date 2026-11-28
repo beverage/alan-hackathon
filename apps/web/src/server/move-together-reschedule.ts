@@ -83,8 +83,11 @@ export async function undoMove(sql: Sql, action: LoggedAction): Promise<"done" |
     await lockSlots(tx, [from, to]);
     const [own] = await tx`select 1 from booking where id=${movedBooking} and member_id=${member} and session_id=${to} for update`;
     if (!own || !await available(tx, member, to, from)) return "too_late";
-    const [s] = await tx<{date:string}[]>`select date from session_instance where id=${from}`;
-    const { candidates } = await candidatesFor(tx, member, s!.date, now(), { releasing: to, spokenCare: await latestCare(tx, member, now()) });
+    const [s] = await tx<{date:string}[]>`select s.date from session_instance s join plan p on p.member_id = ${member}
+      and p.status = 'approved' and p.activity_types @> jsonb_build_array(jsonb_build_object('activityId', s.activity))
+      where s.id = ${from} for share of p`;
+    if (!s) return "too_late";
+    const { candidates } = await candidatesFor(tx, member, s.date, now(), { releasing: to, spokenCare: await latestCare(tx, member, now()) });
     if (!candidates.some(c => c.id === from)) return "too_late";
     if (!(await book(tx, member, from, originalBooking))?.created) return "too_late";
     await unbook(tx, member, to);

@@ -99,7 +99,15 @@ describe.skipIf(!url)("member speech service", () => {
     const { undo } = await import("../src/server/move-together-act.ts");
     await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
       values ('new-sat', 'pilates', '2026-12-05', '10:00', 'Garden Hall', 'North', 2, 0, 30)`;
-    const original = (await ask("Book Pilates on Friday at 17:00")).actions[0]!;
+    const { createBooking } = await import("../src/server/move-together-bookings.ts");
+    const { feed } = await import("../src/server/move-together-feed.ts");
+    const original = { sessionId: "c08-s3@2026-12-04" };
+    await sql`delete from invitation`;
+    await sql`delete from booking where member_id = 'lea'`;
+    await createBooking(sql, { memberId: "sophie", sessionId: original.sessionId });
+    const invitations = async () => (await feed(sql, "lea", at))!.items.filter(i => i.kind === "invitation");
+    expect(await invitations()).toHaveLength(1);
+    expect(await openInvitations(sql, "lea")).toMatchObject([{ sessionId: original.sessionId }]);
     await sql`update plan set weekly_dose = 1 where member_id = 'sophie'`;
     const request = "Move my Pilates from Friday at 17:00 to Saturday at 10:00";
     expect((await ask(request + " if it rains")).actions).toEqual([]);
@@ -111,7 +119,15 @@ describe.skipIf(!url)("member speech service", () => {
     const move = (await ask(request)).actions[0]!;
     expect(move).toMatchObject({ action: "move_booking", outcome: "done", sessionId: "new-sat" });
     expect((await ask(request)).actions).toEqual([]);
+    expect(await openInvitations(sql, "lea")).toEqual([]);
+    expect(await invitations()).toEqual([]);
+    await sql`update plan set status = 'draft' where member_id = 'sophie'`;
+    expect(await undo(sql, "sophie", move.id)).toBe("too_late");
+    expect(await sql`select session_id from booking where member_id='sophie' and source='app'`).toMatchObject([{ session_id: "new-sat" }]);
+    await sql`update plan set status = 'approved' where member_id = 'sophie'`;
     expect(await undo(sql, "sophie", move.id)).toBe("done");
+    expect(await invitations()).toHaveLength(1);
+    expect(await openInvitations(sql, "lea")).toMatchObject([{ sessionId: original.sessionId }]);
     expect(await undo(sql, "sophie", move.id)).toBe("too_late");
     expect(await sql`select session_id from booking where member_id='sophie' and source='app'`).toMatchObject([{ session_id: original.sessionId }]);
     await sql`update session_instance set spots_left = 0 where id='new-sat'`;

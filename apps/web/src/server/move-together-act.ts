@@ -173,8 +173,8 @@ export async function act(sql: QuerySql, input: ActInput): Promise<ActResult | n
     text = say("logTold", { friend: friend!, message });
     // An in-app card, the only way a friend hears anything. Fixed words, no reason (check 6).
     if (d.outcome === "done")
-      await sql`insert into invitation (id, for_member, about_member, session_id, text, at)
-        values (${`inv-${randomUUID()}`}, ${input.friendId!}, ${input.memberId}, ${input.sessionId}, ${message}, ${at})`;
+      await sql`insert into invitation (id, for_member, about_member, session_id, text, at, requires_booking)
+        values (${`inv-${randomUUID()}`}, ${input.friendId!}, ${input.memberId}, ${input.sessionId}, ${message}, ${at}, ${input.message !== "cant_make"})`;
   }
 
   const line: LoggedAction = {
