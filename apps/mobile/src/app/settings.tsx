@@ -56,13 +56,13 @@ export default function Settings() {
         <Muted>Build</Muted>
         <Text selectable style={{ fontSize: 16, fontWeight: "600" }}>{label}</Text>
       </Card>
-      <Button title="Check for update now" onPress={checkForUpdate} />
+      <Button title="Check for update now" variant="secondary" onPress={checkForUpdate} />
       <Card>
         <Muted>API address</Muted>
         <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 10 }} />
       </Card>
-      <Button title="Save and test the API" onPress={testApi} />
-      {me && <Button title={`Stop acting as ${me.name}`} onPress={() => {
+      <Button title="Save and test the API" variant="secondary" onPress={testApi} />
+      {me && <Button title={`Stop acting as ${me.name}`} variant="secondary" onPress={() => {
             setUser(null);
             // Home has no back button any more: return to the picker.
             if (router.canDismiss()) router.dismissAll();

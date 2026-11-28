@@ -8,10 +8,10 @@ import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Pager, usePager } from "../lib/pager.tsx";
+import { Pager } from "../lib/pager.tsx";
 import { Mascot } from "../lib/mascot.tsx";
-import Companion from "./companion.tsx";
 import Feed from "./feed.tsx";
+import Settings from "./settings.tsx";
 import {
   Avatar,
   Berries,
@@ -34,18 +34,18 @@ import {
   Title,
 } from "../lib/ui.tsx";
 
-// Home is the middle page: the companion one swipe to the left, the feed one to the right.
+// Home is the first of three pages swiped left and right: Home, Feed, Settings. The companion is not a page: it
+// stands above the check-in bar and opens as a sheet.
 export default function Home() {
   const me = useUser();
   const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const hasSomething = Boolean(now?.moment);
   return (
     <Pager
-      start={1}
       pages={[
-        { label: "Companion", dot: hasSomething, render: () => <Companion /> },
         { label: "Home", render: () => <HomePage hasSomething={hasSomething} /> },
         { label: "Feed", render: () => <Feed /> },
+        { label: "Settings", render: () => <Settings /> },
       ]}
     />
   );
@@ -53,13 +53,12 @@ export default function Home() {
 
 function HomePage({ hasSomething }: { hasSomething: boolean }) {
   const me = useUser();
-  const pager = usePager();
   const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   // "Not this week" puts the card away here and tells the server, so that activity isn't offered again until Monday.
   // Nobody is told.
   const [putAway, setPutAway] = useState<Set<string>>(new Set());
   const book = (sessionId: string) => router.push({ pathname: "/confirm", params: { sessionId } });
-  const openCompanion = () => (pager ? pager(0) : router.push("/companion"));
+  const openCompanion = () => router.push("/companion");
   const c = theme.color;
 
   const invitations = home?.invitations.filter((i) => !putAway.has(i.id)) ?? [];
@@ -70,7 +69,13 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
   return (
     <Screen
       footer={
-        <Button
+        <View style={{ gap: 8 }}>
+          {/* The companion, lower left, right above the check-in bar: a tap opens it as a sheet. Her plan sits beside it. */}
+          <Row style={{ gap: 12 }}>
+            <Mascot hasSomething={hasSomething} onPress={openCompanion} size={60} />
+            {home?.plan ? <PlanLine plan={home.plan} /> : <View style={{ flex: 1 }} />}
+          </Row>
+          <Button
           accessibilityLabel="Check in together"
           onPress={() => router.push("/check-in")}
           style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, paddingLeft: 26, paddingRight: 8 }}
@@ -79,7 +84,8 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
           <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.text, alignItems: "center", justifyContent: "center" }}>
             <ChevronIcon color={c.action} />
           </View>
-        </Button>
+          </Button>
+        </View>
       }
     >
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
@@ -91,7 +97,6 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
               <Muted>{longDate(home.now)}</Muted>
             </View>
             <Berries amount={home.berries} />
-            <Mascot hasSomething={hasSomething} onPress={openCompanion} size={48} />
           </Row>
 
           {lead && <Together me={home.member.name} friend={lead} />}
@@ -133,7 +138,7 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
             </Row>
           ))}
 
-          <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />
+          {!home.plan && <GeneralSuggestions memberId={home.member.id} onBook={book} />}
         </>
       )}
 
@@ -219,8 +224,8 @@ function GeneralSuggestions({ memberId, onBook }: { memberId: string; onBook: (s
   );
 }
 
-function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; memberId: string; onBook: (sessionId: string) => void }) {
-  if (!plan) return <GeneralSuggestions memberId={memberId} onBook={onBook} />;
+/** Her plan this week as one line, beside the companion above the check-in bar. */
+function PlanLine({ plan }: { plan: NonNullable<MemberHome["plan"]> }) {
   const { doneThisWeek: done, weeklyDose: dose } = plan;
   const footer =
     plan.status !== "approved"
@@ -228,15 +233,11 @@ function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; member
       : plan.personalised
         ? "The approved plan"
         : "General suggestions, not personalised yet";
+  // One column, so it fits beside the companion on a narrow phone (an iPhone mini is 375 points wide).
   return (
-    <Row style={{ gap: 12, paddingHorizontal: 6 }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Heading>Your plan this week</Heading>
-        <Muted>{footer}</Muted>
-      </View>
-      <Heading style={{ fontSize: theme.font.size.big }}>
-        {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"}` : `${done} of ${dose}`}
-      </Heading>
-    </Row>
+    <View style={{ flex: 1, gap: 2 }}>
+      <Heading>{done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"} this week` : `${done} of ${dose} sessions this week`}</Heading>
+      <Muted>{footer}</Muted>
+    </View>
   );
 }

@@ -1,8 +1,8 @@
-// The member's pages side by side, swiped left and right (Companion · Home · Feed). A horizontal ScrollView that pages,
+// The member's pages side by side, swiped left and right (Home · Feed · Settings). A horizontal ScrollView that pages,
 // so no native module and no rebuild. The labels in the header can be tapped too: for VoiceOver, and for anyone who
 // doesn't think to swipe. Owner: screens.
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { Link, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { useReduceMotion } from "./toy.tsx";
 import { theme } from "./ui.tsx";
@@ -25,18 +25,12 @@ export function Pager({ pages, start = 0 }: { pages: Page[]; start?: number }) {
 
   return (
     <GoTo.Provider value={go}>
-      {/* No back to the picker (Settings has "Stop acting as"), and no edge swipe fighting the pages. */}
+      {/* No back to the picker (the Settings page has "Stop acting as"), and no edge swipe fighting the pages. */}
       <Stack.Screen
         options={{
           headerTitle: () => <Labels pages={pages} page={page} onPick={go} />,
           headerBackVisible: false,
           gestureEnabled: false,
-          // Quiet, so it doesn't read as a fourth page.
-          headerRight: () => (
-            <Link href="/settings">
-              <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.meta, color: theme.color.textTertiary }}>Settings</Text>
-            </Link>
-          ),
         }}
       />
       <View style={{ flex: 1 }} onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>

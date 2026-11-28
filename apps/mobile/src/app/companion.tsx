@@ -6,7 +6,7 @@
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { ActionSheetIOS, Pressable, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Platform, Pressable, Text, View } from "react-native";
 import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
@@ -200,7 +200,14 @@ function Reply({ reply }: { reply: AnswerResult | SayResult }) {
         <Bubble key={h}>{h}</Bubble>
       ))}
       {booking && (
-        <Button title="Check in when you're there" onPress={() => router.push({ pathname: "/check-in", params: { sessionId: booking.sessionId } })} />
+        <Button
+          title="Check in when you're there"
+          onPress={() => {
+            // The companion is a sheet: put it away first, so check-in opens on Home's stack and not inside the sheet.
+            if (router.canDismiss()) router.back();
+            router.push({ pathname: "/check-in", params: { sessionId: booking.sessionId } });
+          }}
+        />
       )}
       {berries > 0 && (
         <Row style={{ gap: 10 }}>
@@ -258,6 +265,11 @@ const MENU = [
 ] as const;
 
 function openMenu() {
+  // Android has no action sheet: its alert holds exactly these three choices, and a tap outside puts it away.
+  if (Platform.OS !== "ios") {
+    Alert.alert("Your companion", undefined, MENU.map(([text, href]) => ({ text, onPress: () => router.push(href) })), { cancelable: true });
+    return;
+  }
   ActionSheetIOS.showActionSheetWithOptions(
     { title: "Your companion", options: [...MENU.map(([label]) => label), "Cancel"], cancelButtonIndex: MENU.length },
     (i) => {
