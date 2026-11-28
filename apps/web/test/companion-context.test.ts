@@ -83,7 +83,7 @@ describe.skipIf(!url)("POST say: her wearable questions", () => {
     expect((await sayIt("sophie", "thanks!")).message).toBe(say("noted"));
   });
 
-  // The slow_start card (demo step 1) shows only when her snapshot agrees; Marc has none, so his scripted cards stand.
+  // The slow_start card (demo step 1) shows only when her snapshot agrees.
   it("the slow_start card follows her snapshot: detected and known, not detected, known only tomorrow", async () => {
     const card = async () => {
       const res = await (await import("../app/api/members/[id]/moment/route.ts")).GET(new Request("http://t/x"), id("sophie"));
