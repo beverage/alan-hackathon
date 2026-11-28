@@ -82,6 +82,9 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const moment = data?.moment && !answered.includes(data.moment.id) ? data.moment : null;
+  // Once the poll has moved on, forget what was answered: after a demo reset the same card comes again and must show.
+  const polled = data ? data.moment?.id ?? "" : null;
+  useEffect(() => { if (polled !== null) setAnswered(ids => (ids.length && !ids.includes(polled) ? [] : ids)); }, [polled]);
   const add = (...lines: Line[]) => setThread((t) => [...t, ...lines]);
   // The mascot's look: by the moment, and calm when the latest reply carries the doctor line or says to ease off.
   const lastReply = [...thread].reverse().find((l): l is { reply: AnswerResult | SayResult } => "reply" in l)?.reply;
@@ -106,15 +109,19 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     }
   }
 
-  // A card is open and she answers by voice. Naming a choice taps it for her (on a card that takes words, what she said
-  // goes with it). Otherwise, on a card that takes words, her words go into the message box and voice closes so she can
-  // tap a choice. Anything else goes to Mo as a message, and the card stays.
+  // The choice her words answer the open card with: the one she names; on a card that takes words, else the neutral
+  // one ("It was fine"), else the first, so what she says or types is always kept with the card.
+  function choiceFor(text: string) {
+    if (!moment) return null;
+    return spokenChoice(text, moment.choices, moment.words) ?? (moment.words ? moment.choices.find(c => c.id === "fine") ?? moment.choices[0] ?? null : null);
+  }
+
+  // A card is open and she answers by voice: her words answer it, as a tap would. On a card with choices only, words
+  // that name none go to Mo as a message, and the card stays.
   function wordsForCard(text: string): boolean {
-    if (!moment) return false;
-    const choice = spokenChoice(text, moment.choices);
+    const choice = choiceFor(text);
     if (choice) void answer(choice, text);
-    else if (moment.words) setDraft(text);
-    return !!choice || moment.words;
+    return !!choice;
   }
 
   // From the keyboard's send key, `typed` is what the field holds: the state can be a keystroke behind.
@@ -122,8 +129,9 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     const text = typed.trim();
     if (!me || !text || busy) return;
     // A card that takes words is open: Send answers it with her words, so they are kept ("back stiff" sent to Mo got a
-    // reply but no gentler session). The choice is the one she names, else the neutral one ("It was fine"), else the first.
-    if (moment?.words) return answer(spokenChoice(text, moment.choices) ?? moment.choices.find(c => c.id === "fine") ?? moment.choices[0]!, text);
+    // reply but no gentler session).
+    const choice = moment?.words ? choiceFor(text) : null;
+    if (choice) return answer(choice, text);
     setDraft("");
     add({ mine: true, text });
     setBusy("say");
