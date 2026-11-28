@@ -39,7 +39,26 @@ export type CompanionMember = Pick<Member, "id" | "incognito"> & {
   due: readonly DueMoment[];
   answers: readonly HerAnswer[] | null;
   weights?: Weights | null;
+  /** When incognito was on before (until null: still on). A card that came then was never shown to her. */
+  incognitoSpans?: readonly IncognitoSpan[];
 };
+export type IncognitoSpan = { from: string; until: string | null };
+
+/** Her incognito spans up to `until`, from the switch's log: each "on" opens one, the next "off" closes it. */
+export async function readIncognitoSpans(sql: Sql, memberId: string, until: string): Promise<IncognitoSpan[]> {
+  const rows = await sql<{ at: string; incognito: boolean }[]>`
+    select at, incognito from incognito_switch where member_id = ${memberId} and at <= ${until} order by at`;
+  const spans: IncognitoSpan[] = [];
+  for (const r of rows) {
+    const open = spans.at(-1)?.until === null;
+    if (r.incognito && !open) spans.push({ from: r.at, until: null });
+    if (!r.incognito && open) spans.at(-1)!.until = r.at;
+  }
+  return spans;
+}
+
+const inSpan = (at: string, spans: readonly IncognitoSpan[] | undefined) =>
+  (spans ?? []).some((s) => at >= s.from && (s.until === null || at < s.until));
 
 /** True from NIGHT_FROM until DAY_FROM. `now` is wall clock, "YYYY-MM-DDTHH:mm:ss". */
 export function isNight(now: string): boolean {
@@ -86,9 +105,9 @@ function history(shown: readonly DueMoment[], answers: readonly HerAnswer[] | nu
   return out;
 }
 
-/** The cards she was shown by `now`, oldest first: each of her moments at its own time, unless it came at night,
- *  memory keeps it out, backOff() says she is silent, or it is unprompted and either the day's one has already come or
- *  backOff() holds new proposals back. */
+/** The cards she was shown by `now`, oldest first: each of her moments at its own time, unless it came at night or
+ *  while she was in incognito, memory keeps it out, backOff() says she is silent, or it is unprompted and either the
+ *  day's one has already come or backOff() holds new proposals back. */
 function shownCards(member: CompanionMember, now: string): DueMoment[] {
   const mine = member.due
     .filter((m) => m.memberId === member.id && m.at <= now)
@@ -96,7 +115,7 @@ function shownCards(member: CompanionMember, now: string): DueMoment[] {
   const shown: DueMoment[] = [];
   let budgetDay = "";
   for (const m of mine) {
-    if (isNight(m.at) || !memoryLets(m, member.weights)) continue;
+    if (isNight(m.at) || inSpan(m.at, member.incognitoSpans) || !memoryLets(m, member.weights)) continue;
     const held = backOff(history(shown, member.answers, m.at), m.at);
     const unprompted = !FOLLOW_UPS.has(m.kind);
     if (held.silent || (unprompted && (held.quietUntil !== null || budgetDay === day(m.at)))) continue;
@@ -157,10 +176,11 @@ export function whyCard(member: CompanionMember, at: string): Moment | null {
 
 /** What moments() and whyCard() read about her at `at`, from her rows. */
 export async function companionMember(sql: Sql, memberId: string, at: string): Promise<CompanionMember> {
-  const [due, answers, incognito, memory] = await Promise.all([
+  const [due, answers, incognito, memory, incognitoSpans] = await Promise.all([
     dueMoments(sql, memberId, at), herAnswers(sql, memberId, at), readIncognito(sql, memberId), recall(sql, memberId, at),
+    readIncognitoSpans(sql, memberId, at),
   ]);
-  return { id: memberId, incognito, due, answers, weights: memory.weights };
+  return { id: memberId, incognito, due, answers, weights: memory.weights, incognitoSpans };
 }
 
 /** After she declines: writes the two_declines card if backOff() says to ask why. Once per subject (the store keeps

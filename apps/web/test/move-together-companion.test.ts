@@ -10,6 +10,7 @@ import {
   isNight, moments, whyCard, type CompanionMember, type DueMoment, type HerAnswer,
 } from "../src/server/move-together-companion.ts";
 import type { Weights } from "../src/server/move-together-memory.ts";
+import { clearPrivate } from "../src/server/move-together-private.ts";
 import fixture from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 const due = fixture.map((f) => Moment.parse(f.moment));
@@ -147,6 +148,12 @@ describe("moments(member, now): backing off through backOff(), companion.md sect
   it("an answer in between breaks the run, and a stub run without her history never counts ignores", () => {
     expect(moments(her(week, [ans("p1", "yes", "2026-12-02T10:05:00")]), "2026-12-04T10:00:00")?.id).toBe("p3");
     expect(moments(her(week, null), "2026-12-04T10:00:00")?.id).toBe("p3");
+  });
+
+  it("cards that came while she was in incognito were never shown, so they are not ignored", () => {
+    const away = { ...her(week), incognitoSpans: [{ from: "2026-12-02T08:00:00", until: "2026-12-04T09:00:00" }] };
+    expect(moments(away, "2026-12-04T10:00:00")?.id).toBe("p3"); // p1 and p2 came while incognito was on
+    expect(moments({ ...away, incognitoSpans: [{ from: "2026-12-02T08:00:00", until: null }] }, "2026-12-04T10:00:00")).toBeNull();
   });
 
   it("a card that is not a proposal, left unanswered, is never counted as ignored", () => {
@@ -307,5 +314,23 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
       .toContainEqual({ key: "17:00", w: -0.5 });
     expect((await get("2026-12-02T13:54:00")).moment).toBeNull();
     expect(await admin`select count(*)::int as n from private_moment where kind = 'two_declines'`).toEqual([{ n: 1 }]);
+  });
+
+  it("cards that came while incognito was on don't count as ignored once she switches it off", async () => {
+    await clearPrivate(admin);
+    const sharing = async (t: string, incognito: boolean) => {
+      setNow(t);
+      const { PATCH } = await import("../app/api/members/[id]/sharing/route.ts");
+      const req = new Request("http://t", { method: "PATCH", body: JSON.stringify({ incognito }) });
+      expect((await PATCH(req, params)).status).toBe(200);
+    };
+    // On from Wednesday morning to Friday noon: Wednesday's and Thursday's proposals came while it was on.
+    await sharing("2026-12-02T08:30:00", true);
+    expect((await get("2026-12-03T09:00:00")).moment).toBeNull();
+    await sharing("2026-12-04T12:00:00", false);
+    expect(await admin`select at, incognito from incognito_switch where member_id = 'sophie' order by at`)
+      .toEqual([{ at: "2026-12-02T08:30:00", incognito: true }, { at: "2026-12-04T12:00:00", incognito: false }]);
+    // Without the log, slow_start and ease_off would be two ignored proposals: silent until 9 December, 13:50.
+    expect((await get("2026-12-08T09:00:00")).moment?.kind).toBe("standing_offer");
   });
 });

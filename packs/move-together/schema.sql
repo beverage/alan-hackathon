@@ -24,6 +24,14 @@ create table if not exists member (
 );
 alter table member add column if not exists nudge_friends boolean not null default false;
 alter table member add column if not exists incognito boolean not null default false;
+-- Each time her incognito switch changed (companion.md, section 3), so moments() knows that a card which came while it
+-- was on was never shown to her, and can't count as ignored. Server data, like the switch; the demo reset clears it.
+create table if not exists incognito_switch (
+  member_id text not null references member(id) on delete cascade,
+  at text not null,
+  incognito boolean not null,
+  source text not null default 'app' check (source in ('app', 'history'))
+);
 -- When a newcomer joined (the feed, companion.md section 7). Null: a member from before the demo.
 alter table member add column if not exists joined_at text;
 alter table member drop column if exists source, drop column if exists gender, drop column if exists age_band,

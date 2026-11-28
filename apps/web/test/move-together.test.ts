@@ -243,6 +243,12 @@ describe("move-together backing off (check 12 of companion.md, one test per row 
     expect(backOff([ignored("2026-12-03T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-12T09:00:00").silent).toBe(false);
   });
 
+  it("a card that only asked and lapsed (expired) does not break the run of ignored proposals", () => {
+    const ignored = (at: string) => p(at, { status: "ignored", choice: null, answeredAt: null });
+    const asked = p("2026-12-04T13:45:00", { kind: "afterwards", status: "expired", choice: null, answeredAt: null });
+    expect(backOff([ignored("2026-12-03T09:00:00"), asked, ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00").silent).toBe(true);
+  });
+
   it("two undone automatic actions of the same kind drop that action back to ask first", () => {
     const undone = { action: "book" as const, origin: "standing" as const, outcome: "undone" as const };
     expect(dropsToAsk([undone])).toEqual([]);

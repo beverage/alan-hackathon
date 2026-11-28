@@ -45,6 +45,10 @@ export async function setSharing(sql: Sql, id: string, input: UpdateSharing): Pr
     nudge_friends = coalesce(${input.nudgeFriends ?? null}::boolean, nudge_friends),
     incognito = coalesce(${input.incognito ?? null}::boolean, incognito)
     where id = ${id}`;
+  // When the switch changed, so moments() can tell which cards came while it was on (companion.md, section 3).
+  if (input.incognito !== undefined)
+    await sql`insert into incognito_switch (member_id, at, incognito)
+      select ${id}, ${now()}, ${input.incognito} where exists (select 1 from member where id = ${id})`;
   const row = await memberRow(sql, id);
   return row ? toMember(row) : null;
 }
