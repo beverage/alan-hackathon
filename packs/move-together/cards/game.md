@@ -7,6 +7,7 @@ Alex holds this lane and hands parts of it out as people become free. Take a par
 **Also held here until handed out**
 
 - T6: loading the real data into the deployed database (`qovery shell … -c node -c db/cli.ts -c seed`, which handles no secret), and spec 7's demo reset (deletes `source = 'app'` rows, the private store included, and puts the clock back).
+- The demo clock, as `companion.md` section 8 ("How a step works") describes. Built: the clock row in Postgres, the real reset, the step buttons on `/desk`, and `at` and `source` on `invitation`. Still to do: `due(A, B)` in the clock route, once `moments()` is real.
 - The companion as a delegate (`companion.md`, section 12): `act()` in `apps/web/src/server/move-together-act.ts` is real for `book` and `tell_friend` (a card in `invitation`), with `undo()` for a booking, on Postgres tests (checks 7, 10, 11). A yes to a booking card in `answers` goes through it, and `POST /api/bookings` writes its row through the same `book()`. Still stubs: `say`, `actions`, `actions/[actionId]/undo`, `mandate` and the gentler swap. Next in the order of work (section 12): the log page and undo routes on the private log, then `release_spot` and `swap_gentler`.
 - The ai lane after Hlib stops at 16:00.
 - The open points of `companion.md`, section 11: the clinician page's place, the voice lines, what the gateway keeps, who confirms the red-flag list, a pain score, spending Berries.

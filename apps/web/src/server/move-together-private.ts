@@ -60,3 +60,8 @@ export async function listActions(sql: Sql, memberId: string, until: string): Pr
 export async function markUndone(sql: Sql, actionId: string, text: string): Promise<void> {
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
 }
+
+/** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
+export async function clearPrivate(sql: Sql): Promise<void> {
+  for (const t of ["private_moment", "private_answer", "private_memory", "private_action"]) await sql`delete from ${sql(t)} where source = 'app'`;
+}

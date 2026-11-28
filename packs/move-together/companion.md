@@ -118,6 +118,22 @@ The stubs already give these cards and log lines in this order (`fixtures/moment
 
 Step 2 uses Thursday's swim and Friday's Pilates, not a Nordic walk and tai chi: those are not in Sophie's approved plan, so plain code would refuse them. Steps 3 to 5 need made-up history after the demo Wednesday, marked as simulated, and the sessions of the week of 7 December in the seed. Step 1 follows the data, as `data/move-together/cast.md` describes.
 
+### How a step works
+
+There is no background job: moving the clock is the whole simulation. The phones and the screens poll every 2 seconds, so a step shows within 2 seconds. Time changes three kinds of thing:
+
+| Kind | Examples | How it happens |
+| --- | --- | --- |
+| Worked out on read | A session goes from upcoming to open for check-in (15 minutes before) to over; past sessions leave the list; a week becomes paused; a signal's `known_from`; wearable days | A filter on `now()` in the query. Nothing runs |
+| Scripted | Marc's booking for the 12:30 Pilates, Léa back on Friday, the simulated Saturday walk | Seeded rows with `source = 'history'` and a time in the future (`created_at`, `at`, `known_from`). Every read filters on `<= now()`, so a row appears when the clock reaches it |
+| Written by the companion | A moment and its wording (`wordMoment`), a booking made on a yes, an invitation | Never on read: a model call can take 8 seconds, and polls come every 2. When `POST /api/demo/clock` moves the clock from A to B, it runs `due(A, B)`: for each demo member, `moments(member, B)` in plain code, then the model's wording, stored with `source = 'app'`. Unique keys make a second run write nothing. Polls read the stored rows |
+
+- **The clock is one row in Postgres,** so a redeploy or a restart mid-rehearsal keeps it. Every step writes the row, and the server reads it back when it starts (`apps/web/instrumentation.ts`). With no row, `now()` falls back to `DEMO_NOW`. The route's shape stays `{ now }`. One container only, since the clock is held in memory between steps.
+- **The clock can go back.** Every row carries the clock time it was written at, and reads filter on it, so going back hides it again. `POST /api/demo/reset` is for a clean run: it deletes the `source = 'app'` rows, the private store included, and removes the clock row. Scripted rows stay and hide on their own.
+- **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
+- **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
+- **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
+
 ## 9. The toy
 
 A small creature in a corner of the app, with a dot when it has something to say. A tap opens the card and plays the voice line. It never pops up on its own. It is our own creature, not Alan's mascot. The phone already has `expo-audio` and `expo-speech-recognition`, so a voice line from a URL and hold-to-talk need no new native module.
@@ -136,6 +152,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 10. Every action has a log line, and undo restores the state before it. *Proven by:* a route test that books, undoes and compares (the stub checks only the undo window today).
 11. The agent's booking and a manual booking produce the same rows. *Proven by:* a test that runs both.
 12. Each row of the backing-off table, and a standing booking made at 24 hours before and dropped back to ask after a missed check-in. *Proven by:* unit tests with a moved clock.
+13. The clock survives a restart, and a reset removes every `source = 'app'` row, keeps the history and puts the clock back at `DEMO_NOW`. *Proven by:* `apps/web/test/demo-clock.test.ts` against Postgres (passes now). Still to prove once `due()` and the reads exist: stepping to the same time twice writes nothing new, and a scripted row stays hidden until its time.
 
 ## 11. Open
 
