@@ -34,7 +34,7 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] (6) The mandate with one standing booking, and its page (#43, phone `mandate`)
 - Nice to have:
   - [x] Editing memory lines (#38)
-  - [x] Speech distinguishes questions, preferences and explicit bookings. `readIntent` can suggest a clarification from allowed action words (`move-together-speech.test.ts`).
+  - [x] Mo consults Claude on ordinary chat turns. Claude chooses read tools and composes a response using their results. The local service checks booking consent and permissions.
   - [x] Members can request a week pause in their own words or from a Friday card. Both paths check their mandate.
   - [x] `move_booking` moves one named booking to a requested time or the next eligible slot, optionally with a sharing friend who has booked. Undo restores the original spot when available (`move-together-speech.test.ts`).
   - [x] “Invite Léa to my Pilates today at 12:30” invites one opted-in friend to an existing booking. Her friend chooses whether to join.
@@ -242,7 +242,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 6. Spending Berries has no route yet. It is an API shape, so it must land before 17:00 or wait.
 7. Does voice go through `/api/audio` to text and then `readIntent`, or are the buttons and the text box enough for today?
 8. May the companion free a spot on its own when she reports a red flag, or only stop proposing? Today it only stops.
-9. Does free speech get a real tool loop (the model choosing to read the calendar, the health data or memory), or does plain code call every tool, as section 13 proposes?
+9. Resolved: ordinary free speech uses the read-only tool loop described in section 13.
 10. Who agrees the memory weights in section 13 before they are built?
 11. What lifts "talk to a doctor"? Today it holds once she has said it (`latestCare`), whatever she answers after. Ease off lasts 48 hours from the answer that brought it.
 
@@ -292,7 +292,7 @@ For each kind of action she says "just do it and tell me" (`auto`), "ask me firs
 
 From the team's conversation at 12:30: the companion needs the calendar, the health data, booking, and a memory it adds to and reads from. Everything marked *proposed* is not agreed yet.
 
-**The model calls no tool itself** (*proposed*). AGENTS.md rule 4 still holds: plain code calls each function below, and hands the model only what it needs to word or rank, one moment at a time, with no name and no id. If free speech later needs a real tool loop, the model gets the read-only tools only (calendar, health, recall). Anything that changes something goes through `act()`, so `decide()` runs first, every time.
+For ordinary member chat, Claude chooses the read tools it needs. The server executes the requested reads for the current member and returns privacy-filtered results for Claude to use in its reply. Private details are filled locally. Changes still require the relevant consent, mandate and care checks.
 
 | Tool | What it gives | Today | Still to do | Owner |
 | --- | --- | --- | --- | --- |
