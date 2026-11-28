@@ -15,7 +15,8 @@ import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Waveform } from "../lib/voice-waveform.tsx";
 import { LiveVoice } from "../lib/live-voice.tsx";
-import { Mascot } from "../lib/mascot.tsx";
+import { Mascot, type MascotMood } from "../lib/mascot.tsx";
+import { companionMood } from "../lib/mascot-mood.ts";
 import { Berries, Body, Button, Card, Input, Label, Muted, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
 
 const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -81,6 +82,8 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
   const [busy, setBusy] = useState<string | null>(null);
   const moment = data?.moment && !answered.includes(data.moment.id) ? data.moment : null;
   const add = (...lines: Line[]) => setThread((t) => [...t, ...lines]);
+  // The mascot's look: by the moment, and calm when the latest reply carries the doctor line or says to ease off.
+  const lastReply = [...thread].reverse().find((l): l is { reply: AnswerResult | SayResult } => "reply" in l)?.reply;
 
   async function answer(choice: { id: string; label: string }) {
     if (!me || !moment) return;
@@ -122,7 +125,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
   return (
     <Screen
       follow
-      header={<Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />}
+      header={<Face mood={companionMood(moment?.kind, lastReply?.level ?? data?.level)} caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />}
       footer={
         <>
           {voice && me ? <LiveVoice memberId={me.id} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
@@ -274,12 +277,12 @@ function Reply({ reply }: { reply: AnswerResult | SayResult }) {
 }
 
 /** The companion's face: the toy, still (no dot, no button). */
-function Face({ caption }: { caption?: string }) {
+function Face({ mood, caption }: { mood: MascotMood; caption?: string }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <View style={{ gap: 6, paddingHorizontal: theme.space.screen, paddingVertical: 6 }}>
       <Row style={{ gap: 12 }}>
-        <Mascot hasSomething={false} size={64} />
+        <Mascot mood={mood} hasSomething={false} size={64} />
         <View style={{ flex: 1 }}>
           <Body style={{ fontWeight: theme.font.weight.heavy }}>Mo</Body>
           {caption && <Muted>{caption}</Muted>}

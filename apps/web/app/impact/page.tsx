@@ -17,6 +17,7 @@ const FONTS =
   "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`; // the two low-week lines end under a point apart
 const num = (x: number) => Math.round(x).toLocaleString("en-US");
 const dayMonth = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -122,7 +123,7 @@ function Page({ d }: { d: Impact }) {
             </span>
           </div>
           <Legend baseline={baseline} />
-          <Lines base={weeks.map((w) => w.lowWeekShare)} ours={weeks.map((w) => w.lowWeekShareWith)} step={0.05} show={pct} from={from} to={to} />
+          <Lines base={weeks.map((w) => w.lowWeekShare)} ours={weeks.map((w) => w.lowWeekShareWith)} step={0.05} show={pct1} from={from} to={to} />
         </section>
       </div>
 

@@ -19,9 +19,9 @@
     ]
   },
   "assumptions": {
-    "stepsUpliftByLastWeek": 0.2,
+    "stepsUpliftByLastWeek": 0.1,
     "lowWeeksCaught": 0.62,
-    "caughtWeeksTurnedRound": 0.5
+    "caughtWeeksTurnedRound": 0.08
   },
   "simulated": {
     "members": 212,

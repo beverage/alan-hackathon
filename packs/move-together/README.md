@@ -21,6 +21,7 @@ The demo story runs on Wednesday 2 December 2026 at 12:25, Paris time: Sophie, h
 | `fixtures/timetable.json` | The seed's clubs and sessions, version 2: 18 activity types, 23 fictional Paris clubs, 47 weekly sessions, with hours moved to follow when effort starts in the wearable data (aggregate counts only, no row of the dataset) |
 | `cards/*.md` | **Start here when you pick up a lane:** `data`, `ai`, `game`, `screens`. Each names its specs, the files it starts from, its first check and who it waits for |
 | `schema.sql`, `seed.ts` | One table per record, safe to run twice: server data, and the private store (`private_*`). The seed puts in the four demo people, the timetable as dated sessions for the demo week and Sophie's plan. The history comes with T2 |
+| `impact.md` | What we can claim about health impact, and on what evidence: the event study on the wearable dataset (totals only), what it cannot show, the impact page's assumptions against those numbers, the published evidence with links, and the pilot that would prove it |
 | `routes.md` | Every API route: method, shapes, real or stub, owner, the client method and the screen that calls it |
 | `fixtures/*.json` | One made-up example per route response and per AI function output, in the demo story. The stub routes return them, and the stub provider answers with them. `moments.json` holds the companion's cards for the demo week, picked by the demo clock. `fairplay.json` holds the totals over all users from section 6 of the plan |
 
