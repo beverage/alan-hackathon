@@ -186,6 +186,7 @@ create table if not exists invitation (
   source text not null default 'app' check (source in ('app', 'history'))
 );
 -- For databases made before `at` and `source` (companion.md section 8, "How a step works")
+alter table invitation add column if not exists member_requested boolean not null default false;
 alter table invitation add column if not exists at text not null default '';
 alter table invitation add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
