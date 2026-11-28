@@ -57,10 +57,13 @@ export default function RootLayout() {
         <Stack.Screen name="session" options={{ title: "Session" }} />
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
         <Stack.Screen name="together" options={{ title: "" }} />
-        <Stack.Screen name="companion" options={Platform.OS === "ios" ? {
+        <Stack.Screen name="companion" options={Platform.OS === "android" ? {
+          presentation: "transparentModal", headerShown: false, animation: "fade",
+          contentStyle: { backgroundColor: "transparent" },
+        } : {
           title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1],
           sheetGrabberVisible: true, sheetExpandsWhenScrolledToEdge: true,
-        } : { title: "Mo", presentation: "card" }} />
+        }} />
         <Stack.Screen name="memory" options={{ title: "Memory", ...sheet }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />
         <Stack.Screen name="actions" options={{ title: "Actions", ...sheet }} />

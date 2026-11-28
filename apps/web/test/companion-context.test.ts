@@ -81,7 +81,7 @@ describe.skipIf(!url)("POST say: her wearable questions", () => {
     setNow("2026-12-01T09:00:00");
     expect((await sayIt("sophie", "How did I sleep?")).message).toBe(say("wearableUnavailable"));
     setNow("2026-12-02T12:25:00");
-    expect((await sayIt("sophie", "thanks!")).message).toBe(say("noted"));
+    expect((await sayIt("sophie", "thanks!")).message).toBe(say("welcomeMo"));
   });
 
   // The slow_start card (demo step 1) shows only when her snapshot agrees.

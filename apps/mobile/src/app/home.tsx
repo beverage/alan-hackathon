@@ -72,22 +72,22 @@ function HomePage({ saying }: { saying?: string }) {
     <Screen
       footer={
         <View style={{ gap: 8 }}>
-          {/* The companion, lower left, right above the check-in bar, with the start of what it has to say. A tap on
+          {/* The companion, lower right, right above the check-in bar, with the start of what it has to say. A tap on
               either opens it as a sheet. */}
-          <Row style={{ gap: 10 }}>
-            <Mascot hasSomething={Boolean(saying)} onPress={openCompanion} size={60} />
+          <Row style={{ gap: 10, justifyContent: "flex-end" }}>
             {saying && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Mo says: ${saying}`}
                 onPress={openCompanion}
-                style={{ flex: 1, backgroundColor: c.surface, borderRadius: theme.radius.bubble, borderBottomLeftRadius: theme.radius.bubbleTail, paddingVertical: 10, paddingHorizontal: 14 }}
+                style={{ flex: 1, backgroundColor: c.surface, borderRadius: theme.radius.bubble, borderBottomRightRadius: theme.radius.bubbleTail, paddingVertical: 10, paddingHorizontal: 14 }}
               >
                 <Text numberOfLines={2} style={{ fontFamily: theme.font.family, fontSize: theme.font.size.body, lineHeight: 21, color: c.text }}>
                   {saying}
                 </Text>
               </Pressable>
             )}
+            <Mascot hasSomething={Boolean(saying)} onPress={openCompanion} size={60} />
           </Row>
           <Button
           accessibilityLabel="Check in together"
