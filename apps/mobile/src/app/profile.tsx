@@ -10,6 +10,7 @@ import { usePoll } from "@base/shared/poll";
 import { api, apiUrl } from "../lib/api.ts";
 import { addFriendByCode } from "../lib/friends.ts";
 import { NOTICE, PAUSE_REASONS, friendLink } from "../lib/move-together.ts";
+import { WeeklyMovement } from "../lib/weekly-movement.tsx";
 import { Qr } from "../lib/qr.tsx";
 import { useUser } from "../lib/session.ts";
 import {
@@ -76,6 +77,7 @@ export default function Profile() {
   return (
     <Screen>
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
+      {me && !p && <WeeklyMovement />}
       {p && (
         <>
           <View style={{ alignItems: "center", gap: 10 }}>
@@ -92,6 +94,8 @@ export default function Profile() {
             <Stat value={String(p.berries)} label="Berries" />
             <Stat value={String(p.sessionsThisMonth)} label="Sessions this month" />
           </Row>
+
+          {p.member.id === me?.id && <WeeklyMovement />}
 
           <Card tone="primary" style={{ borderRadius: theme.radius.card, gap: 6 }}>
             <Label onPrimary>My code</Label>
