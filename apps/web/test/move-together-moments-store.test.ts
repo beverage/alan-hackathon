@@ -106,7 +106,7 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
     expect(rows.map((r) => [r.choice, r.level])).toEqual([["loved_it", "carry_on"], ["fine", "see_doctor"]]);
     expect(rows[1]!.words).toBe("My left leg went numb on the way home");
     expect(await latestCare(sql, "sophie", "2026-12-08T09:00:00")).toBe("see_doctor");
-    expect((await current("2026-12-03T09:00:00")).level).toBe("see_doctor");
+    expect(await current("2026-12-03T09:00:00")).toMatchObject({ level: "see_doctor", moment: null });
     // A plain yes afterwards doesn't lower it, and books nothing.
     const yes = await answer("2026-12-03T09:01:00", { momentId: "mo-sophie-4", choice: "yes" });
     expect([yes.level, yes.booking]).toEqual(["see_doctor", null]);
@@ -124,6 +124,24 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
     await answer("2026-12-02T13:45:00", { momentId: "mo-sophie-2", choice: "fine", feeling: 4 });
     const thursday = await answer("2026-12-03T09:01:00", { momentId: "mo-sophie-4", choice: "not_now", feeling: 3 });
     expect(thursday.level).toBe("ease_off");
+  });
+
+  it("a red flag on a standing offer keeps the booking permission at ask", async () => {
+    const result = await answer("2026-12-08T09:01:00", { momentId: "mo-sophie-5", choice: "yes", words: "my leg is numb" });
+    expect(result).toMatchObject({ level: "see_doctor", message: say("seeDoctor"), booking: null });
+    const { readMandate } = await import("../src/server/move-together-private.ts");
+    expect((await readMandate(sql, "sophie")).find(e => e.action === "book")).toMatchObject({ level: "ask", standing: null });
+  });
+
+  it("withdrawn sharing hides both the offered friend and the friend on the session being replaced", async () => {
+    await sql`update member set sharing = false where id = 'lea'`;
+    expect((await current("2026-12-03T09:00:00")).moment).toBeNull();
+    expect((await answerAt("2026-12-03T09:01:00", { momentId: "mo-sophie-4", choice: "yes" })).status).toBe(404);
+    await sql`update member set sharing = true where id = 'lea'`;
+    await sql`update member set incognito = true where id = 'marc'`;
+    const at = "2026-12-02T13:50:00";
+    expect(await findMoment(sql, "sophie", "mo-sophie-3", at)).toBeNull();
+    expect((await answerAt(at, { momentId: "mo-sophie-3", choice: "yes" })).status).toBe(404);
   });
 
   it("no answer to a card that hasn't come yet, or to someone else's", async () => {

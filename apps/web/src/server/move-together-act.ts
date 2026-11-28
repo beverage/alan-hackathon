@@ -7,6 +7,7 @@ import { now } from "@base/core";
 import type { Sql } from "@base/db";
 import type { AgentAction, Booking, CareLevel } from "@base/shared";
 import { book, unbook } from "./move-together-bookings.ts";
+import { sharingFriends } from "./move-together-friends.ts";
 import { decide, type Decision } from "./move-together-delegate.ts";
 import { dropsToAsk } from "./move-together-backoff.ts";
 import {
@@ -90,8 +91,7 @@ export async function refuse(
 /** One of her friends, by the name a moment shows. */
 export async function friendIdByName(sql: Sql, memberId: string, name: string): Promise<string | null> {
   const [f] = await sql<{ id: string }[]>`
-    select u.id from friendship fr join app_user u on u.id = case when fr.a = ${memberId} then fr.b else fr.a end
-    where (fr.a = ${memberId} or fr.b = ${memberId}) and u.name = ${name}`;
+    select id from (${sharingFriends(sql, memberId)}) f where name = ${name}`;
   return f?.id ?? null;
 }
 
@@ -99,7 +99,7 @@ export async function act(sql: Sql, input: ActInput): Promise<ActResult | null> 
   const f = await facts(sql, input.memberId, input.sessionId);
   if (!f) return null;
   const friend = input.friendId
-    ? (await sql<{ name: string }[]>`select name from app_user where id = ${input.friendId}`)[0]?.name
+    ? (await sql<{ name: string }[]>`select name from (${sharingFriends(sql, input.memberId)}) f where id = ${input.friendId}`)[0]?.name
     : undefined;
   if (input.action === "tell_friend" && !friend) return null;
   if (input.action === "release_spot") {

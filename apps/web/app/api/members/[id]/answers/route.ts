@@ -74,7 +74,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const event = eventFor({ kind: moment.kind, action: moment.action }, input.choice, facts, friendId);
   if (event) await remember(sql, id, event, at, moment.id);
   // A yes to the standing offer: book becomes "just do it" for this session pattern, with this friend (section 12).
-  if (standing && input.choice === "yes" && s) await setStanding(sql, id, s.id, friendId);
+  if (standing && input.choice === "yes" && s && care !== "see_doctor") await setStanding(sql, id, s.id, friendId);
   if (words)
     await rememberWords(sql, id, moment.id, facts && moment.kind === "afterwards"
       ? say("memoryAnswer", { words, day: dayName(facts.date), activity: facts.label })

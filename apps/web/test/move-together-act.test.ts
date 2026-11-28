@@ -58,6 +58,13 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     expect((await listActions(sql, "sophie", "2026-12-02T23:59:59")).length).toBe(2);
   });
 
+  it("a standing booking cannot send an update to a friend who withdrew sharing", async () => {
+    await sql`update member set sharing = false where id = 'marc'`;
+    const result = await act(sql, yes({ action: "tell_friend", origin: "standing", friendId: "marc" }));
+    expect(result).toBeNull();
+    expect(await rows("invitation")).toHaveLength(0);
+  });
+
   it("a red flag in her words refuses the booking: nothing booked, nobody told, the refusal logged", async () => {
     const { POST } = await import("../app/api/members/[id]/answers/route.ts");
     const res = S.AnswerResult.parse(

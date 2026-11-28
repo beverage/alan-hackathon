@@ -22,3 +22,10 @@ export async function addFriend(sql: Sql, input: CreateFriendship): Promise<Adde
   const [had] = await sql<Friendship[]>`select a, b, since from friendship where a = ${a} and b = ${b}`;
   return { friendship: had!, created: false };
 }
+
+/** Friends whose attendance the companion may use or disclose to this member right now. */
+export const sharingFriends = (sql: Sql, memberId: string) => sql`
+  select u.id, u.name from friendship fr
+  join member fm on fm.id = case when fr.a = ${memberId} then fr.b else fr.a end
+  join app_user u on u.id = fm.id
+  where (fr.a = ${memberId} or fr.b = ${memberId}) and fm.sharing and not fm.incognito`;

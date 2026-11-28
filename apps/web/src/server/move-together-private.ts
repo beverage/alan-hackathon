@@ -10,6 +10,7 @@ import { SlowWeek, WearableEntry, WearableMetrics, WearableTopic } from "../../.
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
 import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
+import { sharingFriends } from "./move-together-friends.ts";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, memoryAllows, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 import { momentLine, say } from "./move-together-words.ts";
@@ -46,12 +47,12 @@ export type Standing = { patternId: string; friendId: string | null };
 export async function readMandate(sql: Sql, memberId: string): Promise<MandateEntry[]> {
   const rows = await sql<{ action: DelegateAction; level: MandateLevel; pattern_id: string | null; friend_id: string | null;
     weekday: string | null; start: string | null; label: string | null; friend: string | null }[]>`
-    select m.action, m.level, m.standing_pattern_id as pattern_id, m.standing_friend_id as friend_id, p.weekday, p.start,
+    select m.action, m.level, m.standing_pattern_id as pattern_id, u.id as friend_id, p.weekday, p.start,
       t.label, u.name as friend
     from private_mandate m
     left join session_pattern p on p.id = m.standing_pattern_id
     left join club c on c.id = p.club_id left join activity_type t on t.id = c.activity
-    left join app_user u on u.id = m.standing_friend_id
+    left join (${sharingFriends(sql, memberId)}) u on u.id = m.standing_friend_id
     where m.member_id = ${memberId}`;
   return MANDATE_DEFAULTS.map((d) => {
     const r = rows.find((x) => x.action === d.action);
@@ -122,6 +123,7 @@ async function momentRows(
   sql: Sql, memberId: string, now: string, momentId?: string,
 ): Promise<(Moment & { answered: boolean; friendId: string | null; weeklyDose: number | null })[]> {
   const rows = await sql<MomentRow[]>`
+    with visible as (${sharingFriends(sql, memberId)})
     select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
       s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
       r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
@@ -130,11 +132,12 @@ async function momentRows(
          order by p.approved_at desc nulls last, p.id limit 1) end as weekly_dose,
       exists (select 1 from private_answer a where a.moment_id = m.id and a.member_id = m.member_id and a.at <= ${now}) as answered
     from private_moment m
-    left join app_user f on f.id = m.friend_id
+    left join visible f on f.id = m.friend_id
     left join session_instance s on s.id = m.session_id left join activity_type st on st.id = s.activity
     left join session_instance r on r.id = m.replaces_session_id left join activity_type rt on rt.id = r.activity
-    left join app_user rf on rf.id = m.replaces_friend_id
-    where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
+    left join visible rf on rf.id = m.replaces_friend_id
+    where (m.friend_id is null or f.id is not null or m.kind = 'slow_start') and (m.replaces_friend_id is null or rf.id is not null)
+      and m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
   const kept: MomentRow[] = [];
   for (const r of rows) {
@@ -155,7 +158,7 @@ async function momentRows(
 async function slowStartCard(sql: Sql, memberId: string, r: MomentRow): Promise<MomentRow | null> {
   const day = r.at.slice(0, 10);
   const ctx = await readCompanionContext(sql, memberId, day, "slow_week");
-  if (ctx.status === "unavailable") return r;
+  if (ctx.status === "unavailable") return r.friend_id && !r.friend ? null : r;
   const week = ctx.evidence as z.infer<typeof SlowWeek>;
   if (week.status !== "detected" || week.known_from_demo > day) return null;
   const pick = await slowStartPick(sql, memberId, r.at);
