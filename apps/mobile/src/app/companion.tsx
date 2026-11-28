@@ -11,13 +11,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
-import { NOTICE, clock, longDate } from "../lib/move-together.ts";
+import { clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Waveform } from "../lib/voice-waveform.tsx";
 import { LiveVoice } from "../lib/live-voice.tsx";
 import { Mascot, type MascotMood } from "../lib/mascot.tsx";
 import { companionMood } from "../lib/mascot-mood.ts";
-import { Berries, Body, Button, Card, Input, Label, Muted, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
+import { Berries, Body, Button, Card, Input, Label, Muted, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
 
 const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
 /** The message bar's two buttons: the input's corners, so the three read as one row. */
@@ -234,7 +234,6 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
       {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
       {busy === "say" && <Bubble>Mo is replying…</Bubble>}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
-      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }
@@ -287,8 +286,12 @@ function Face({ mood, caption }: { mood: MascotMood; caption?: string }) {
           <Body style={{ fontWeight: theme.font.weight.heavy }}>Mo</Body>
           {caption && <Muted>{caption}</Muted>}
         </View>
-        <Button title="Mo settings" variant="text" accessibilityState={{ expanded }} accessibilityHint="Shows or hides Memory, Actions and Permissions"
-          onPress={() => setExpanded(value => !value)} />
+        <Button variant="text" accessibilityLabel="Mo settings" accessibilityState={{ expanded }}
+          accessibilityHint="Shows or hides Memory, Actions and Permissions"
+          style={{ width: 48, height: 48, paddingHorizontal: 0, paddingVertical: 0 }}
+          onPress={() => setExpanded(value => !value)}>
+          <Text accessible={false} style={{ color: theme.color.text, fontSize: 26 }}>⚙︎</Text>
+        </Button>
       </Row>
       {expanded && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {MENU.map(([title, href]) => <Button key={href} title={title} variant="secondary" onPress={() => {
