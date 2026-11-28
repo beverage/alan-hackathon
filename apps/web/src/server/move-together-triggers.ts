@@ -7,13 +7,15 @@ import { candidatesFor } from "./move-together-sessions.ts";
 import { momentLine } from "./move-together-words.ts";
 
 type Session = NonNullable<Moment["session"]>;
-type Kind = "afterwards" | "ease_off" | "dose_reached" | "standing_offer" | "welcome_back" | "friend_going";
+type Kind = "afterwards" | "ease_off" | "dose_reached" | "standing_offer" | "welcome_back" | "friend_going" | "tomorrow" | "week_at_risk";
 type Event = { member_id: string; at: string; session_id: string; };
 
 const proposal = [{ id: "yes", label: "Yes" }, { id: "not_this_one", label: "Not this one" }, { id: "not_now", label: "Not now" }];
 const choices: Record<Kind, Moment["choices"]> = {
   afterwards: [{ id: "loved_it", label: "Loved it" }, { id: "fine", label: "It was fine" }, { id: "not_for_me", label: "Not for me" }],
   dose_reached: [{ id: "ok", label: "Thanks" }],
+  tomorrow: [{ id: "still_going", label: "Still going" }, { id: "not_sure", label: "Not sure yet" }],
+  week_at_risk: [{ id: "yes", label: "Join" }, { id: "pause_week", label: "Pause my week" }, { id: "not_now", label: "Not now" }],
   standing_offer: [{ id: "yes", label: "Yes, every week" }, { id: "not_now", label: "Not now" }],
   ease_off: proposal, welcome_back: proposal, friend_going: proposal,
 };
@@ -22,8 +24,8 @@ function card(memberId: string, at: string, kind: Kind, key: string, session: Se
   return {
     id: [kind, memberId, key].join("/"), memberId, at, kind, text: momentLine(kind, vars), session,
     friendName: typeof vars.friend === "string" ? vars.friend : null, replaces: null,
-    action: kind === "ease_off" ? "swap_gentler" : kind === "afterwards" || kind === "dose_reached" ? null : "book",
-    choices: choices[kind], feeling: false, words: kind === "afterwards",
+    action: kind === "ease_off" ? "swap_gentler" : kind === "afterwards" || kind === "dose_reached" || kind === "tomorrow" ? null : "book",
+    choices: choices[kind], feeling: kind === "tomorrow", words: kind === "afterwards",
   };
 }
 
@@ -130,11 +132,72 @@ async function gentler(sql: Sql, from: string, to: string) {
   }
 }
 
+/** Tomorrow's check-in is a private question about her existing booking. */
+async function tomorrow(sql: Sql, from: string, to: string) {
+  const rows = await sql<(Session & { member_id: string; at: string })[]>`
+    with upcoming as (
+      select s.id, s.name, t.label as activity, s.date, s.start, b.member_id,
+        greatest(b.created_at, to_char(s.date::date - 1, 'YYYY-MM-DD') || 'T18:00:00') as at
+      from booking b join member m on m.id = b.member_id and not m.incognito
+      join session_instance s on s.id = b.session_id join activity_type t on t.id = s.activity
+      where left(b.created_at, 10) < s.date and b.created_at <= ${to}
+        and not exists (select 1 from pause p where p.member_id = m.id and p.week::date = date_trunc('week',s.date::date)::date))
+    select * from upcoming where at > ${from} and at <= ${to} order by at, start, id`;
+  for (const e of rows) {
+    if (await latestCare(sql, e.member_id, e.at) === "see_doctor") continue;
+    await writeMoment(sql, card(e.member_id, e.at, "tomorrow", e.id, e, { activity: e.activity, start: e.start }));
+  }
+}
+
+/** Friday: an active pair has yet to meet this week, and there is still a session they can attend together. */
+async function weekAtRisk(sql: Sql, from: string, to: string) {
+  const friday = to.slice(0, 10);
+  const at = friday + "T09:00:00";
+  if (new Date(at + "Z").getUTCDay() !== 5 || at <= from || at > to) return;
+  const { monday, sunday } = weekOf(friday);
+  const pairs = await sql<{ member_id: string; friend_id: string; friend: string }[]>`
+    select m.id as member_id, fm.id as friend_id, u.name as friend
+    from member m join plan p on p.member_id = m.id and p.status = 'approved'
+    join friendship f on f.a = m.id or f.b = m.id
+    join member fm on fm.id = case when f.a = m.id then f.b else f.a end
+    join app_user u on u.id = fm.id
+    where m.sharing and not m.incognito and fm.sharing and not fm.incognito and f.since <= ${friday}
+      and exists (
+        select 1 from check_in a join check_in b on a.session_id = b.session_id join session_instance s on s.id = a.session_id
+        where a.member_id = m.id and b.member_id = fm.id and a.shared and b.shared
+          and s.date::date between ${monday}::date - 7 and ${monday}::date - 1)
+      and not exists (
+        select 1 from check_in a join check_in b on a.session_id = b.session_id join session_instance s on s.id = a.session_id
+        where a.member_id = m.id and b.member_id = fm.id and a.shared and b.shared and a.at <= ${at} and b.at <= ${at}
+          and s.date between ${monday} and ${sunday})
+      and not exists (
+        select 1 from booking a join booking b on a.session_id = b.session_id join session_instance s on s.id = a.session_id
+        where a.member_id = m.id and b.member_id = fm.id and a.created_at <= ${at} and b.created_at <= ${at}
+          and s.date || 'T' || s.start || ':00' > ${at} and s.date <= ${sunday})
+      and not exists (select 1 from pause pp where pp.member_id in (m.id, fm.id) and pp.week = ${monday})
+    order by m.id, fm.id`;
+  for (const p of pairs) {
+    if (await latestCare(sql, p.member_id, at) !== "carry_on") continue;
+    if (await mandateLevel(sql, p.member_id, "pause_week") === "never" || await mandateLevel(sql, p.member_id, "book") === "never") continue;
+    for (let date = friday; date <= sunday; date = shift(date + "T00:00:00", 1440).slice(0, 10)) {
+      const { candidates } = await candidatesFor(sql, p.member_id, date, at);
+      const pick = candidates.find((s) => s.friendIds.includes(p.friend_id));
+      if (!pick) continue;
+      const s = sessionOf(pick);
+      await writeMoment(sql, card(p.member_id, at, "week_at_risk", monday, s, { friend: p.friend }), p.friend_id);
+      break;
+    }
+  }
+}
+
 export async function dueEvents(sql: Sql, from: string, to: string) {
   if (to <= from) return;
   await attendance(sql, from, to);
   // A clock jump across days did not show her the skipped days' invitations. Do not count them as ignored.
   const today = to.slice(0, 10) + "T00:00:00";
-  await friends(sql, from < today ? today : from, to);
+  const currentDayFrom = from < today ? today : from;
+  await weekAtRisk(sql, currentDayFrom, to);
+  await friends(sql, currentDayFrom, to);
+  await tomorrow(sql, currentDayFrom, to);
   await gentler(sql, from, to);
 }

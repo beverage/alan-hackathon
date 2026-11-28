@@ -12,7 +12,7 @@ import { now } from "@base/core";
 import { db } from "@base/db";
 import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
-import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
+import { act, actPauseWeek, friendIdByName, swap } from "@/server/move-together-act.ts";
 import { setStanding } from "@/server/move-together-standing.ts";
 import { raiseWhy } from "@/server/move-together-companion.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
@@ -44,6 +44,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   const s = moment.session;
   const standing = moment.kind === "standing_offer";
+  if (moment.kind === "week_at_risk" && input.choice === "pause_week") {
+    const paused = await actPauseWeek(sql, { memberId: id, week: moment.at.slice(0, 10), origin: "proposal", herYes: true, care });
+    if ("error" in paused) return fail(paused.status, paused.error);
+    lines.push(paused.line);
+  }
   if (input.choice === "yes" && s && !standing && moment.action === "book") {
     const made = await act(sql, { memberId: id, action: "book", sessionId: s.id, origin: "proposal", herYes: true, care });
     if (!made) return fail(404, `no member ${id} or session ${s.id}`);
@@ -86,6 +91,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const message =
     care === "see_doctor" ? say("seeDoctor")
     : standing && input.choice === "yes" && s ? say("standingSet", { activity: `${dayName(s.date)} ${s.activity}`, friend: moment.friendName ?? "a friend" })
+    : lines[0]?.action === "pause_week" ? lines[0].text
     : last.booking ? say("booked", { start: last.start })
     : care === "ease_off" ? say("easeOff")
     : say("noted");
