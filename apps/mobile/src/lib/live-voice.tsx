@@ -38,19 +38,25 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
   const current = useRef<AbortController | null>(null);
   const started = useRef(false);
 
-  function clearAudio() {
+  const listenAttempt = useRef(0);
+  const switching = useRef(false);
+
+  async function clearAudio() {
     current.current?.abort();
     current.current = null;
-    if (stopDeviceSpeech.current) {
-      void stopDeviceSpeech.current().catch(() => {});
-      stopDeviceSpeech.current = null;
-    }
     playback.current?.remove();
     playback.current = null;
+    // Android remove() unregisters the player; pause the native output first.
+    player.current?.pause();
     player.current?.remove();
     player.current = null;
     if (file.current?.exists) file.current.delete();
     file.current = null;
+    const stop = stopDeviceSpeech.current;
+    if (stop) {
+      await stop();
+      if (stopDeviceSpeech.current === stop) stopDeviceSpeech.current = null;
+    }
   }
 
   function fail(message: string) {
@@ -59,7 +65,9 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
     listening.current = false;
     started.current = false;
     if (wasListening) mic.abort();
-    clearAudio();
+    switching.current = false;
+    listenAttempt.current++;
+    void clearAudio().catch(() => {});
     setPhase("Voice paused");
     setCaption(message);
   }
@@ -81,8 +89,8 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
       const response = await fetch(apiUrl().replace(/\/$/, "") + "/api/voice/session", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ memberId }), signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (!response.ok) {
-        if (controller.signal.aborted) return;
         if ((response.status === 404 || response.status >= 500) && mic.supportsOnDeviceRecognition()) {
           clearTimeout(connecting);
           listening.current = true;
@@ -116,10 +124,21 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
     }
   }
 
-  function listen() {
-    if (!active.current || listening.current) return;
+  async function listen() {
+    if (!active.current || listening.current || recording.current || switching.current) return;
+    switching.current = true;
+    const attempt = ++listenAttempt.current;
+    const afterReply = current.current !== null;
     try {
-      clearAudio();
+      if (afterReply) {
+        setPhase("Switching to microphone");
+        setCaption("");
+      }
+      await clearAudio();
+      // Allow already-buffered speaker samples to drain before capturing the next turn.
+      if (afterReply) await new Promise(resolve => setTimeout(resolve, 300));
+      if (!active.current || attempt !== listenAttempt.current) return;
+      switching.current = false;
       pending.current = "";
       started.current = false;
       if (Platform.OS === "android") {
@@ -132,7 +151,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
       setPhase("Listening");
       mic.start({ lang: "en-US", continuous: false, interimResults: true });
     } catch {
-      fail("The microphone could not start.");
+      if (attempt === listenAttempt.current) fail("The microphone could not start.");
     }
   }
 
@@ -225,11 +244,13 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
     recording.current?.abort();
     recording.current = null;
     active.current = false;
+    switching.current = false;
+    listenAttempt.current++;
     const wasListening = listening.current;
     listening.current = false;
     started.current = false;
     if (wasListening) mic.abort();
-    clearAudio();
+    void clearAudio().catch(() => {});
   }
 
   function close() {
