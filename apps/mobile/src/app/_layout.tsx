@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Text } from "react-native";
+import { PrivateStepsProvider } from "../lib/private-steps.tsx";
 import { loadApiUrl } from "../lib/api.ts";
 import { loadUser } from "../lib/session.ts";
 import { colors } from "../lib/ui.tsx";
@@ -13,7 +14,7 @@ export default function RootLayout() {
   }, []);
   if (!ready) return null;
   return (
-    <>
+    <PrivateStepsProvider>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -45,6 +46,6 @@ export default function RootLayout() {
         <Stack.Screen name="mandate" options={{ title: "What I may do for you" }} />
         <Stack.Screen name="profile" options={{ title: "Profile" }} />
       </Stack>
-    </>
+    </PrivateStepsProvider>
   );
 }
