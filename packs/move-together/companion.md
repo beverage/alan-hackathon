@@ -4,7 +4,7 @@ Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45
 
 ## Where it stands
 
-Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
+Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 ticks again at 483583a (after #68), 28 Nov at 15:45. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
 
 **Checks of section 10**
 
@@ -37,18 +37,18 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00. A tick means mer
 
 **Order of work of section 13**
 
-- [ ] (1) The busy blocks are in the seed, and `act()` refuses a clash (#31). Still to do: the sessions route is a stub, so the list doesn't drop clashes.
-- [ ] (2) `remember` runs on a yes, a decline and a check-in (#38). Still to do: `memoryAllows()` isn't called before ranking.
+- [x] (1) The busy blocks are in the seed, and `act()` refuses a clash (#31). The sessions route drops clashes before ranking (#55; `move-together-sessions.test.ts`).
+- [x] (2) `remember` runs on a yes, a decline and a check-in (#38). The sessions route calls `recall()` and `memoryAllows()` before ranking (#55), and asks the model once per list, not at every poll (#68); `move-together-sessions.test.ts`.
 - [x] (3) `GET memory` from the store, and delete (#38)
 - [x] (4) The "bad time" and "not for me" answers move the weights (`move-together-memory.test.ts`). The weights only reach proposals with (2).
 - [ ] (5) Her wearable snapshots are in the store, and `say` answers her questions from them (#51, decision 2026-11-28-1331). Still to do: `moments()` raising `slow_start` from the snapshot's `slow_week`.
 
 **Checks of section 13**
 
-- [ ] 1. A clash is never booked (`move-together-busy.test.ts`). It's left unticked because nothing proposes sessions yet.
-- [ ] 2. "Bad time" keeps that hour out: this passes on the filter only, which nothing calls yet
+- [x] 1. A clash is never booked (`move-together-busy.test.ts`) nor listed (`move-together-sessions.test.ts`, #55).
+- [x] 2. "Bad time" keeps that hour out of her sessions list, that day and later that week (`move-together-model-inputs.test.ts`)
 - [x] 3. Each row of the remembering table moves only its weights (`move-together-memory.test.ts`)
-- [ ] 4. No friend name, answer line or id reaches the model: no test yet
+- [x] 4. No friend name, answer line or id reaches the model: `rankSessions` and `wordMoment` with a recording provider, and the sessions path against Postgres (`move-together-model-inputs.test.ts`). What friends read in the list is a fixed sentence (#68)
 - [x] 5. A deleted line stays deleted and reads as 0 (`move-together-memory.test.ts`)
 - [x] 6. `clashes()` and `isFree()` are tested, and the import test covers `private_busy` (`move-together-busy.test.ts`, `move-together.test.ts`)
 

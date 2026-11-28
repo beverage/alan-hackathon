@@ -126,8 +126,8 @@ export async function sessionsFor(sql: Sql, model: Provider, memberId: string, d
   const { candidates, planText } = await candidatesFor(sql, memberId, date, now);
   if (candidates.length === 0) return { date, rankedBy: "fallback", items: [] };
   // The model sees the sessions and how many friends go, never who they are.
-  const forModel: Candidate[] = candidates.map(({ friendIds: _i, friendNames: _n, reason: _r, label: _l, ...c }) => c);
-  const ranked = await rankOnce(model, memberId, date, planText, forModel);
+  // rankSessions sends the model only the fields its forModel lists: no friend, no reason, no member id.
+  const ranked = await rankOnce(model, memberId, date, planText, candidates);
   const byId = new Map(candidates.map((c) => [c.id, c]));
   const choice = (c: (typeof candidates)[number], privateReason: string): SessionChoice => {
     const { friendsGoing, friendIds: _i, friendNames, reason: _r, label: _l, ...session } = c;
