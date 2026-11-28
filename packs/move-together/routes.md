@@ -10,7 +10,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 
 | Method and path | In → out | Status | Owner | Client method → caller |
 | --- | --- | --- | --- | --- |
-| `GET home` | → `MemberHome` | Part real: the invitation cards and `now`. The rest is `home-sophie.json` (`home-marc.json` for marc) | game | `memberHome` → phone `home` |
+| `GET home` | → `MemberHome` | Real: `home()`. Berries and friends' streaks from `profile()`, so Home and Profile agree; her plan and check-ins since Monday; invitations; 404 unknown member. The fixtures only without a database | game | `memberHome` → phone `home` |
 | `POST invitations/[invitationId]/decline` | → `Invitation` | Real: "Not this week" on a card, and nobody is told; 404 for someone else's card | game | `declineInvitation` → phone `home` |
 | `GET sessions?date=` | → `SessionList` | Stub. The real one drops clashes with `clashes()` and applies `memoryAllows()` before ranking | ai (the ranker) | `sessions` → phone `sessions`, `confirm` |
 | `GET profile` | → `Profile` | Real: every number computed; `profile.json` without a database | game | `profile` → phone `profile` |
