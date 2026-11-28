@@ -3,6 +3,8 @@
 //   1. no secrets in files: agents never write .env files; nobody commits them
 //   2. no key literals: nothing that looks like an API key, token, private key or a real database password
 //   3. one agent session per worktree, and never on main: agents edit on a branch, in their own worktree
+//   4. no Thryve user id (U and four digits) in a committed file: ids stay in data/, which git ignores
+//      (commits and CI only, so an agent can still write data/move-together/cast.json)
 //
 //   node scripts/guard.mjs --hook     PreToolUse hook (reads the tool call as JSON on stdin)
 //   node scripts/guard.mjs --release  SessionEnd hook: frees this checkout for the next session
@@ -34,6 +36,11 @@ export function findSecrets(text) {
     if (!PLACEHOLDER_PASSWORDS.has(pw) && !/^[<$[{]/.test(pw)) found.push("database password");
   }
   return [...new Set(found)];
+}
+
+/** Thryve dataset user ids (a capital U and four digits) in a piece of text. The dataset's terms forbid publishing them. */
+export function findUserIds(text) {
+  return [...new Set(text.match(/\bU\d{4}\b/g) ?? [])];
 }
 
 /** .env, .env.local, apps/web/.env.production … but not .env.example */
@@ -116,6 +123,7 @@ function scanFiles(files, read) {
     }
     if (text.includes("\0")) continue; // binary
     for (const s of findSecrets(text)) problems.push(`${f}: looks like a ${s}`);
+    if (findUserIds(text).length) problems.push(`${f}: names a Thryve user id: keep ids in data/ (git ignores it), never in a tracked file`);
   }
   return problems;
 }

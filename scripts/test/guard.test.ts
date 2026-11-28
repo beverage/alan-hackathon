@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain JS module, no types
-import { decide, findSecrets, isSecretFile, writtenPaths } from "../guard.mjs";
+import { decide, findSecrets, findUserIds, isSecretFile, writtenPaths } from "../guard.mjs";
 
 // Fake keys are assembled at runtime so this file itself passes the guard.
 const anthropicKey = "sk-ant-" + "api03-" + "x".repeat(40);
@@ -17,6 +17,18 @@ describe("guard: key literals", () => {
     expect(findSecrets("postgres://user:password@localhost:5432/hack")).toEqual([]);
     expect(findSecrets("postgres://postgres:postgres@localhost:5432/ci")).toEqual([]);
     expect(findSecrets("MODEL_API_KEY=")).toEqual([]);
+  });
+});
+
+describe("guard: Thryve user ids", () => {
+  // Assembled at runtime, like the keys above, so this file itself passes the guard.
+  const id = "U" + "0896";
+  it("finds a dataset user id wherever it sits", () => {
+    expect(findUserIds(`{ "sophie": "${id}" }`)).toEqual([id]);
+    expect(findUserIds(`${id},${id} and ${id}.`)).toEqual([id]);
+  });
+  it("ignores look-alikes: other lengths, a letter before, lower case", () => {
+    expect(findUserIds(`U${"12345"} MU${"0896"} u${"0896"} \\u0041`)).toEqual([]);
   });
 });
 
