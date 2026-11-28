@@ -39,7 +39,7 @@ export default function Memory() {
 
   return (
     <Screen>
-      <Title>What your companion remembers</Title>
+      <Title>What Mo remembers</Title>
       <Note>
         <NoteText>Only you see this list. Change any line, or delete it and it is forgotten.</NoteText>
       </Note>
