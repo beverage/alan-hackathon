@@ -46,9 +46,9 @@ Nice to have since the pivot (`companion.md`, section 11, open question 1).
 
 | Method and path | In → out | Status | Owner | Client method → caller |
 | --- | --- | --- | --- | --- |
-| `GET /api/clinician/members/[id]` | → `ClinicianView` | Stub; must never reach the private store | game (ai for the review state) | `clinicianView` → web `/clinician/[id]` |
-| `PATCH /api/plans/[id]` | `UpdatePlan` → `Plan` | Stub | ai | `updatePlan` → nobody yet |
-| `POST /api/plans/[id]/approve` | `ApprovePlan` → `Plan` | Stub | ai | `approvePlan` → web `/clinician/[id]` |
+| `GET /api/clinician/members/[id]` | → `ClinicianView` | Reads member and plan from the database. Sophie has a simulated summary. Other members have empty summaries | game (ai for the review state) | `clinicianView` → web `/clinician/[id]` |
+| `PATCH /api/plans/[id]` | `UpdatePlan` → `Plan` | Persists edits to a draft or plan under review | ai | `updatePlan` → nobody yet |
+| `POST /api/plans/[id]/approve` | `ApprovePlan` → `Plan` | Records the clinician and first approval time | ai | `approvePlan` → web `/clinician/[id]` |
 
 ## Demo routes
 
@@ -75,7 +75,7 @@ Every real route. The ones that keep a fixture for a bare server (`home`, `profi
 
 ## Gaps worth knowing
 
-- Four routes are still stubs (`fairplay` and the clinician's three), and `home` is mostly fixture.
+- The clinician summary panels use simulated data. The plan itself persists.
 - `updatePlan` has no caller: the clinician's dose edit, whose review state the pivot removed.
 - `backOff()` and `memoryAllows()` are built and tested, but no route calls them yet.
 - `POST say` doesn't use `readIntent` yet, and nothing handles "stop".
