@@ -90,7 +90,6 @@ describe("move-together stub routes", () => {
       forget: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).DELETE(get(), line("mem-4")),
       feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
       say: await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text: "hello" }), id("sophie")),
-      actions: await (await import("../app/api/members/[id]/actions/route.ts")).GET(get(), id("sophie")),
       mandate: await (await import("../app/api/members/[id]/mandate/route.ts")).GET(get(), id("sophie")),
       checkIn: await (await import("../app/api/check-ins/route.ts")).POST(post({ memberId: "sophie", method: "code", code: "731904" })),
       pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
@@ -185,19 +184,6 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     const numb = await sayIt("My leg has gone numb");
     expect([numb.level, numb.message, numb.actions[0]?.reason]).toEqual(["see_doctor", say("seeDoctor"), "see_doctor"]);
     expect(numb.actions.some((a) => a.outcome === "done")).toBe(false);
-  });
-
-  it("undo works inside its window only, and never on a message already sent", async () => {
-    const undo = async (actionId: string) =>
-      (await import("../app/api/members/[id]/actions/[actionId]/undo/route.ts")).POST(get(), {
-        params: Promise.resolve({ id: "sophie", actionId }),
-      });
-    setNow("2026-12-03T10:00:00");
-    const ok = await undo("ac-5");
-    expect(S.ActionLog.parse(await ok.json()).items.find((i) => i.id === "ac-5")?.outcome).toBe("undone");
-    expect((await undo("ac-2")).status).toBe(409);
-    setNow("2026-12-03T13:00:00");
-    expect((await undo("ac-3")).status).toBe(409);
   });
 
   it("the mandate route refuses to raise what can't be raised, and to change contact_doctor (check 2)", async () => {

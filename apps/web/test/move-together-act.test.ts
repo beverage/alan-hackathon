@@ -1,5 +1,5 @@
-// act() against a real Postgres (TEST_DATABASE_URL): checks 7, 10 and 11 of companion.md, section 12, and step 1 of
-// the demo through the answers route.
+// act() against a real Postgres (TEST_DATABASE_URL): checks 7, 10 and 11 of companion.md, section 12, step 1 of the
+// demo through the answers route, and the log and undo routes.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
@@ -13,6 +13,7 @@ const url = process.env.TEST_DATABASE_URL;
 const schema = `t_act_${process.pid}`;
 const post = (data: unknown) => new Request("http://t/x", { method: "POST", body: JSON.stringify(data) });
 const id = (v: string) => ({ params: Promise.resolve({ id: v }) });
+const get = () => new Request("http://t/x");
 
 describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
   const sql = url ? connect(url, schema) : (undefined as never); // the body runs even when skipped
@@ -115,6 +116,29 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     const again = (await act(sql, yes({})))!.line;
     setNow("2026-12-04T15:00:01");
     expect(await undo(sql, "sophie", again.id)).toBe("too_late");
+  });
+
+  it("the log route shows her lines newest first up to now, and the undo route frees the booking", async () => {
+    const log = async () =>
+      S.ActionLog.parse(await (await (await import("../app/api/members/[id]/actions/route.ts")).GET(get(), id("sophie"))).json());
+    const undoRoute = async (actionId: string) =>
+      (await import("../app/api/members/[id]/actions/[actionId]/undo/route.ts")).POST(post({}), {
+        params: Promise.resolve({ id: "sophie", actionId }),
+      });
+    const booked = (await act(sql, yes({})))!.line;
+    setNow("2026-12-02T12:30:00");
+    const told = (await act(sql, yes({ action: "tell_friend", friendId: "lea" })))!.line;
+    setNow("2026-12-02T12:26:00");
+    expect((await log()).items.map((a) => a.id)).toEqual([booked.id]);
+    setNow("2026-12-02T13:00:00");
+    expect((await log()).items.map((a) => a.id)).toEqual([told.id, booked.id]);
+    expect((await undoRoute("nope")).status).toBe(404);
+    expect((await undoRoute(told.id)).status).toBe(409);
+    const after = S.ActionLog.parse(await (await undoRoute(booked.id)).json());
+    expect(after.items.find((a) => a.id === booked.id)).toMatchObject({ outcome: "undone", undoUntil: null });
+    expect(after.items.find((a) => a.id === booked.id)?.text).toBe(say("logUndone", { line: booked.text }));
+    expect(await rows("booking")).toEqual([]);
+    expect((await undoRoute(booked.id)).status).toBe(409);
   });
 
   it("booking a session she already has is done, but leaves nothing to undo", async () => {
