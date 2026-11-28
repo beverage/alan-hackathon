@@ -73,9 +73,9 @@ export default function Companion() {
           </Row>
         )}
         {result.actions.map((a: AgentAction) => (
-          <Card key={a.id}>
+          <Card key={a.id} style={{ gap: 8 }}>
             <Body>{a.text}</Body>
-            <Muted>{a.outcome}</Muted>
+            <Pill tone={a.outcome === "done" ? "good" : "neutral"}>{a.outcome}</Pill>
           </Card>
         ))}
         <Button title="Back home" variant={booking && !doctor ? "secondary" : "primary"} onPress={() => router.back()} />
@@ -167,8 +167,10 @@ export default function Companion() {
         </>
       )}
 
-      <Input value={said} onChangeText={setSaid} maxLength={500} placeholder="Tell the companion something" />
-      <Button title="Send" variant="secondary" disabled={!said} onPress={() => void speak()} />
+      <Row style={{ gap: theme.space.gap }}>
+        <Input value={said} onChangeText={setSaid} maxLength={500} placeholder="Tell the companion something" style={{ flex: 1 }} />
+        <Button title="Send" variant="secondary" disabled={!said} onPress={() => void speak()} style={{ paddingHorizontal: 18 }} />
+      </Row>
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
       <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
       <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
