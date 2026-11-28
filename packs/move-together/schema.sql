@@ -118,12 +118,15 @@ create table if not exists check_in (
   member_id text not null references member(id) on delete cascade,
   session_id text not null references session_instance(id) on delete cascade,
   at text not null,
-  method text not null check (method in ('qr', 'code', 'history')),
+  method text not null check (method in ('qr', 'code', 'friend', 'history')),
   source text not null default 'app' check (source in ('app', 'history')),
   shared boolean not null default true, -- sharing on and not incognito at check-in: only then does it count for a streak
   unique (member_id, session_id)
 );
 alter table check_in add column if not exists shared boolean not null default true;
+-- 'friend': she scanned a friend's Profile QR during a session they both booked. Databases made before it get the wider check.
+alter table check_in drop constraint if exists check_in_method_check;
+alter table check_in add constraint check_in_method_check check (method in ('qr', 'code', 'friend', 'history'));
 
 -- Derived from check_in by saveStreaks() (src/server/move-together-streaks.ts): seed the history as check-ins.
 create table if not exists pair_streak (

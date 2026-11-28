@@ -113,7 +113,7 @@ export default function Home() {
       <View style={{ gap: theme.space.gap }}>
         <Row style={{ gap: theme.space.gap }}>
           <Tile title="Sessions today" caption="Times and who is going" onPress={() => router.push("/sessions")} />
-          <Tile title="Check in" caption="At the club's door" onPress={() => router.push("/check-in")} strong />
+          <Tile title="Check in" caption="Scan each other's phones" onPress={() => router.push("/check-in")} strong />
         </Row>
         <Row style={{ gap: theme.space.gap }}>
           <Tile title="Feed" caption="What friends are up to" onPress={() => router.push("/feed")} />
