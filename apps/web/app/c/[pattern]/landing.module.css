@@ -1,0 +1,16 @@
+/* Every colour and font is a variable here, named by role: switching looks = changing this block. */
+.page {
+  --primary: #4b4ded;
+  --text: #1b1a3a;
+  --font-display: "Plus Jakarta Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--text);
+  font-family: var(--font-body);
+}
+.name { margin: 0; font: 800 36px/1.15 var(--font-display); color: var(--primary); }
+.line { margin: 0; font-size: 20px; line-height: 1.4; }

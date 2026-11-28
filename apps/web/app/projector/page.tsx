@@ -48,26 +48,39 @@ function chime(c: AudioContext) {
   });
 }
 
-// One action puts the demo back to its start (spec 6, check 5). The route does the work.
+// One action puts the demo back to its start (spec 6, check 5): Shift+R on the screen's own keyboard. No button, so a
+// passer-by doesn't reset the demo by clicking. The route does the work.
 function ResetDemo() {
   const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  const busy = useRef(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyR" || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.repeat || busy.current) return;
+      busy.current = true;
+      setState("busy");
+      api
+        .resetDemo()
+        .then(
+          () => setState("done"),
+          () => setState("failed"),
+        )
+        .finally(() => {
+          busy.current = false;
+        });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     if (state !== "done" && state !== "failed") return;
     const t = setTimeout(() => setState("idle"), 4000);
     return () => clearTimeout(t);
   }, [state]);
-  const reset = () => {
-    setState("busy");
-    api.resetDemo().then(
-      () => setState("done"),
-      () => setState("failed"),
-    );
-  };
-  const label = { idle: "Reset demo", busy: "Resetting…", done: "Demo reset ✓", failed: "Reset didn't go through. Try again" }[state];
+  const label = { idle: "", busy: "Resetting…", done: "Demo reset ✓", failed: "Reset didn't go through. Try again" }[state];
   return (
-    <button type="button" className={s.control} onClick={reset} disabled={state === "busy"}>
+    <span role="status" className={s.status}>
       {label}
-    </button>
+    </span>
   );
 }
 
