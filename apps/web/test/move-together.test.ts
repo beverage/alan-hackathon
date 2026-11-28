@@ -25,7 +25,6 @@ const schemaOf: Record<string, z.ZodType> = {
   booking: S.BookingCreated,
   "check-in": S.CheckInResult,
   pause: S.Pause,
-  friendship: S.Friendship,
   sharing: S.Member,
   profile: S.Profile,
   plan: S.Plan,
@@ -94,7 +93,6 @@ describe("move-together stub routes", () => {
       mandate: await (await import("../app/api/members/[id]/mandate/route.ts")).GET(get(), id("sophie")),
       checkIn: await (await import("../app/api/check-ins/route.ts")).POST(post({ memberId: "sophie", method: "code", code: "731904" })),
       pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
-      friendship: await (await import("../app/api/friendships/route.ts")).POST(post({ a: "sophie", b: "marc" })),
       clinician: await (await import("../app/api/clinician/members/[id]/route.ts")).GET(get(), id("sophie")),
       plan: await (await import("../app/api/plans/[id]/route.ts")).PATCH(post({ weeklyDose: 2 }, "PATCH"), id("plan-sophie")),
       approve: await (await import("../app/api/plans/[id]/approve/route.ts")).POST(post({ clinicianId: "claire" }), id("plan-sophie")),
@@ -109,7 +107,6 @@ describe("move-together stub routes", () => {
     expect(S.MemoryList.parse(await r.edit.json()).lines.find((l) => l.id === "mem-2")?.text).toBe("Pilates, yes");
     expect(S.MemoryList.parse(await r.forget.json()).lines.map((l) => l.id)).not.toContain("mem-4");
     expect(S.Feed.parse(await r.feed.json()).items.every((i) => i.at <= "2026-12-02T13:45:00")).toBe(true);
-    expect(S.Friendship.parse(await r.friendship.json())).toMatchObject({ a: "marc", b: "sophie" });
     expect(S.Plan.parse(await r.plan.json()).weeklyDose).toBe(2);
     expect(S.DemoClock.parse(await r.clock.json()).now).toBe("2026-12-02T12:25:00");
   });
