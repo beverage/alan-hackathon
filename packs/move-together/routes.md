@@ -34,7 +34,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | Method and path | In → out | Status | Owner | Client method → caller |
 | --- | --- | --- | --- | --- |
 | `POST /api/bookings` | `CreateBooking` → `BookingCreated` | Real: the row is written by `book()`, the same function `act()` uses. Friends going and the Berries quote are computed, and friends get an invitation card (201 new, 200 already booked, 404 unknown, 409 started). Spots aren't counted yet | game | `createBooking` → phone `confirm` |
-| `POST /api/check-ins` | `CreateCheckIn` → `CheckInResult` | Real: open from 15 minutes before until the end, for a session she booked; one ledger entry each (201 new, 200 already in, 404, 409) | game | `checkIn` → phone `check-in` |
+| `POST /api/check-ins` | `CreateCheckIn` → `CheckInResult` | Real: open from 15 minutes before until the end, for a session she booked; one ledger entry each (201 new, 200 already in, 404, 409). `method: "friend"` with a friend's own code checks both in to the session they both booked that is open now (400 own code, 404 no one has it, 409 none open) | game | `checkIn` → phone `check-in`, `scan` |
 | `POST /api/pauses` | `CreatePause` → `Pause` | Real: `pauseWeek()`, once (201 new, 200 already, 404, 409 for a week that's over). The reason is `pause-reason` | game | `createPause` → phone `profile` |
 | `POST /api/friendships` | `CreateFriendship` → `Friendship` | Real: by id or by her friend's code; 400 her own code, 404 unknown | game | `createFriendship` → phone `profile`, `scan` |
 | `GET /api/projector/current` | → `ProjectorCurrent` | Stub | screens | `projector` → web `/projector` |

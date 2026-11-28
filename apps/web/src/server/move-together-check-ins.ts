@@ -1,5 +1,5 @@
-// Check-ins (spec 4, checks 1, 2, 3, 6 and 7): she scans the club's QR or types the code under the sticker, during a
-// session she booked, from 15 minutes before the start until the end. Everyone checked in to the session is paid by
+// Check-ins (spec 4, checks 1, 2, 3, 6 and 7): she scans the club's QR or types the code under the sticker, or scans a
+// friend's Profile QR (then both are checked in, demo-script.md to-do 4), during a session she booked, from 15 minutes before the start until the end. Everyone checked in to the session is paid by
 // rewardFor, one ledger entry each, topped up when a friend arrives later. Server data, no health word. Owner: game.
 // The pair's new streak isn't written here: saveStreaks() does that when the week turns. Here it's only shown.
 import { now } from "@base/core";
@@ -9,7 +9,7 @@ import { multiplierNextWeek, rewardFor, weekOf, type FriendThere } from "./move-
 import { say } from "./move-together-words.ts";
 
 type Session = { id: string; date: string; start: string; duration_min: number };
-export type CheckInOutcome = { created: boolean; result: CheckInResult } | { status: 404 | 409; error: string };
+export type CheckInOutcome = { created: boolean; result: CheckInResult } | { status: 400 | 404 | 409; error: string };
 
 const plusMinutes = (wall: string, min: number) => new Date(new Date(`${wall}Z`).getTime() + min * 60_000).toISOString().slice(0, 19);
 const windowOf = (s: Session) => {
@@ -28,7 +28,24 @@ export async function checkIn(sql: Sql, input: CreateCheckIn): Promise<CheckInOu
   if (!me) return { status: 404, error: `no member "${memberId}"` };
 
   let session: Session;
-  if (input.method === "qr") {
+  if (input.method === "friend") {
+    const [friend] = await sql<{ id: string; shares: boolean }[]>`
+      select id, sharing and not incognito as shares from member where code = ${input.code}`;
+    if (!friend) return { status: 404, error: say("noOneHasCode") };
+    if (friend.id === memberId) return { status: 400, error: say("ownCode") };
+    const both = await sql<Session[]>`
+      select si.id, si.date, si.start, si.duration_min from booking b
+      join booking fb on fb.session_id = b.session_id and fb.member_id = ${friend.id}
+      join session_instance si on si.id = b.session_id
+      where b.member_id = ${memberId} order by si.date, si.start`;
+    const open = both.find((s) => isOpen(s, at));
+    if (!open) return { status: 409, error: say("noSessionTogether") };
+    session = open;
+    // The friend whose code was scanned is checked in too, first, so the scanner's result already counts them.
+    await sql`insert into check_in (id, member_id, session_id, at, method, shared)
+      values (${`ci-${friend.id}-${session.id}`}, ${friend.id}, ${session.id}, ${at}, 'friend', ${friend.shares})
+      on conflict (member_id, session_id) do nothing`;
+  } else if (input.method === "qr") {
     const [s] = await sql<Session[]>`select id, date, start, duration_min from session_instance where id = ${input.sessionId}`;
     if (!s) return { status: 404, error: `no session "${input.sessionId}"` };
     const [state] = await sql<{ booked: boolean; done: boolean }[]>`select
@@ -56,7 +73,7 @@ export async function checkIn(sql: Sql, input: CreateCheckIn): Promise<CheckInOu
     on conflict (member_id, session_id) do nothing returning id`;
   const paid = await payEveryone(sql, session);
   const mineNow = paid.find((p) => p.memberId === memberId)!;
-  const [row] = await sql<{ id: string; at: string; method: "qr" | "code" | "history" }[]>`
+  const [row] = await sql<{ id: string; at: string; method: CheckInResult["checkIn"]["method"] }[]>`
     select id, at, method from check_in where member_id = ${memberId} and session_id = ${session.id}`;
   return {
     created: !!made,

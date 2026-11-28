@@ -85,7 +85,7 @@ export const RowSource = z.enum(["app", "history"]);
 export const Booking = z.object({ id: Id, memberId: Id, sessionId: Id, createdAt: WallTime, source: RowSource });
 export type Booking = z.infer<typeof Booking>;
 
-export const CheckIn = z.object({ id: Id, memberId: Id, sessionId: Id, at: WallTime, method: z.enum(["qr", "code", "history"]) });
+export const CheckIn = z.object({ id: Id, memberId: Id, sessionId: Id, at: WallTime, method: z.enum(["qr", "code", "friend", "history"]) });
 export type CheckIn = z.infer<typeof CheckIn>;
 
 export const PairStreak = z.object({
@@ -300,10 +300,13 @@ export type FeedItem = z.infer<typeof FeedItem>;
 export const CreateBooking = z.object({ memberId: Id, sessionId: Id });
 export type CreateBooking = z.infer<typeof CreateBooking>;
 
-/** A scan carries the session from the QR link; a typed code carries the 6 digits under the sticker. */
+/** A scan carries the session from the QR link; a typed code carries the 6 digits under the sticker. "friend" carries
+ *  the 6 digits of a friend's own code, read off their Profile QR: both are checked in to the session they both booked
+ *  that is open now (demo-script.md, to-do 4). */
 export const CreateCheckIn = z.union([
   z.object({ memberId: Id, method: z.literal("qr"), sessionId: Id }),
   z.object({ memberId: Id, method: z.literal("code"), code: z.string().regex(/^\d{6}$/) }),
+  z.object({ memberId: Id, method: z.literal("friend"), code: z.string().regex(/^\d{6}$/) }),
 ]);
 export type CreateCheckIn = z.infer<typeof CreateCheckIn>;
 
