@@ -7,6 +7,7 @@ const tools = {
   agenda: "today's personal overview and upcoming activities",
   profile: "whose profile is selected and who a booking would be for",
   bookings: "look up the signed-up sessions this member already has, including the booking they ask you to tell them about",
+  friend_bookings: "upcoming bookings shared by friends, including which session a named friend is going to",
   booking_options: "look up concrete eligible times for an activity the member wants to book; returns exact requests they can use to confirm",
   activity_history: "this member's recent completed activities, from actual check-ins",
   next_booking: "next booked session, when the question concerns an existing class or reservation",
@@ -30,7 +31,7 @@ const catalogue = new Set("walking nordic_walking running_moderate running_inten
 export type MoReadResult = { guidance: "mental" | "social" | "physical" } | string | { text: string; status: "available" | "empty" | "limited"; topic?: ReceiptTopic; activityPreferences?: string[] } | null;
 
 const toolNames = Object.keys(tools) as [MoReadTool, ...MoReadTool[]];
-const planSchema = z.object({ tools: z.array(z.enum(toolNames)).max(2) }).strict();
+const planSchema = z.object({ tools: z.array(z.enum(toolNames)).max(2), friendName: z.string().trim().min(1).max(100).optional() }).strict();
 const receiptNext = {
   booking: "Would you like to review your bookings?",
   schedule: "Would you like to see your schedule?",
@@ -62,20 +63,22 @@ function renderReply(template: string, facts: string[]) {
   return template.replace(/\{F([12])\}/g, (_, n: string) => facts[Number(n) - 1]!).trim() || null;
 }
 
-export async function runMoChat(model: Provider, turn: { message: string; previousTopic?: string; previousActivity?: string; receipt?: boolean }, read: (tool: MoReadTool) => Promise<MoReadResult>): Promise<string | null> {
+export async function runMoChat(model: Provider, turn: { message: string; previousTopic?: string; previousActivity?: string; receipt?: boolean }, read: (tool: MoReadTool, friendName?: string) => Promise<MoReadResult>): Promise<string | null> {
   const receipt = turn.receipt === true;
   const menu = toolNames.filter(name => name !== "receipt");
+  let friendName: string | undefined;
   let requested: MoReadTool[] = ["receipt"];
   if (!receipt) {
     const planned = await extract(model, { task: "mo.chat.plan", instructions: system +
-      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. Distinguish recalling a preference from finding a recommendation. For pure recall such as asking which class they remember enjoying, select memory ALONE: the word class does not request a session lookup. For a general idea based on preferences, select memory alone and use the remembered category to compose one suggestion. Add sessions only when they ask for an available class, specific time, or place. A request for an idea by itself is not a request to list sessions. Help is for questions about your capabilities. Use bookings for a reservation they already have; use booking_options when they want to book an activity but have not selected a session. Use goals for progress and activity_history for completed activities. For a personal fact choose the relevant tool. The server scopes each tool to the member speaking.",
+      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. Distinguish recalling a preference from finding a recommendation. For pure recall such as asking which class they remember enjoying, select memory ALONE: the word class does not request a session lookup. For a general idea based on preferences, select memory alone and use the remembered category to compose one suggestion. Add sessions only when they ask for an available class, specific time, or place. A request for an idea by itself is not a request to list sessions. Help is for questions about your capabilities. Use bookings for a reservation they already have; use booking_options when they want to book an activity but have not selected a session. Use goals for progress counts and activity_history for which activities the member checked in to. Use friend_bookings when asking who is going or what a friend has booked. Supply friendName exactly as stated for a named friend; omit it when asking about friends generally. For a personal fact choose the relevant tool. The server scopes each tool to the member speaking.",
       input: JSON.stringify({...turn, tools: menu.map(name => ({name, use: tools[name]}))}),
       schema: planSchema, fallback: { tools: [] } });
     if (planned.source !== "model" || planned.value.tools.includes("receipt")) return null;
+    friendName = planned.value.friendName;
     requested = [...new Set(planned.value.tools)];
   }
   const results = await Promise.all(requested.map(async tool => {
-    const result = await read(tool);
+    const result = await read(tool, friendName);
     const value = typeof result === "string" ? {text: result, status: "available" as const} : result;
     return {tool, value};
   }));

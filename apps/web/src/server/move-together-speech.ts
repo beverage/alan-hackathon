@@ -158,12 +158,27 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     const readTopics = new Set<MoReadTool>();
     const activities = sql ? await sql<Activity[]>`select id, label from activity_type` : [];
     const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
-    const read = async (tool: MoReadTool) => {
+    const read = async (tool: MoReadTool, friendName?: string) => {
       if (tool === "mental" || tool === "social" || tool === "physical") {
         readTopics.add(tool);
         return { guidance: tool };
       }
       if (tool === "profile") return profile ? say("selectedProfile", { name: profile.name }) : say("speechUnavailable");
+      if (tool === "friend_bookings") {
+        if (!sql) return say("speechUnavailable");
+        const day = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
+        const range = dateRange(at.slice(0, 10), day, words);
+        const slots = await sql<Slot[]>`select si.date, si.start, t.label, si.area, array_agg(f.name order by f.name) as "friendNames"
+          from (${sharingFriends(sql, memberId)}) f
+          join booking b on b.member_id = f.id join session_instance si on si.id = b.session_id
+          join activity_type t on t.id = si.activity
+          where b.created_at <= ${at} and si.date || 'T' || si.start >= ${at.slice(0, 16)}
+          and si.date between ${range.from} and ${range.to}
+          ${friendName ? sql`and lower(f.name) = lower(${friendName})` : sql``}
+          ${activity ? sql`and si.activity = ${activity.id}` : sql``}
+          group by si.id, t.label order by si.date, si.start, si.id limit 5`;
+        return slots.length ? list(slots) : say("speechNoSharedBookings");
+      }
       if (tool === "activity_history") {
         if (!sql) return say("speechUnavailable");
         const rows = await sql<Slot[]>`select si.date, si.start, t.label, si.area from check_in ci
@@ -252,7 +267,7 @@ function protectedRequest(words: string) {
     || /\b(?:diagnos\w*|medication|suicid\w*)\b/.test(words);
 }
 
-function toolQuestion(tool: Exclude<MoReadTool, "physical" | "social" | "mental" | "profile" | "activity_history" | "booking_options">, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
+function toolQuestion(tool: Exclude<MoReadTool, "physical" | "social" | "mental" | "profile" | "activity_history" | "booking_options" | "friend_bookings">, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
   const day = followDay ?? words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
   const upcoming = [words.includes("next week") ? "next week" : words.includes("this week") ? "this week" : "", day].filter(Boolean).join(" ");
   const label = activity?.label ?? "";
