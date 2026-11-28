@@ -10,6 +10,7 @@ import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { Toy } from "../lib/toy.tsx";
 import { Berries, Body, Button, Card, Input, Label, Muted, Note, NoteText, Notice, Pill, Problem, Row, Screen, theme } from "../lib/ui.tsx";
 
 const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -199,17 +200,11 @@ export default function Companion() {
   );
 }
 
-/** The companion's face until the toy exists: a disc with two eyes. */
+/** The companion's face: the toy, still (no dot, no button). */
 function Face({ caption }: { caption?: string }) {
-  const c = theme.color;
   return (
     <Row style={{ gap: 12 }}>
-      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: c.primary, alignItems: "center", justifyContent: "center" }}>
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ width: 7, height: 10, borderRadius: 3.5, backgroundColor: c.onPrimary }} />
-          <View style={{ width: 7, height: 10, borderRadius: 3.5, backgroundColor: c.onPrimary }} />
-        </View>
-      </View>
+      <Toy hasSomething={false} size={52} />
       <View style={{ flex: 1 }}>
         <Body style={{ fontWeight: theme.font.weight.heavy }}>Your companion</Body>
         {caption && <Muted>{caption}</Muted>}
