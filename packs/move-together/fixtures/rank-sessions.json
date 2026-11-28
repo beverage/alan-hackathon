@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "sessionId": "c08-s2@2026-12-02",
+      "privateReason": "In your approved plan, and gentle on the lower back",
+      "sharedReason": "Marc is going"
+    },
+    {
+      "sessionId": "c10-s2@2026-12-02",
+      "privateReason": "In your approved plan; a quieter class",
+      "sharedReason": "A calm class this afternoon"
+    },
+    {
+      "sessionId": "c02-s1@2026-12-02",
+      "privateReason": "An easy pace, inside your plan's limits",
+      "sharedReason": "Free and outdoors"
+    }
+  ]
+}

@@ -13,13 +13,14 @@ export default function Picker() {
     <Screen>
       {error && <Muted>Can&apos;t reach the API ({error.message}). Check the address in Settings.</Muted>}
       {users?.map((u) => (
-        <Pressable key={u.id} onPress={() => { setUser(u); router.push("/notes"); }}>
+        <Pressable key={u.id} onPress={() => { setUser(u); router.push(u.role === "member" ? "/home" : "/notes"); }}>
           <Card>
             <Text style={{ fontSize: 18, fontWeight: me?.id === u.id ? "700" : "400" }}>{u.name}</Text>
             <Muted>{u.role}</Muted>
           </Card>
         </Pressable>
       ))}
+      <Button title="Notes (the base slice)" onPress={() => router.push("/notes")} />
       <Button title="Scan a code" onPress={() => router.push("/scan")} />
       <Button title="Hold to talk" onPress={() => router.push("/record")} />
     </Screen>

@@ -1,6 +1,6 @@
 # Pack: Move Together
 
-Our current idea for the Alan AI Health Hack. The idea is Hlib's. This folder holds what exists for it tonight: documents only, and no code before Saturday 10:00 (see `HANDOFF.md`).
+Our idea for the Alan AI Health Hack, entered for challenge 2 (a game) with challenge 3 (wearables) covered. The idea is Hlib's. This folder holds the documents, the scaffold's tables, seed and fixtures, and one card per lane.
 
 ## The idea in one paragraph
 
@@ -16,6 +16,11 @@ The demo story runs on Wednesday 2 December 2026 at 12:25, Paris time: Sophie, h
 | `specs.md` | The team's specs doc, exported 27 Nov 2026 (revision 41): agenda and meeting notes, assumptions, shared data and routes, infrastructure, specs 1 to 7, three stretch goals, engagement signals, screen changes, open points |
 | `design-notes.md` | The restyled look as values and components, what each restyled screen says, and six points for the second design pass |
 | `fixtures/timetable.json` | The seed's clubs and sessions, version 2: 18 activity types, 23 fictional Paris clubs, 47 weekly sessions, with hours moved to follow when effort starts in the wearable data (aggregate counts only, no row of the dataset) |
+| `cards/*.md` | **Start here when you pick up a lane:** `data`, `ai`, `game`, `screens`. Each names its specs, the files it starts from, its first check and who it waits for |
+| `schema.sql`, `seed.ts` | One table per record, safe to run twice. The seed puts in the four demo people, the timetable as dated sessions for the demo week and Sophie's plan. The history comes with T2 |
+| `fixtures/*.json` | One made-up example per route response and per AI function output, in the demo story. The stub routes return them, and the stub provider answers with them. `fairplay.json` holds the totals over all users from section 6 of the plan |
+
+The code that goes with it: `packages/shared/src/move-together.ts` (every shape), `apps/web/app/api/` (17 routes, all stubs except the demo clock), `apps/web/src/server/move-together-ai.ts` and `move-together-words.ts`, the phone screens in `apps/mobile/src/app/`, and the pages `/projector`, `/clinician/[id]` and `/fairplay`.
 
 ## What is not here yet
 
@@ -82,3 +87,7 @@ The specs were written for a web member page. Where they disagree with this list
 ## After the event
 
 Delete `data/thryve/`, `data/move-together/` and every table that holds rows derived from the Thryve dataset. Its terms allow it for the hackathon only.
+
+## Scaffold time
+
+20 minutes, from 10:31 to 10:51 on Saturday 28 November, against a target of 10. That covers the schemas, tables, seed, fixtures, 17 routes, the client, the AI functions, 7 phone screens, 3 pages, 4 cards and the checks. The cut features (the landing page, the calendar, sessions created by members, the plan assistant) were left out.

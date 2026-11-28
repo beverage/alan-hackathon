@@ -1,0 +1,18 @@
+{
+  "session": {
+    "id": "c08-s2@2026-12-02",
+    "name": "Pilates Collective Republique",
+    "area": "Republique, 3e",
+    "start": "12:30",
+    "end": "13:15"
+  },
+  "code": "731904",
+  "link": "/c/c08-s2",
+  "checkedIn": [
+    {
+      "name": "Marc",
+      "at": "2026-12-02T12:24:00"
+    }
+  ],
+  "together": null
+}

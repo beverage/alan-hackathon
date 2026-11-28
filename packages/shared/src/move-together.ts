@@ -1,0 +1,368 @@
+// Move Together: the pack's shared types. One Zod schema per record, per request body, per route response and per
+// AI function output, from packs/move-together/specs.md ("Shared data and routes") and thryve-plan.md (signals,
+// fair play, the clinician summary). Server, web pages and the phone app all import these.
+// Rules that hold for every shape: friends never see a reason, shared text carries no health word, times are wall clock.
+import { z } from "zod";
+import { Id } from "./schemas.ts";
+
+/** Wall clock, "YYYY-MM-DDTHH:mm:ss", no time zone (from now()). */
+export const WallTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+/** A calendar day, "YYYY-MM-DD". A week is named by its Monday. */
+export const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const ClockTime = z.string().regex(/^\d{2}:\d{2}$/);
+export const Weekday = z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+
+// ── Records ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const Member = z.object({ id: Id, name: z.string(), role: z.enum(["member", "clinician"]), sharing: z.boolean() });
+export type Member = z.infer<typeof Member>;
+
+export const Friendship = z.object({ a: Id, b: Id, since: Day });
+export type Friendship = z.infer<typeof Friendship>;
+
+export const BackPainStatus = z.enum(["suitable", "with_adaptation", "restricted", "not_listed"]);
+export const ActivityType = z.object({ id: Id, label: z.string(), intensity: z.string(), backPainStatus: BackPainStatus });
+export type ActivityType = z.infer<typeof ActivityType>;
+
+export const PlanActivity = z.object({ activityId: Id, label: z.string(), reason: z.string(), source: z.string() });
+export const Plan = z.object({
+  id: Id,
+  memberId: Id,
+  status: z.enum(["draft", "approved", "in_review"]),
+  limits: z.array(z.string()),
+  weeklyDose: z.number().int().min(1).max(7),
+  activityTypes: z.array(PlanActivity).min(1).max(3),
+  restDays: z.array(Weekday),
+  approvedBy: Id.nullable(),
+  approvedAt: WallTime.nullable(),
+});
+export type Plan = z.infer<typeof Plan>;
+
+export const Club = z.object({ id: Id, name: z.string(), activity: Id, area: z.string(), priceEur: z.number() });
+export type Club = z.infer<typeof Club>;
+
+export const SessionPattern = z.object({
+  id: Id,
+  clubId: Id,
+  weekday: Weekday,
+  start: ClockTime,
+  durationMin: z.number().int(),
+  spotsLeft: z.number().int(),
+});
+export type SessionPattern = z.infer<typeof SessionPattern>;
+
+/** One dated session. Generated from a pattern; a session created by a member has no pattern and no club. */
+export const SessionInstance = z.object({
+  id: Id,
+  patternId: Id.nullable(),
+  clubId: Id.nullable(),
+  activity: Id,
+  name: z.string(),
+  area: z.string(),
+  date: Day,
+  start: ClockTime,
+  durationMin: z.number().int(),
+  priceEur: z.number(),
+  spotsLeft: z.number().int(),
+  createdBy: Id.nullable(),
+});
+export type SessionInstance = z.infer<typeof SessionInstance>;
+
+/** `history` rows come from the wearable data (thryve-plan.md, T2); `app` rows from the demo itself. */
+export const RowSource = z.enum(["app", "history"]);
+
+export const Booking = z.object({ id: Id, memberId: Id, sessionId: Id, createdAt: WallTime, source: RowSource });
+export type Booking = z.infer<typeof Booking>;
+
+export const CheckIn = z.object({ id: Id, memberId: Id, sessionId: Id, at: WallTime, method: z.enum(["qr", "code", "history"]) });
+export type CheckIn = z.infer<typeof CheckIn>;
+
+export const PairStreak = z.object({
+  a: Id,
+  b: Id,
+  weeks: z.number().int().min(0),
+  multiplier: z.number().min(1).max(2),
+  paused: z.boolean(),
+  lastWeekMet: Day.nullable(),
+});
+export type PairStreak = z.infer<typeof PairStreak>;
+
+/** Spec 4's reasons. Seen only by the member and their clinician; a friend sees "paused" and nothing else. */
+export const PauseReason = z.enum([
+  "pain",
+  "illness",
+  "clinician_rest",
+  "away",
+  "busy",
+  "wanted_alone",
+  "club_closed",
+  "session_full",
+  "no_common_time",
+  "weather",
+  "plan_review",
+  "activity_removed",
+  "friend_side",
+]);
+export const Pause = z.object({
+  memberId: Id,
+  week: Day,
+  reason: PauseReason.nullable(),
+  setBy: z.enum(["member", "system", "clinician"]),
+});
+export type Pause = z.infer<typeof Pause>;
+
+export const LedgerEntry = z.object({
+  id: Id,
+  memberId: Id,
+  sessionId: Id,
+  base: z.number().int(),
+  multiplier: z.number(),
+  amount: z.number().int(),
+  at: WallTime,
+});
+export type LedgerEntry = z.infer<typeof LedgerEntry>;
+
+/** readCheckup's output. The model reads; plain code decides whether to flag (spec 5, check 5). */
+export const CheckupSignals = z.object({
+  painUp: z.boolean(),
+  wantsChange: z.boolean(),
+  worryingSymptom: z.boolean(),
+  nothingToDo: z.boolean(),
+});
+export type CheckupSignals = z.infer<typeof CheckupSignals>;
+
+export const Checkup = z.object({
+  id: Id,
+  memberId: Id,
+  week: Day,
+  pain: z.number().int().min(0).max(10),
+  words: z.string(),
+  signals: CheckupSignals,
+  at: WallTime,
+});
+export type Checkup = z.infer<typeof Checkup>;
+
+export const Flag = z.object({
+  id: Id,
+  memberId: Id,
+  kind: z.enum(["pain", "worrying_symptom", "missed_dose"]),
+  words: z.string(),
+  status: z.enum(["open", "resolved"]),
+  at: WallTime,
+});
+export type Flag = z.infer<typeof Flag>;
+
+/** An invitation card inside the app (no push notifications). Its text carries no health word. */
+export const Invitation = z.object({
+  id: Id,
+  forMember: Id,
+  aboutMember: Id,
+  sessionId: Id,
+  state: z.enum(["shown", "joined", "declined"]),
+  text: z.string(),
+});
+export type Invitation = z.infer<typeof Invitation>;
+
+/** A change against the member's own baseline, from the wearable data (thryve-plan.md, section 4). Never a diagnosis. */
+export const Signal = z.object({
+  id: Id,
+  memberId: Id,
+  kind: z.enum(["slow_week", "strain", "drift", "off_wrist"]),
+  firstDay: Day,
+  lastDay: Day,
+  knownFrom: WallTime,
+  value: z.number(),
+  baseline: z.number(),
+  status: z.enum(["open", "acted", "dismissed"]),
+  response: z.string().nullable(),
+});
+export type Signal = z.infer<typeof Signal>;
+
+// ── Request bodies ───────────────────────────────────────────────────────────────────────────────────────────────
+
+export const CreateBooking = z.object({ memberId: Id, sessionId: Id });
+export type CreateBooking = z.infer<typeof CreateBooking>;
+
+/** A scan carries the session from the QR link; a typed code carries the 6 digits under the sticker. */
+export const CreateCheckIn = z.union([
+  z.object({ memberId: Id, method: z.literal("qr"), sessionId: Id }),
+  z.object({ memberId: Id, method: z.literal("code"), code: z.string().regex(/^\d{6}$/) }),
+]);
+export type CreateCheckIn = z.infer<typeof CreateCheckIn>;
+
+export const CreateCheckup = z.object({ memberId: Id, pain: z.number().int().min(0).max(10), words: z.string().trim().max(500) });
+export type CreateCheckup = z.infer<typeof CreateCheckup>;
+
+export const CreatePause = z.object({ memberId: Id, week: Day, reason: PauseReason.nullable() });
+export type CreatePause = z.infer<typeof CreatePause>;
+
+export const CreateFriendship = z.object({ a: Id, b: Id });
+export type CreateFriendship = z.infer<typeof CreateFriendship>;
+
+export const UpdateSharing = z.object({ sharing: z.boolean() });
+export type UpdateSharing = z.infer<typeof UpdateSharing>;
+
+export const UpdatePlan = z.object({
+  weeklyDose: z.number().int().min(1).max(7).optional(),
+  activityIds: z.array(Id).min(1).max(3).optional(),
+  limits: z.array(z.string()).optional(),
+});
+export type UpdatePlan = z.infer<typeof UpdatePlan>;
+
+export const ApprovePlan = z.object({ clinicianId: Id });
+export type ApprovePlan = z.infer<typeof ApprovePlan>;
+
+export const SetDemoClock = z.object({ now: WallTime.nullable() });
+export type SetDemoClock = z.infer<typeof SetDemoClock>;
+
+// ── Route responses ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What a friend sees of a pair: no reason, and no sign of which of the two paused. */
+export const FriendStatus = z.object({ id: Id, name: z.string(), streakWeeks: z.number().int(), multiplier: z.number(), paused: z.boolean() });
+
+/** A card on Home made from a signal (T3): the member's own, or a friend's as an invitation to send. */
+export const SignalCard = z.object({
+  signalId: Id,
+  audience: z.enum(["member", "friend"]),
+  text: z.string(),
+  sessionId: Id.nullable(),
+  friendId: Id.nullable(),
+});
+
+export const MemberHome = z.object({
+  member: Member,
+  now: WallTime,
+  plan: z.object({ status: Plan.shape.status, weeklyDose: z.number().int(), doneThisWeek: z.number().int(), personalised: z.boolean() }).nullable(),
+  berries: z.number().int(),
+  invitations: z.array(Invitation.extend({ friendName: z.string(), activity: z.string(), start: ClockTime })),
+  friends: z.array(FriendStatus),
+  cards: z.array(SignalCard),
+});
+export type MemberHome = z.infer<typeof MemberHome>;
+
+export const SessionChoice = z.object({
+  session: SessionInstance,
+  friendsGoing: z.number().int(),
+  friendNames: z.array(z.string()),
+  privateReason: z.string(),
+  sharedReason: z.string(),
+});
+export const SessionList = z.object({ date: Day, rankedBy: z.enum(["model", "fallback"]), items: z.array(SessionChoice) });
+export type SessionList = z.infer<typeof SessionList>;
+
+export const BerriesQuote = z.object({ base: z.number().int(), multiplier: z.number(), amount: z.number().int(), formula: z.string() });
+
+export const BookingCreated = z.object({
+  booking: Booking,
+  friendsGoing: z.array(z.string()),
+  expected: BerriesQuote,
+  price: z.string(),
+  friendsWillSee: z.string(),
+});
+export type BookingCreated = z.infer<typeof BookingCreated>;
+
+export const CheckInResult = z.object({
+  checkIn: CheckIn,
+  together: z.array(z.string()),
+  berries: BerriesQuote,
+  pairs: z.array(z.object({ friendName: z.string(), multiplierNextWeek: z.number() })),
+  planProgress: z.object({ done: z.number().int(), dose: z.number().int() }),
+});
+export type CheckInResult = z.infer<typeof CheckInResult>;
+
+/** `message` is a fixed sentence from the template file, never the model's words. */
+export const CheckupResult = z.object({ checkup: Checkup, flagged: z.boolean(), message: z.string(), whoSees: z.string() });
+export type CheckupResult = z.infer<typeof CheckupResult>;
+
+export const Profile = z.object({
+  member: Member,
+  berries: z.number().int(),
+  sessionsThisMonth: z.number().int(),
+  bestStreak: z.number().int(),
+  code: z.string().regex(/^\d{6}$/),
+  friends: z.array(FriendStatus.extend({ sessionsTogether: z.number().int() })),
+});
+export type Profile = z.infer<typeof Profile>;
+
+/** One week of the clinician's strip (T5). Every field the watch doesn't measure is listed in `simulated`. */
+export const ClinicianWeek = z.object({
+  week: Day,
+  sessions: z.number().int(),
+  planned: z.number().int(),
+  pain: z.number().int().nullable(),
+  sleepMinutes: z.number().int().nullable(),
+  everydaySteps: z.number().int().nullable(),
+  with: z.array(z.string()),
+  paused: z.boolean(),
+  simulated: z.array(z.string()),
+});
+
+export const ClinicianView = z.object({
+  member: Member,
+  plan: Plan,
+  flags: z.array(Flag),
+  checkups: z.array(Checkup),
+  pauses: z.array(Pause),
+  weeks: z.array(ClinicianWeek),
+  standsOut: z.array(z.string()).max(5),
+  wearDays: z.number().int(),
+  shared: z.array(z.object({ friendName: z.string(), sessions: z.number().int() })),
+});
+export type ClinicianView = z.infer<typeof ClinicianView>;
+
+/** The club screen. Names, the session, streaks and Berries, and nothing else: no plan, no pain, no reason. */
+export const ProjectorCurrent = z.object({
+  session: z.object({ id: Id, name: z.string(), area: z.string(), start: ClockTime, end: ClockTime }).nullable(),
+  code: z.string().regex(/^\d{6}$/).nullable(),
+  link: z.string().nullable(),
+  checkedIn: z.array(z.object({ name: z.string(), at: WallTime })),
+  together: z.object({ names: z.array(z.string()), streakWeeks: z.number().int(), berries: z.number().int() }).nullable(),
+});
+export type ProjectorCurrent = z.infer<typeof ProjectorCurrent>;
+
+export const DemoClock = z.object({ now: WallTime });
+export type DemoClock = z.infer<typeof DemoClock>;
+
+export const MemberSignals = z.object({ now: WallTime, signals: z.array(Signal) });
+export type MemberSignals = z.infer<typeof MemberSignals>;
+
+const BackTest = z.object({ weeks: z.number().int(), lowRate: z.number(), flagRate: z.number(), caught: z.number(), right: z.number() });
+
+/** Fair play (T4): totals over all users of the dataset, which may be shown. No per-user number. */
+export const FairPlay = z.object({
+  source: z.string(),
+  users: z.number().int(),
+  clusters: z.array(
+    z.object({
+      name: z.string(),
+      users: z.number().int(),
+      shareOfUsers: z.number(),
+      shareOfTop100: z.number(),
+      shareOfBottom100: z.number(),
+      winsGroupOfTen: z.number(),
+      winningWeekRate: z.number(),
+    }),
+  ),
+  slowWeekMonTue: BackTest,
+  slowWeekMonWed: BackTest,
+  strain: z.object({ episodes: z.number().int(), users: z.number().int() }),
+  drift: z.object({ rising: z.number().int(), measured: z.number().int() }),
+});
+export type FairPlay = z.infer<typeof FairPlay>;
+
+// ── AI function outputs (each a single model call through extract, rank or reply) ───────────────────────────────
+
+export const DraftPlanOutput = z.object({
+  limits: z.array(z.string()),
+  weeklyDose: z.number().int().min(1).max(7),
+  activityTypes: z.array(z.object({ activityId: Id, reason: z.string(), source: z.string() })).min(2).max(3),
+});
+export type DraftPlanOutput = z.infer<typeof DraftPlanOutput>;
+
+export const RankSessionsOutput = z.object({
+  items: z.array(z.object({ sessionId: Id, privateReason: z.string(), sharedReason: z.string() })),
+});
+export type RankSessionsOutput = z.infer<typeof RankSessionsOutput>;
+
+export const NudgeOutput = z.object({ forMember: z.string(), forFriend: z.string() });
+export type NudgeOutput = z.infer<typeof NudgeOutput>;

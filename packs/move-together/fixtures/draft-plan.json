@@ -1,0 +1,24 @@
+{
+  "limits": [
+    "No lifting over 5 kg",
+    "Stop if pain goes above 6 out of 10"
+  ],
+  "weeklyDose": 3,
+  "activityTypes": [
+    {
+      "activityId": "pilates",
+      "reason": "Builds the deep trunk muscles that support the lower back",
+      "source": "HAS, activité physique et lombalgie chronique"
+    },
+    {
+      "activityId": "walking",
+      "reason": "Low impact, easy to keep up every week",
+      "source": "HAS, activité physique et lombalgie chronique"
+    },
+    {
+      "activityId": "swimming",
+      "reason": "Moves the back without load",
+      "source": "HAS, activité physique et lombalgie chronique"
+    }
+  ]
+}

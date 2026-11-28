@@ -1,0 +1,20 @@
+{
+  "booking": {
+    "id": "bk-sophie-pilates",
+    "memberId": "sophie",
+    "sessionId": "c08-s2@2026-12-02",
+    "createdAt": "2026-12-02T12:25:00",
+    "source": "app"
+  },
+  "friendsGoing": [
+    "Marc"
+  ],
+  "expected": {
+    "base": 10,
+    "multiplier": 1.2,
+    "amount": 12,
+    "formula": "10 × 1.2 with Marc"
+  },
+  "price": "12 € paid at the club",
+  "friendsWillSee": "Marc will see that you're going. Nobody sees why."
+}

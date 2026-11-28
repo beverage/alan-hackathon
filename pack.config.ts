@@ -8,8 +8,8 @@ export type PackConfig = {
 };
 
 export const pack: PackConfig = {
-  name: "none",
-  dir: null,
-  schema: [],
-  seed: null,
+  name: "move-together",
+  dir: "packs/move-together",
+  schema: ["packs/move-together/schema.sql"],
+  seed: "packs/move-together/seed.ts",
 };

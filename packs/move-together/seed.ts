@@ -1,0 +1,126 @@
+// Seed skeleton: the demo's people, the timetable and Sophie's plan. Safe to run twice.
+// T2 (thryve-plan.md) extends it: load data/move-together/derived.json when it exists, else a made-up fixture with the
+// same shape, then compute streaks, pauses and Berries with the app's own functions. Never type them in.
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Sql } from "../../db/client.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+type Timetable = {
+  activity_types: { id: string; label: string; intensity: string; back_pain_status: string; note?: string }[];
+  clubs: {
+    id: string;
+    name: string;
+    activity: string;
+    area: string;
+    lat: number;
+    lng: number;
+    price_tier: string;
+    price_eur: number;
+    elite: boolean;
+    beginner_friendly: boolean;
+    notes?: string;
+    sessions: { id: string; weekday: string; start: string; duration_min: number; spots_left: number }[];
+  }[];
+};
+
+/** Made-up people: the screens' names, never a dataset id. */
+export const people = [
+  { id: "sophie", name: "Sophie", role: "member", code: "482193" },
+  { id: "marc", name: "Marc", role: "member", code: "315770" },
+  { id: "lea", name: "Léa", role: "member", code: "604218" },
+  { id: "claire", name: "Claire M.", role: "clinician", code: "900001" },
+] as const;
+
+export const friendships = [
+  { a: "marc", b: "sophie", since: "2026-09-14" },
+  { a: "lea", b: "sophie", since: "2026-09-21" },
+];
+
+/** The demo week, Monday to Sunday. The demo day is Wednesday 2 December 2026. */
+export const demoWeek = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+export async function seed(sql: Sql): Promise<void> {
+  const timetable = JSON.parse(await readFile(join(here, "fixtures/timetable.json"), "utf8")) as Timetable;
+  const plan = JSON.parse(await readFile(join(here, "fixtures/plan.json"), "utf8")) as {
+    id: string;
+    memberId: string;
+    status: string;
+    limits: string[];
+    weeklyDose: number;
+    activityTypes: unknown[];
+    restDays: string[];
+    approvedBy: string | null;
+    approvedAt: string | null;
+  };
+
+  for (const p of people) {
+    const user = { id: p.id, name: p.name, role: p.role === "clinician" ? "staff" : "member" };
+    await sql`insert into app_user ${sql(user)} on conflict (id) do update set name = excluded.name, role = excluded.role`;
+    await sql`insert into member (id, role, code) values (${p.id}, ${p.role}, ${p.code})
+      on conflict (id) do update set role = excluded.role, code = excluded.code`;
+  }
+  for (const f of friendships) {
+    await sql`insert into friendship ${sql(f)} on conflict do nothing`;
+    await sql`insert into pair_streak (a, b) values (${f.a}, ${f.b}) on conflict do nothing`;
+  }
+
+  // Columns named one by one: the timetable may grow fields the tables don't have.
+  for (const t of timetable.activity_types) {
+    const row = { id: t.id, label: t.label, intensity: t.intensity, back_pain_status: t.back_pain_status, note: t.note ?? null };
+    await sql`insert into activity_type ${sql(row)} on conflict (id) do update set label = excluded.label,
+      intensity = excluded.intensity, back_pain_status = excluded.back_pain_status, note = excluded.note`;
+  }
+  for (const [i, c] of timetable.clubs.entries()) {
+    const { sessions } = c;
+    // The demo club's sticker reads 731904 (fixtures/projector.json); the others get a fixed made-up code.
+    const checkin_code = c.id === "c08" ? "731904" : String(100000 + i * 37_181).slice(0, 6);
+    const club = {
+      id: c.id,
+      name: c.name,
+      activity: c.activity,
+      area: c.area,
+      lat: c.lat,
+      lng: c.lng,
+      price_tier: c.price_tier,
+      price_eur: c.price_eur,
+      elite: c.elite,
+      beginner_friendly: c.beginner_friendly,
+      notes: c.notes ?? null,
+      checkin_code,
+    };
+    await sql`insert into club ${sql(club)} on conflict (id) do update set name = excluded.name, area = excluded.area,
+      price_eur = excluded.price_eur, notes = excluded.notes, checkin_code = excluded.checkin_code`;
+    for (const s of sessions) {
+      const pattern = { id: s.id, club_id: c.id, weekday: s.weekday, start: s.start, duration_min: s.duration_min, spots_left: s.spots_left };
+      await sql`insert into session_pattern ${sql(pattern)} on conflict (id) do update set
+        weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left`;
+      const date = demoWeek[weekdays.indexOf(s.weekday)];
+      if (!date) continue;
+      const instance = {
+        id: `${s.id}@${date}`,
+        pattern_id: s.id,
+        club_id: club.id,
+        activity: club.activity,
+        name: club.name,
+        area: club.area,
+        date,
+        start: s.start,
+        duration_min: s.duration_min,
+        price_eur: club.price_eur,
+        spots_left: s.spots_left,
+      };
+      await sql`insert into session_instance ${sql(instance)} on conflict (id) do nothing`;
+    }
+  }
+
+  await sql`insert into plan (id, member_id, status, limits, weekly_dose, activity_types, rest_days, approved_by, approved_at)
+    values (${plan.id}, ${plan.memberId}, ${plan.status}, ${sql.json(plan.limits)}, ${plan.weeklyDose},
+      ${sql.json(plan.activityTypes as never)}, ${sql.json(plan.restDays)}, ${plan.approvedBy}, ${plan.approvedAt})
+    on conflict (id) do nothing`;
+
+  // T2: history (bookings, check-ins, pauses, ledger, check-ups, wearable days, signals, fair play) goes here.
+}
