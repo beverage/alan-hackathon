@@ -186,6 +186,15 @@ export async function slowStartPick(sql: Sql, memberId: string, at: string) {
  *  whether it still shows, so an older card never comes back in its place. */
 export const dueMoments = (sql: Sql, memberId: string, now: string) => momentRows(sql, memberId, now);
 
+/** A card the companion raises itself, such as asking why after two declines (move-together-companion.ts). Written
+ *  once per id, with source 'app', so the demo reset clears it. */
+export async function writeMoment(sql: Sql, m: Moment): Promise<void> {
+  await sql`insert into private_moment (id, member_id, kind, at, text, session_id, action, choices, feeling, words)
+    values (${m.id}, ${m.memberId}, ${m.kind}, ${m.at}, ${m.text}, ${m.session?.id ?? null}, ${m.action},
+      ${sql.json(m.choices)}, ${m.feeling}, ${m.words})
+    on conflict (id) do nothing`;
+}
+
 /** One of her moments, once it has come by `now`; null otherwise. */
 export async function findMoment(sql: Sql, memberId: string, momentId: string, now: string): Promise<(Moment & { answered: boolean }) | null> {
   return (await momentRows(sql, memberId, now, momentId))[0] ?? null;

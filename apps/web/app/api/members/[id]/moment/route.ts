@@ -10,8 +10,8 @@ import { now } from "@base/core";
 import { db, isConfigured } from "@base/db";
 import { CareLevel, CurrentMoment, Moment } from "@base/shared";
 import { ok } from "@/server/http.ts";
-import { moments, readIncognito } from "@/server/move-together-companion.ts";
-import { dueMoments, herAnswers, latestCare, recall } from "@/server/move-together-private.ts";
+import { companionMember, moments } from "@/server/move-together-companion.ts";
+import { latestCare } from "@/server/move-together-private.ts";
 import fixtures from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
@@ -27,9 +27,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     return ok(CurrentMoment, { now: t, level, moment });
   }
   const sql = db();
-  const [due, answers, incognito, memory] = await Promise.all([
-    dueMoments(sql, id, t), herAnswers(sql, id, t), readIncognito(sql, id), recall(sql, id, t),
-  ]);
-  const pick = moments({ id, incognito, due, answers, weights: memory.weights }, t);
+  const pick = moments(await companionMember(sql, id, t), t);
   return ok(CurrentMoment, { now: t, level: await latestCare(sql, id, t), moment: pick ? Moment.parse(pick) : null });
 }

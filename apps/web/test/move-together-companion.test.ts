@@ -7,7 +7,7 @@ import { connect } from "@base/db";
 import { CurrentMoment, Moment, type DelegateAction, type MomentKind } from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import {
-  isNight, moments, type CompanionMember, type DueMoment, type HerAnswer,
+  isNight, moments, whyCard, type CompanionMember, type DueMoment, type HerAnswer,
 } from "../src/server/move-together-companion.ts";
 import type { Weights } from "../src/server/move-together-memory.ts";
 import fixture from "@packs/move-together/fixtures/moments.json" with { type: "json" };
@@ -192,6 +192,45 @@ describe("moments(member, now): memory's say over friend_going, companion.md sec
   });
 });
 
+describe("whyCard(member, at): asks why once, after two declines of the same activity or hour (section 12)", () => {
+  // Both Pilates at 12:30, a day apart: the second comes once "not this one" has stopped holding proposals back.
+  const two = [card("d1", "slow_start", "2026-12-02T10:00:00"), card("d2", "friend_going", "2026-12-03T10:00:00")];
+  const no = [ans("d1", "not_this_one", "2026-12-02T10:05:00"), ans("d2", "not_this_one", "2026-12-03T10:05:00")];
+  const t = "2026-12-03T10:05:00";
+
+  it("asks after the second decline, about the activity, with the declined session and three fixed choices", () => {
+    const why = whyCard(her(two, no), t);
+    expect(why && Moment.parse(why)).toMatchObject({
+      id: "why-sophie-activity-pilates", kind: "two_declines", at: t, action: null, friendName: null,
+      text: "You've passed on Pilates twice. Can I ask why?",
+      choices: [{ id: "not_for_me", label: "Not for me" }, { id: "bad_time", label: "Bad time" }, { id: "not_feeling_well", label: "Not feeling well" }],
+    });
+    expect(why?.session).toEqual(two[1]!.session);
+  });
+
+  it("does not ask after one decline, nor in incognito, nor without her history", () => {
+    expect(whyCard(her(two, no.slice(0, 1)), t)).toBeNull();
+    expect(whyCard({ ...her(two, no), incognito: true }, t)).toBeNull();
+    expect(whyCard(her(two, null), t)).toBeNull();
+  });
+
+  it("asks about the hour when she passed on two activities at the same hour", () => {
+    const walk = { ...two[1]!, session: { ...two[1]!.session!, activity: "Walking" } };
+    const why = whyCard(her([two[0]!, walk], no), t);
+    expect([why?.id, why?.text]).toEqual(["why-sophie-hour-12-30", "You've passed on 12:30 twice. Can I ask why?"]);
+  });
+
+  it("shows at once, though new proposals wait for the next day after a decline", () => {
+    const why = whyCard(her(two, no), t)!;
+    expect(moments(her([...two, why], no), t)?.id).toBe(why.id);
+  });
+
+  it("asks once: with the card shown and answered, it is not raised again", () => {
+    const why = whyCard(her(two, no), t)!;
+    expect(whyCard(her([...two, why], [...no, ans(why.id, "bad_time", "2026-12-03T10:06:00")]), "2026-12-03T10:07:00")).toBeNull();
+  });
+});
+
 // The routes with a real Postgres (TEST_DATABASE_URL): incognito from her member row, her answers from the private store.
 const url = process.env.TEST_DATABASE_URL;
 const schema = `t_moment_${process.pid}`;
@@ -255,5 +294,18 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
     expect((await get("2026-12-02T17:00:00")).moment?.kind).toBe("ease_off"); // memory only judges friend_going
     await admin`delete from private_memory where id = 'mem-test-lea'`;
     expect((await get("2026-12-03T09:00:00")).moment?.kind).toBe("friend_going");
+  });
+
+  it("after a second 'not this one' on Pilates, asks why once, and 'bad time' keeps that hour out", async () => {
+    // mo-sophie-1 (Pilates, 12:30) was declined above; mo-sophie-3 offers Friday's Pilates at 17:00.
+    expect((await answer("2026-12-02T13:51:00", { momentId: "mo-sophie-3", choice: "not_this_one" })).status).toBe(201);
+    const why = (await get("2026-12-02T13:52:00")).moment;
+    expect([why?.kind, why?.text, why?.session?.start]).toEqual(["two_declines", "You've passed on Pilates twice. Can I ask why?", "17:00"]);
+    expect(why?.choices.map((c) => c.id)).toEqual(["not_for_me", "bad_time", "not_feeling_well"]);
+    expect((await answer("2026-12-02T13:53:00", { momentId: why!.id, choice: "bad_time" })).status).toBe(201);
+    expect(await admin`select key, weight::float8 as w from private_memory where member_id = 'sophie' and kind = 'hour'`)
+      .toContainEqual({ key: "17:00", w: -0.5 });
+    expect((await get("2026-12-02T13:54:00")).moment).toBeNull();
+    expect(await admin`select count(*)::int as n from private_moment where kind = 'two_declines'`).toEqual([{ n: 1 }]);
   });
 });

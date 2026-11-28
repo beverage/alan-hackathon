@@ -2,12 +2,15 @@
 // there is a moment and which one. No model call here. moments() touches no database: the caller reads her moments,
 // answers and memory from the private store (move-together-private.ts) and passes them in, so it stays a pure
 // function of her data and the clock. Backing off is Alex's backOff() (move-together-backoff.ts), asked before each
-// card; the memory weights are move-together-memory.ts, only read here. Owner: the ai lane (cards/ai.md).
-// Only the member's own routes may import it.
+// card; the memory weights are move-together-memory.ts, only read here. companionMember() and raiseWhy() are the only
+// parts that touch the store, through the private module. Owner: the ai lane (cards/ai.md).
+// Only the member's own routes may import it: it reaches the private store.
 import type { Sql } from "@base/db";
 import type { Answer, Member, Moment, MomentKind } from "@base/shared";
 import { backOff, type Proposal } from "./move-together-backoff.ts";
 import { KEEP_OUT, type Weights } from "./move-together-memory.ts";
+import { dueMoments, herAnswers, recall, writeMoment } from "./move-together-private.ts";
+import { momentLine, say } from "./move-together-words.ts";
 
 /** Her incognito switch, from the member row (server data, not the private store). False when she is unknown. */
 export async function readIncognito(sql: Sql, memberId: string): Promise<boolean> {
@@ -19,10 +22,10 @@ export async function readIncognito(sql: Sql, memberId: string): Promise<boolean
 export const NIGHT_FROM = "21:00";
 export const DAY_FROM = "08:00";
 
-/** Moments that follow something she just did (a session, an answer), so they do not count against the budget of
- *  one unprompted message a day and still come while backOff() holds new proposals back (*proposed*). Every other
- *  kind is the companion speaking first. */
-export const FOLLOW_UPS: ReadonlySet<MomentKind> = new Set<MomentKind>(["afterwards", "ease_off"]);
+/** Moments that follow something she just did (a session, an answer, a second decline), so they do not count against
+ *  the budget of one unprompted message a day and still come while backOff() holds new proposals back (*proposed*).
+ *  Every other kind is the companion speaking first. */
+export const FOLLOW_UPS: ReadonlySet<MomentKind> = new Set<MomentKind>(["afterwards", "ease_off", "two_declines"]);
 
 export type HerAnswer = Pick<Answer, "momentId" | "choice" | "feeling" | "at">;
 /** A moment with the id of the friend it names, which memory's friend weights are keyed by. Never sent out. */
@@ -83,17 +86,13 @@ function history(shown: readonly DueMoment[], answers: readonly HerAnswer[] | nu
   return out;
 }
 
-/** At most one moment: none at night, none in incognito, none while backOff() says she is silent. Otherwise the
- *  latest card shown today, and only while she has not answered it, or while "not now" lets it come back once.
- *  A card is shown at its own time unless it came at night, memory keeps it out, or it is unprompted and either the
- *  day's one has already come or backOff() holds new proposals back. Nothing carries over from an earlier day, and
- *  another member's moments are ignored. Memory is what she has at `now`. */
-export function moments(member: CompanionMember, now: string): Moment | null {
-  if (member.incognito || isNight(now)) return null;
+/** The cards she was shown by `now`, oldest first: each of her moments at its own time, unless it came at night,
+ *  memory keeps it out, backOff() says she is silent, or it is unprompted and either the day's one has already come or
+ *  backOff() holds new proposals back. */
+function shownCards(member: CompanionMember, now: string): DueMoment[] {
   const mine = member.due
     .filter((m) => m.memberId === member.id && m.at <= now)
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-
   const shown: DueMoment[] = [];
   let budgetDay = "";
   for (const m of mine) {
@@ -104,7 +103,17 @@ export function moments(member: CompanionMember, now: string): Moment | null {
     shown.push(m);
     if (unprompted) budgetDay = day(m.at);
   }
+  return shown;
+}
 
+/** At most one moment: none at night, none in incognito, none while backOff() says she is silent. Otherwise the
+ *  latest card shown today, and only while she has not answered it, or while "not now" lets it come back once.
+ *  A card is shown at its own time unless it came at night, memory keeps it out, or it is unprompted and either the
+ *  day's one has already come or backOff() holds new proposals back. Nothing carries over from an earlier day, and
+ *  another member's moments are ignored. Memory is what she has at `now`. */
+export function moments(member: CompanionMember, now: string): Moment | null {
+  if (member.incognito || isNight(now)) return null;
+  const shown = shownCards(member, now);
   const held = backOff(history(shown, member.answers, now), now);
   if (held.silent) return null;
   const latest = shown.filter((m) => day(m.at) === day(now)).at(-1);
@@ -112,4 +121,52 @@ export function moments(member: CompanionMember, now: string): Moment | null {
   const answered = (member.answers ?? []).some((a) => a.momentId === latest.id && a.at <= now);
   if (!answered) return latest;
   return held.again?.id === latest.id && now >= held.again.from ? latest : null;
+}
+
+// ── Asking why, once (companion.md, section 12: two declines of the same activity or hour) ─────────────────────────
+
+/** The three answers the card offers. "Bad time" and "not for me" move memory (eventFor); "not feeling well" eases off
+ *  through backOff(). */
+export const WHY_CHOICES = ["not_for_me", "bad_time", "not_feeling_well"] as const;
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** The two_declines card at `at`, when backOff() says to ask why: about the activity she passed on twice, or else the
+ *  hour, carrying the session she declined last so her answer moves the right weight. Its id is the subject's, so she
+ *  is asked once per activity or hour, whenever it is raised. Null when there is nothing to ask, in incognito, or with
+ *  no history (a stub run). Plain code and fixed sentences: the model words nothing here. */
+export function whyCard(member: CompanionMember, at: string): Moment | null {
+  if (member.incognito || member.answers === null) return null;
+  const answers = member.answers;
+  const shown = shownCards(member, at);
+  const ask = backOff(history(shown, answers, at), at).askWhy;
+  if (!ask) return null;
+  const declined = shown.filter((m) =>
+    m.kind !== "two_declines" && m.session && answers.some((a) => a.momentId === m.id && a.at <= at && a.choice === "not_this_one"));
+  const about = declined.filter((m) => (ask.activity ? m.session!.activity === ask.activity : m.session!.start === ask.start)).at(-1);
+  if (!about?.session) return null;
+  const subject = ask.activity ? `activity-${slug(ask.activity)}` : `hour-${slug(ask.start ?? "")}`;
+  return {
+    id: `why-${member.id}-${subject}`, memberId: member.id, kind: "two_declines", at,
+    text: ask.activity ? momentLine("two_declines", { activity: ask.activity }) : say("whyHour", { start: ask.start ?? "" }),
+    session: about.session, friendName: null, action: null, replaces: null,
+    choices: WHY_CHOICES.map((id) => ({ id, label: say(`choice.${id}`) })),
+    feeling: false, words: false,
+  };
+}
+
+/** What moments() and whyCard() read about her at `at`, from her rows. */
+export async function companionMember(sql: Sql, memberId: string, at: string): Promise<CompanionMember> {
+  const [due, answers, incognito, memory] = await Promise.all([
+    dueMoments(sql, memberId, at), herAnswers(sql, memberId, at), readIncognito(sql, memberId), recall(sql, memberId, at),
+  ]);
+  return { id: memberId, incognito, due, answers, weights: memory.weights };
+}
+
+/** After she declines: writes the two_declines card if backOff() says to ask why. Once per subject (the store keeps
+ *  the first). Returns the card, or null. */
+export async function raiseWhy(sql: Sql, memberId: string, at: string): Promise<Moment | null> {
+  const card = whyCard(await companionMember(sql, memberId, at), at);
+  if (card) await writeMoment(sql, card);
+  return card;
 }

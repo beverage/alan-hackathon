@@ -6,6 +6,7 @@
 // Memory is real: each answer moves the weights through eventFor() and remember(), and her words are kept as a line.
 // Real: the moment comes from the private store (it must have come by now()), and every answer is kept there with its
 // care level, so the moment route stops showing the card and later care reads it (latestCare).
+// After a "not this one", raiseWhy() writes the two_declines card when backOff() says to ask why (ai lane).
 import { randomUUID } from "node:crypto";
 import { now } from "@base/core";
 import { db } from "@base/db";
@@ -13,6 +14,7 @@ import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@bas
 import { body, fail, fixture } from "@/server/http.ts";
 import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
 import { setStanding } from "@/server/move-together-standing.ts";
+import { raiseWhy } from "@/server/move-together-companion.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
 import { findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
 import { dayName } from "@/server/move-together-stub.ts";
@@ -77,6 +79,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     await rememberWords(sql, id, moment.id, facts && moment.kind === "afterwards"
       ? say("memoryAnswer", { words, day: dayName(facts.date), activity: facts.label })
       : say("memoryAnswerPlain", { words, day: dayName(at.slice(0, 10)) }), at);
+  // Two declines of the same activity or hour: the companion asks why, once (section 12, backing off). Not after a
+  // red flag: then it only shows the doctor line.
+  if (input.choice === "not_this_one" && care !== "see_doctor") await raiseWhy(sql, id, at);
 
   const message =
     care === "see_doctor" ? say("seeDoctor")

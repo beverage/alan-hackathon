@@ -51,6 +51,11 @@ export const say = sentences({
   "moment.tomorrow": "{activity} tomorrow at {start}: still on? And how do you feel, from 1 to 10?",
   "moment.afterwards": "How did {activity} go?",
   "moment.two_declines": "You've passed on {activity} twice. Can I ask why?",
+  whyHour: "You've passed on {start} twice. Can I ask why?",
+  // The three answers to asking why (companion.md, section 4, two_declines).
+  "choice.not_for_me": "Not for me",
+  "choice.bad_time": "Bad time",
+  "choice.not_feeling_well": "Not feeling well",
   "moment.dose_reached": "That's your {dose} sessions this week. Rest counts too: nothing more to plan until Monday.",
   "moment.week_at_risk": "No session together yet this week. One last one with {friend}, or a pause?",
   "moment.welcome_back": "{friend} is back this week. {activity} together at {start}?",
