@@ -23,3 +23,23 @@ export async function playVoiceReply(signal: AbortSignal, work: {
     if (!signal.aborted) work.failed();
   }
 }
+
+const spokenWords = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
+/** The card choice she named out loud, in plain code: its label inside what she said ("yes please" is Yes; the longest
+ *  label wins, so "not this one" is not "Not now"), or what she said inside exactly one label ("fine" is "It was fine").
+ *  or a plain "yeah" / "no thanks" on a card with a yes or a "not now".
+ *  Null when no choice or more than one fits: then nothing is tapped for her. */
+export function spokenChoice<C extends { id: string; label: string }>(text: string, choices: C[]): C | null {
+  const said = spokenWords(text);
+  if (!said.trim()) return null;
+  const named = choices.filter(c => said.includes(spokenWords(c.label))).sort((a, b) => b.label.length - a.label.length);
+  if (named[0] && named[0].label.length !== named[1]?.label.length) return named[0];
+  if (named.length) return null;
+  const partial = choices.filter(c => spokenWords(c.label).includes(said));
+  if (partial.length === 1) return partial[0]!;
+  // An everyday yes or no, for the cards whose choices are a yes and a "not now".
+  const plain = /^ (?:yeah|yep|yup|sure|ok|okay|please|go ahead|do it|book it|sounds good) /.test(said) ? "yes"
+    : /^ (?:no|nope|nah|later|maybe later|not today|not right now) /.test(said) ? "not_now" : null;
+  return choices.find(c => c.id === plain) ?? null;
+}

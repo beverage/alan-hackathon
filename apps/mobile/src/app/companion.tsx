@@ -15,6 +15,7 @@ import { clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Waveform } from "../lib/voice-waveform.tsx";
 import { LiveVoice } from "../lib/live-voice.tsx";
+import { spokenChoice } from "../lib/voice-turn.ts";
 import { Mascot, type MascotMood } from "../lib/mascot.tsx";
 import { companionMood } from "../lib/mascot-mood.ts";
 import { Berries, Body, Button, Card, Input, Label, Muted, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
@@ -85,9 +86,10 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
   // The mascot's look: by the moment, and calm when the latest reply carries the doctor line or says to ease off.
   const lastReply = [...thread].reverse().find((l): l is { reply: AnswerResult | SayResult } => "reply" in l)?.reply;
 
-  async function answer(choice: { id: string; label: string }) {
+  async function answer(choice: { id: string; label: string }, said = draft) {
     if (!me || !moment) return;
-    const words = moment.words ? draft.trim() : "";
+    setVoice(false); // a tap answers the card and ends voice
+    const words = moment.words ? said.trim() : "";
     setBusy(choice.id);
     try {
       const reply = await api().answerMoment(me.id, { momentId: moment.id, choice: choice.id, feeling: feeling ?? undefined, words: words || undefined });
@@ -104,12 +106,15 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     }
   }
 
-  // A card that takes words is open: what she says by voice goes into the message box, as the words of her answer, and
-  // voice closes so she can tap a choice. Without this her spoken words went to Mo as a new message and the card stayed.
+  // A card is open and she answers by voice. Naming a choice taps it for her (on a card that takes words, what she said
+  // goes with it). Otherwise, on a card that takes words, her words go into the message box and voice closes so she can
+  // tap a choice. Anything else goes to Mo as a message, and the card stays.
   function wordsForCard(text: string): boolean {
-    if (!moment?.words) return false;
-    setDraft(text);
-    return true;
+    if (!moment) return false;
+    const choice = spokenChoice(text, moment.choices);
+    if (choice) void answer(choice, text);
+    else if (moment.words) setDraft(text);
+    return !!choice || moment.words;
   }
 
   // From the keyboard's send key, `typed` is what the field holds: the state can be a keystroke behind.
@@ -142,12 +147,14 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
               onChangeText={setDraft}
               maxLength={500}
               placeholder={moment?.words ? "Add a few words" : "Write a message"}
-              returnKeyType="send"
+              returnKeyType={moment?.words ? "done" : "send"}
               submitBehavior="submit"
-              onSubmitEditing={(e) => void speak(e.nativeEvent.text)}
+              // A card that takes words is open: what she types is the words of her answer, sent with the choice she taps.
+              // Sent to Mo instead, "back stiff" got a reply but was never kept, so no gentler session was offered.
+              onSubmitEditing={(e) => (moment?.words ? Keyboard.dismiss() : void speak(e.nativeEvent.text))}
               style={{ flex: 1, borderWidth: 0 }}
             />
-            {draft.trim() ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
+            {draft.trim() && !moment?.words ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
               <Button accessibilityLabel="Start voice chat with Mo" accessibilityHint="Opens the microphone for a spoken conversation" disabled={!me || !!busy} onPress={() => {
                 Keyboard.dismiss();
                 setSendError(null);
@@ -231,11 +238,12 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
                 key={ch.id}
                 title={busy === ch.id ? "Sending…" : ch.label}
                 variant={i === 0 ? "primary" : "secondary"}
-                disabled={voice || busy !== null}
+                disabled={busy !== null}
                 onPress={() => void answer(ch)}
               />
             ))}
           </View>
+          {moment.words && !!draft.trim() && <Muted style={{ paddingHorizontal: 6 }}>Tap an answer to send your words with it.</Muted>}
           <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
