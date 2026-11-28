@@ -1,12 +1,22 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { addStubAnswers, extract, now, rank, reply, sentences, setNow, stubProvider, toWall, type Provider } from "../src/index.ts";
+import { addStubAnswers, extract, now, rank, reply, sentences, setNow, stubProvider, toWall, withClock, type Provider } from "../src/index.ts";
 
 afterEach(() => setNow(null));
 
 describe("clock", () => {
   it("is pinned by setNow and reads as wall clock", () => {
     setNow("2026-12-02T12:25:00");
+    expect(now()).toBe("2026-12-02T12:25:00");
+  });
+  it("isolates a pending clock step from reads outside that step", async () => {
+    setNow("2026-12-02T12:25:00");
+    const next = withClock("2026-12-02T13:45:00", async () => {
+      await Promise.resolve();
+      return now();
+    });
+    expect(now()).toBe("2026-12-02T12:25:00");
+    expect(await next).toBe("2026-12-02T13:45:00");
     expect(now()).toBe("2026-12-02T12:25:00");
   });
   it("formats a real date in Paris time without a zone", () => {

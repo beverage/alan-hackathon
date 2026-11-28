@@ -4,7 +4,7 @@ Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45
 
 ## Where it stands
 
-Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 ticks again at 483583a (after #68), 28 Nov at 15:45. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
+The checks below include the merged wording, model-input privacy and backoff changes (#79, #74, #56). Phone acceptance is tracked separately.
 
 **Checks of section 10**
 
@@ -19,8 +19,8 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [x] 9. Outside the plan or beyond the dose is refused and logged (`move-together-act.test.ts`). Step 6 on the phone isn't run yet.
 - [x] 10. Undo restores the state before it (`move-together-act.test.ts`)
 - [x] 11. The agent's booking and a manual one write the same row (`move-together-act.test.ts`)
-- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). Live: `moments()` asks `backOff()` before each card (#56, `move-together-companion.test.ts`), so "not this one", "not now", not feeling well and two ignored proposals hold the cards back (cards that came in incognito never count); two declines raise the `two_declines` card once, through `raiseWhy()` after her answer; "two undone automatic actions" is live through `act()`. Still unticked: "says stop" isn't built.
-- [ ] 13. The clock surviving a restart, and the reset, pass (`demo-clock.test.ts`). Still to prove: stepping to the same time twice writes nothing new.
+- [x] 12. Declines and ignored proposals reduce nudges, two declines raise a single question, and an explicit “stop” offers incognito controls (`move-together-companion.test.ts`, `move-together-speech.test.ts`).
+- [x] 13. The clock survives restart, resets, and processes overlapping requests for the same time once (`demo-clock.test.ts`).
 
 **Order of work of section 12**
 
@@ -32,8 +32,9 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [x] (6) The mandate with one standing booking, and its page (#43, phone `mandate`)
 - Nice to have:
   - [x] Editing memory lines (#38)
-  - [ ] `readIntent` for free speech: the function exists, but `say` still matches the activity by its words
-  - [ ] `move_booking`, `pause_week` by the companion, `invite_friend`, `spend_berries`
+  - [x] Speech distinguishes questions, preferences and explicit bookings. `readIntent` can suggest a clarification from allowed action words (`move-together-speech.test.ts`).
+  - [x] Members can request a week pause in their own words or from a Friday card. Both paths check their mandate.
+  - [ ] `move_booking`, `invite_friend`, `spend_berries`
 
 **Order of work of section 13**
 
@@ -57,7 +58,7 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`
 - [ ] Section 6: a session alone or together, the dose cap and the flat 2 for answering are built (#16, #28). Still to build: the plan completed, a new club, welcome back, a newcomer, and spending.
 - [x] Section 7: the feed (#48, #50)
-- [ ] Section 8: steps 1, 2, 4, 5, 6 and 7 have route tests. Steps 3 and 8 have none, and no step has been run on the phones.
+- [ ] Section 8. The PostgreSQL demo walk covers all eight steps, including reset and replay. Real-phone acceptance is pending.
 - [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
 - [ ] Section 14: not started
 
