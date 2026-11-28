@@ -4,7 +4,9 @@
 // The gentler swap goes through swap(), one act() per step.
 // The standing offer is real: a yes sets the standing booking in her mandate (move-together-standing.ts).
 // Memory is real: each answer moves the weights through eventFor() and remember(), and her words are kept as a line.
-// STUB still: the moment comes from fixtures/moments.json, and the answer itself isn't stored.
+// Real: the moment comes from the private store (it must have come by now()), and every answer is kept there with its
+// care level, so the moment route stops showing the card and later care reads it (latestCare).
+import { randomUUID } from "node:crypto";
 import { now } from "@base/core";
 import { db } from "@base/db";
 import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@base/shared";
@@ -12,10 +14,9 @@ import { body, fail, fixture } from "@/server/http.ts";
 import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
 import { setStanding } from "@/server/move-together-standing.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
-import { remember, rememberWords, sessionFacts } from "@/server/move-together-private.ts";
+import { findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
 import { dayName } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
-import moments from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +24,19 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const input = await body(req, AnswerMoment);
   if (input instanceof Response) return input;
   const { id } = await ctx.params;
-  const moment = moments.find((m) => m.moment.id === input.momentId && m.moment.memberId === id)?.moment;
-  if (!moment) return fail(404, `no moment ${input.momentId} for ${id}`);
-  const words = input.words ?? "";
-  const care = careLevel({ words, feelings: input.feeling ? [input.feeling] : [], read: null });
   const at = now();
   const sql = db();
+  const moment = await findMoment(sql, id, input.momentId, at);
+  if (!moment) return fail(404, `no moment ${input.momentId} for ${id}`);
+  const words = input.words ?? "";
+  // Her scores of the last two days count too: two days at 4 or lower is ease off (companion.md, section 5).
+  const feelings = [...(await recentFeelings(sql, id, at)), ...(input.feeling ? [input.feeling] : [])];
+  const reading = careLevel({ words, feelings, read: null });
+  // What this answer says, but never gentler than what she has already told the companion: a plain yes after a red
+  // flag books nothing.
+  const care = stricter(reading, await latestCare(sql, id, at));
+  const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at };
+  await saveAnswer(sql, answer, reading);
   const lines: AgentAction[] = [];
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };
 
@@ -79,7 +87,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   return fixture(
     AnswerResult,
     {
-      answer: { id: `an-${moment.id}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at },
+      answer,
       level: care,
       message,
       help: care === "see_doctor" ? [say("doctorToday"), say("emergency")] : [],

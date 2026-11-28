@@ -26,6 +26,12 @@ type Timetable = {
   }[];
 };
 
+type ScriptedMoment = {
+  id: string; memberId: string; kind: string; at: string; text: string; session: { id: string } | null;
+  friendName: string | null; action: string | null; replaces: { id: string; friendName: string | null } | null;
+  choices: { id: string; label: string }[]; feeling: boolean; words: boolean;
+};
+
 /** Made-up people: the screens' names, never a dataset id. */
 export const people = [
   { id: "sophie", name: "Sophie", role: "member", code: "482193" },
@@ -159,6 +165,33 @@ export async function seed(sql: Sql): Promise<void> {
         await sql`insert into private_busy ${sql(row)} on conflict (id) do update set
           starts_at = excluded.starts_at, ends_at = excluded.ends_at, label = excluded.label`;
       }
+
+  // The companion's moments for the demo, scripted (companion.md, section 8): history rows that show when the clock
+  // reaches them, until the triggers and the clock's step write them. Wording and choices are the fixture's.
+  const moments = JSON.parse(await readFile(join(here, "fixtures/moments.json"), "utf8")) as { moment: ScriptedMoment }[];
+  const byName = (name: string | null) => (name ? (people.find((p) => p.name === name)?.id ?? null) : null);
+  for (const { moment: m } of moments) {
+    const row = {
+      id: m.id,
+      member_id: m.memberId,
+      kind: m.kind,
+      at: m.at,
+      text: m.text,
+      session_id: m.session?.id ?? null,
+      friend_id: byName(m.friendName),
+      action: m.action,
+      replaces_session_id: m.replaces?.id ?? null,
+      replaces_friend_id: byName(m.replaces?.friendName ?? null),
+      choices: sql.json(m.choices),
+      feeling: m.feeling,
+      words: m.words,
+      source: "history",
+    };
+    await sql`insert into private_moment ${sql(row)} on conflict (id) do update set kind = excluded.kind, at = excluded.at,
+      text = excluded.text, session_id = excluded.session_id, friend_id = excluded.friend_id, action = excluded.action,
+      replaces_session_id = excluded.replaces_session_id, replaces_friend_id = excluded.replaces_friend_id,
+      choices = excluded.choices, feeling = excluded.feeling, words = excluded.words`;
+  }
 
   // T2: history goes here. Server data: bookings, check-ins, pauses, ledger, fair play. The private store (private_*):
   // her profile, wearable days, signals, the companion's moments, her answers and memory.

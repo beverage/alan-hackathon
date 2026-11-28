@@ -9,7 +9,7 @@ import type postgres from "postgres";
 import { SlowWeek, WearableEntry, WearableMetrics, WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
-import type { AgentAction, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine } from "@base/shared";
+import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment } from "@base/shared";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 import { say } from "./move-together-words.ts";
@@ -92,11 +92,87 @@ export async function standingHandled(sql: Sql, memberId: string): Promise<Set<s
   return new Set(rows.map((r) => r.session_id));
 }
 
-/** Her level of care from her latest answer up to `now`; carry_on when she hasn't answered. */
+
+// ── Moments and her answers (companion.md, sections 4 and 8) ───────────────────────────────────────────────────────
+
+type MomentRow = {
+  id: string; member_id: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
+  choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null;
+  s_id: string | null; s_name: string | null; s_activity: string | null; s_date: string | null; s_start: string | null;
+  r_id: string | null; r_name: string | null; r_activity: string | null; r_date: string | null; r_start: string | null; r_friend: string | null;
+  answered: boolean;
+};
+
+const toMoment = (r: MomentRow): Moment => ({
+  id: r.id, memberId: r.member_id, kind: r.kind, at: r.at, text: r.text, action: r.action,
+  friendName: r.friend,
+  session: r.s_id ? { id: r.s_id, name: r.s_name!, activity: r.s_activity!, date: r.s_date!, start: r.s_start! } : null,
+  replaces: r.r_id
+    ? { id: r.r_id, name: r.r_name!, activity: r.r_activity!, date: r.r_date!, start: r.r_start!, friendName: r.r_friend }
+    : null,
+  choices: r.choices, feeling: r.feeling, words: r.words,
+});
+
+/** Her moments up to `now`, each with whether she has answered it by `now`. A moment is whole: its session and the one
+ *  a yes gives up, read from the sessions, so the card shows what the session is now. */
+async function momentRows(sql: Sql, memberId: string, now: string, momentId?: string): Promise<(Moment & { answered: boolean })[]> {
+  const rows = await sql<MomentRow[]>`
+    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend,
+      s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
+      r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
+      exists (select 1 from private_answer a where a.moment_id = m.id and a.member_id = m.member_id and a.at <= ${now}) as answered
+    from private_moment m
+    left join app_user f on f.id = m.friend_id
+    left join session_instance s on s.id = m.session_id left join activity_type st on st.id = s.activity
+    left join session_instance r on r.id = m.replaces_session_id left join activity_type rt on rt.id = r.activity
+    left join app_user rf on rf.id = m.replaces_friend_id
+    where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
+    order by m.at`;
+  return rows.map((r) => ({ ...toMoment(r), answered: r.answered }));
+}
+
+/** Her moments that have come by `now`, answered or not: moments() picks the latest, and the route shows it only while
+ *  it is unanswered, so an older card never comes back in its place. */
+export const dueMoments = (sql: Sql, memberId: string, now: string) => momentRows(sql, memberId, now);
+
+/** One of her moments, once it has come by `now`; null otherwise. */
+export async function findMoment(sql: Sql, memberId: string, momentId: string, now: string): Promise<(Moment & { answered: boolean }) | null> {
+  return (await momentRows(sql, memberId, now, momentId))[0] ?? null;
+}
+
+/** Keeps her answer as she gave it, with the care level plain code read from it. Every answer is kept, a second one to
+ *  the same card too: a red flag said later must always count. */
+export async function saveAnswer(sql: Sql, a: Answer, level: CareLevel): Promise<void> {
+  await sql`insert into private_answer (id, member_id, moment_id, kind, choice, feeling, words, level, at)
+    values (${a.id}, ${a.memberId}, ${a.momentId}, ${a.kind}, ${a.choice}, ${a.feeling}, ${a.words}, ${level}, ${a.at})`;
+}
+
+/** Her feeling scores of the last two days up to `now`, oldest first, for careLevel(). */
+export async function recentFeelings(sql: Sql, memberId: string, now: string): Promise<number[]> {
+  const rows = await sql<{ feeling: number }[]>`
+    select feeling from private_answer where member_id = ${memberId} and feeling is not null and at <= ${now}
+      and at > to_char(${now}::timestamp - interval '48 hours', 'YYYY-MM-DD"T"HH24:MI:SS') order by at`;
+  return rows.map((r) => r.feeling);
+}
+
+/** How long "ease off" holds after the answer that brought it (*proposed*; the demo's Thursday is still gentle). */
+export const EASE_OFF_HOURS = 48;
+
+const STRICTNESS: Record<CareLevel, number> = { carry_on: 0, ease_off: 1, see_doctor: 2 };
+/** The more careful of two levels. */
+export const stricter = (a: CareLevel, b: CareLevel): CareLevel => (STRICTNESS[a] >= STRICTNESS[b] ? a : b);
+
+/** Her level of care at `now`, from her stored answers up to it (each kept with its own reading). A later answer that
+ *  says nothing about how she feels, such as a plain yes, never lowers it:
+ *  - "talk to a doctor" holds once she has said it (*proposed*: what lifts it is open, companion.md section 11);
+ *  - "ease off" holds for EASE_OFF_HOURS after the answer that brought it;
+ *  - otherwise carry_on. */
 export async function latestCare(sql: Sql, memberId: string, now: string): Promise<CareLevel> {
-  const [row] = await sql<{ level: CareLevel }[]>`
-    select level from private_answer where member_id = ${memberId} and at <= ${now} order by at desc limit 1`;
-  return row?.level ?? "carry_on";
+  const [row] = await sql<{ doctor: boolean; ease: boolean }[]>`
+    select bool_or(level = 'see_doctor') as doctor,
+      bool_or(level = 'ease_off' and at > to_char(${now}::timestamp - make_interval(hours => ${EASE_OFF_HOURS}), 'YYYY-MM-DD"T"HH24:MI:SS')) as ease
+    from private_answer where member_id = ${memberId} and at <= ${now}`;
+  return row?.doctor ? "see_doctor" : row?.ease ? "ease_off" : "carry_on";
 }
 
 /** One line of "What I did for you", with what undo needs to restore the state before it. */
@@ -170,6 +246,12 @@ export async function remember(sql: Sql, memberId: string, event: MemoryEvent, a
 /** Her words, kept as she gave them, as a line of kind `answer` (its key is the moment's id). Once per moment. */
 export async function rememberWords(sql: Sql, memberId: string, momentId: string, text: string, at: string): Promise<void> {
   await insertMemory(sql, memberId, [{ kind: "answer", key: momentId, weight: 0, text, at, forgets: false }], momentId);
+}
+
+/** What the companion said to her first, up to `until`, for her own feed. */
+export async function spokenUntil(sql: Sql, memberId: string, until: string): Promise<{ id: string; at: string; text: string }[]> {
+  return sql<{ id: string; at: string; text: string }[]>`
+    select id, at, text from private_moment where member_id = ${memberId} and at <= ${until}`;
 }
 
 /** A session's activity id and start, for an event about it. Null when the session is unknown. */
