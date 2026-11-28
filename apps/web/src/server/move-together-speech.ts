@@ -4,6 +4,7 @@ import type { Sql } from "@base/db";
 import type { SayResult } from "@base/shared";
 import { demoLabHistory, walkingRequest, walkingPreview } from "./walking-twin.ts";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
+import { moChatSignals, runMoChat, type MoReadTool } from "./mo-chat.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
 import { moveBooking } from "./move-together-reschedule.ts";
@@ -104,8 +105,105 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   const followDay = words.match(new RegExp(`^(?:(?:and )?what about |how about |and |on )?(${whenPattern})[?!.,]*$`))?.[1];
   const followUp = !!followDay || /^(?:(?:and |okay,? )?(?:anything else|what else(?: can i (?:do|try))?|(?:can (?:you|i) (?:suggest|try) )?(?:another|a different) (?:one|idea|option)|tell me more))[?!.,]*$/.test(words);
   const previous = sql ? await coachingContext(sql, memberId, at, followUp) : null;
-  const previousTopic = previous?.topic;
   const care = sql ? stricter(reading, await latestCare(sql, memberId, at)) : reading;
+  const state = { at, reading, care, previous, followDay, followUp };
+  // Care decisions and explicit requests to change member data remain authoritative.
+  // A model tool receives no executable text; it selects only a read operation.
+  if (care === "see_doctor") return groundedSpeech(sql, memberId, text, model, state, true);
+  let provider: Provider | undefined;
+  try { provider = model(); } catch { /* local actions and facts also work offline */ }
+  if (protectedRequest(words) || care === "ease_off") {
+    // Only the original utterance is eligible to change state. Wait for the transaction before wording its receipt.
+    const confirmed = await groundedSpeech(sql, memberId, text, model, state, true);
+    if (!confirmed || !provider || confirmed.help.length) return confirmed;
+    const receipt = await runMoChat(provider, ["receipt"], async tool => tool === "receipt" ? confirmed.message : null);
+    return receipt?.includes(confirmed.message) ? { ...confirmed, message: receipt } : confirmed;
+  }
+  if (provider) {
+    const readTopics = new Set<MoReadTool>();
+    const activities = sql ? await sql<Activity[]>`select id, label from activity_type` : [];
+    const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
+    const signals = moChatSignals([words, previous?.topic, activity?.id].filter(Boolean).join(" "));
+    const read = async (tool: MoReadTool) => {
+      const question = toolQuestion(tool, words, activity, followDay);
+      if (!question) return null;
+      readTopics.add(tool);
+      if (tool === "mental" && previous?.topic === "mental") return say("mentalAlternative");
+      if (tool === "social" && previous?.topic === "social") return say("socialAlternative");
+      // Questions are constructed entirely from fixed read-only prefixes and parsed filters.
+      const fact = await groundedSpeech(sql, memberId, question, model, {
+        ...state, previous: null, followUp: false, followDay: undefined,
+      }, false);
+      return fact?.message ?? null;
+    };
+    const message = await runMoChat(provider, signals, read);
+    if (message) {
+      if (sql && !previous) {
+        for (const topic of ["mental", "social", "physical", "sessions"] as const) {
+          if (!readTopics.has(topic)) continue;
+          await keepCoachingContext(sql, memberId, topic, at, topic === "sessions" ? activity?.id ?? null : null);
+          break;
+        }
+      }
+      return { level: care, message, actions: [], help: [] };
+    }
+  }
+  return groundedSpeech(sql, memberId, text, model, state, true);
+}
+
+type SpeechState = {
+  at: string; reading: SayResult["level"]; care: SayResult["level"];
+  previous: Awaited<ReturnType<typeof coachingContext>>; followDay: string | undefined; followUp: boolean;
+};
+
+function protectedRequest(words: string) {
+  // Includes uncertain, conditional and negated commands. Only the original utterance can reach dispatch.
+  return /\b(?:book|reserve|cancel|release|unbook|invite|reschedule|pause|stop|disable|enable|remove|delete|set|completed|finished|report|diagnos\w*|medication|suicid\w*)\b/.test(words)
+    || /\b(?:turn (?:on|off)|send me (?:a |my )?morning|move my|bad time|doesn't work|never works)\b/.test(words)
+    || /^(?:i (?:did my|like|love|dislike|don't like)\b|remember |leave me alone|quiet this week)/.test(words);
+}
+
+function toolQuestion(tool: MoReadTool, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
+  const day = followDay ?? words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
+  const upcoming = [words.includes("next week") ? "next week" : words.includes("this week") ? "this week" : "", day].filter(Boolean).join(" ");
+  const label = activity?.label ?? "";
+  switch (tool) {
+    case "receipt": return null; // offered only for a completed member command
+    case "identity": return "Who are you?";
+    case "help": return "What can you do?";
+    case "agenda": return "Good morning";
+    case "mental": return "Help me take a quiet break";
+    case "social": return "Help me connect with someone";
+    case "physical": return "Help me move more";
+    case "bookings": return `Show my bookings ${label} ${upcoming}`;
+    case "next_booking": return `When is my next session ${label} ${upcoming}?`;
+    case "memory": return /\byour preferences?\b/.test(words) ? "What are your preferences?" : "What preferences have you remembered?";
+    case "goals": {
+      const kind = words.match(/\b(mental|social|wellbeing)\b/)?.[1];
+      return kind ? `Show my ${kind} goals` : "What is my weekly goal?";
+    }
+    case "wearables": return topicsIn(words).length ? `What about my ${topicsIn(words).map(t => ({ steps: "steps", sleep_minutes: "sleep", resting_hr_bpm: "heart rate", slow_week: "slow week" })[t]).join(" and ")}?` : null;
+    case "lab_history": return /\b(?:lab|labs|biomarker|bloodwork)\b/.test(words) ? "Show my demo lab history" : null;
+    case "walking_preview": return walkingRequest(words) ? words : null;
+    case "session_reason":
+    case "sessions": {
+      const friend = words.match(/\bwith ([\p{L}'-]+)\b/u)?.[1] ?? words.match(/\bwhen is ([\p{L}'-]+) going\b/u)?.[1];
+      const company = /\b(?:company|friends?)\b/.test(words);
+      const duration = words.match(/\b\d+ minutes?\b/)?.[0] ?? (words.includes("half an hour") ? "half an hour" : "");
+      const time = words.match(new RegExp(`\\bat (${timePattern})\\b`))?.[0];
+      const prefix = tool === "session_reason" ? "Why did you suggest" : "Find sessions for";
+      return [prefix, label, upcoming, duration, time, words.includes("evening") && "evening",
+        company ? "with a friend" : friend ? `with ${friend}` : ""].filter(Boolean).join(" ");
+    }
+  }
+}
+
+/** The authoritative local rules also supply complete local facts. Only original member commands may cause actions. */
+async function groundedSpeech(sql: Sql | null, memberId: string, text: string, model: () => Provider,
+  state: SpeechState, keepContext: boolean): Promise<SayResult | null> {
+  const { at, reading, care, previous, followDay, followUp } = state;
+  const previousTopic = previous?.topic;
+  const words = clean(text);
   const result = (message: string, actions: SayResult["actions"] = [], help: string[] = []): SayResult => ({ level: care, message, actions, help });
   const doctor = (actions: SayResult["actions"] = []) => result(say("seeDoctor"), actions, [say("doctorToday"), say("emergency")]);
   if (reading === "see_doctor") {
@@ -146,7 +244,7 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   const coaching = previousTopic ?? coachingTopic(words);
   if (coaching) {
     if (care === "see_doctor") return doctor();
-    if (!previousTopic && coaching !== "choose") await keepCoachingContext(sql, memberId, coaching, at);
+    if (keepContext && !previousTopic && coaching !== "choose") await keepCoachingContext(sql, memberId, coaching, at);
     if (previousTopic === "mental") return result(say("mentalAlternative"));
     if (previousTopic === "social") return result(say("socialAlternative"));
     if (coaching === "physical" && !previousTopic && reading !== "ease_off") return result((await morningSummary(sql, memberId, at)).text);
@@ -266,7 +364,8 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     return made && result(made.line.text, [made.line]);
   }
   const nextBooking = /\b(?:my next (?:booked )?(?:session|class|booking|activity)|next (?:session|class) (?:i have|i'm booked (?:into|for)))\b/.test(words);
-  const ownBookings = nextBooking || /\b(my bookings|my schedule|my week|i (?:have )?booked|am i booked)\b/.test(words)
+  const ownBookings = nextBooking || /\b(my bookings|my schedule|i (?:have )?booked|am i booked)\b/.test(words)
+    || /^(?:show|list|summarize) my week[!.?]?$/.test(words)
     || (activity && /\bdo i have\b/.test(words) && !/\boptions?\b/.test(words));
   if (ownBookings) {
     const rows = await sql<Slot[]>`select si.date, si.start, t.label, si.area from booking b
@@ -303,7 +402,7 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
         and activity_types @> jsonb_build_array(jsonb_build_object('activityId', ${activity.id}::text))`;
       return result([say("suggestionFit", { slot: list([rows[0]!]) }), approved && say("suggestionInPlan", { activity: activity.label })].filter(Boolean).join(" "));
     }
-    if (activity && !friend && !company && !duration && !time && !words.includes("evening") && maxMinutes === Infinity)
+    if (keepContext && activity && !friend && !company && !duration && !time && !words.includes("evening") && maxMinutes === Infinity)
       await keepCoachingContext(sql, memberId, "sessions", at, activity.id);
     return result(rows.length ? list(rows) : say("speechNoMatch"));
   }
@@ -330,7 +429,7 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   // Give the model only the action vocabulary. Its suggestions can prompt a clarification, never dispatch an action.
   if (/^(?:(?:can|could|would) (?:i|you) )?(?:please )?(?:book|reserve)\b/.test(words)) return result(say("bookingClarifier"));
   const keywords = words.match(/\b(?:book|reserve|move|reschedule|cancel|release|pause|stop|week|booking|spot|session)\b/g);
-  if (keywords) {
+  if (keepContext && keywords) {
     const intent = await readIntent(model(), { text: keywords.join(" "), moment: null });
     if (intent.value.kind === "request") {
       switch (intent.value.request?.action) {
