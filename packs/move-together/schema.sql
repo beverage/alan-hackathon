@@ -1,7 +1,17 @@
--- Move Together tables. Applied after db/schema.sql, inside DB_SCHEMA. Every statement is safe to run twice.
--- One table per record of packages/shared/src/move-together.ts. Times are wall-clock text from now(), days are
--- "YYYY-MM-DD" text. Rows with source 'history' come from the wearable data (thryve-plan.md, T2); a demo reset
--- deletes only rows with source 'app'.
+-- Move Together tables. Applied after db/schema.sql, inside DB_SCHEMA, at every server start. Every statement is safe
+-- to run twice. One table per record of packages/shared/src/move-together.ts. Times are wall-clock text from now(),
+-- days are "YYYY-MM-DD" text. Rows with source 'history' come from the wearable data or the made-up history (T2);
+-- a demo reset deletes only rows with source 'app'.
+--
+-- Two areas (companion.md, section 3). Server data, social by nature: the tables without a prefix, no health word.
+-- The private store: the tables named private_*. Only apps/web/src/server/move-together-private.ts reads or writes
+-- them, and only the member's own routes (/api/members/[id]/...) and the demo reset import it. A test checks both.
+
+-- Tables and columns the companion pivot removed. They never held real data.
+drop table if exists flag;
+drop table if exists checkup;
+drop table if exists signal;
+drop table if exists wearable_day;
 
 -- A member is an app_user (so the phone's picker shows them) plus what the pack needs. Clinicians are app_user staff.
 create table if not exists member (
@@ -9,17 +19,14 @@ create table if not exists member (
   role text not null default 'member' check (role in ('member', 'clinician')),
   sharing boolean not null default true,
   code text not null unique check (code ~ '^\d{6}$'), -- the member's own code, for "Scan a friend" (spec 3)
-  -- wearable fields (T2), null for a member without wearable data
-  source text not null default 'fixture' check (source in ('fixture', 'derived')),
-  gender text,
-  age_band text,
-  device text,
-  cluster text,
-  usual_steps integer,
-  resting_hr integer,
-  effort_low integer,
-  effort_high integer
+  nudge_friends boolean not null default false,
+  incognito boolean not null default false
 );
+alter table member add column if not exists nudge_friends boolean not null default false;
+alter table member add column if not exists incognito boolean not null default false;
+alter table member drop column if exists source, drop column if exists gender, drop column if exists age_band,
+  drop column if exists device, drop column if exists cluster, drop column if exists usual_steps,
+  drop column if exists resting_hr, drop column if exists effort_low, drop column if exists effort_high;
 
 create table if not exists friendship (
   a text not null references member(id) on delete cascade,
@@ -120,46 +127,31 @@ create table if not exists pair_streak (
   check (a < b)
 );
 
--- Seen only by the member and their clinician. A friend sees "paused" and nothing else.
+-- A friend sees "paused" and nothing else. No reason here: if she gives one, it is in private_answer.
 create table if not exists pause (
   member_id text not null references member(id) on delete cascade,
   week text not null, -- the Monday
-  reason text,
   set_by text not null check (set_by in ('member', 'system', 'clinician')),
   source text not null default 'app' check (source in ('app', 'history')),
   primary key (member_id, week)
 );
+alter table pause drop column if exists reason;
 
+-- Berries (companion.md, section 6). A spend is a negative amount.
 create table if not exists ledger_entry (
   id text primary key,
   member_id text not null references member(id) on delete cascade,
-  session_id text not null references session_instance(id) on delete cascade,
+  kind text not null default 'session'
+    check (kind in ('session', 'together', 'plan_done', 'answer', 'new_club', 'welcome_back', 'newcomer', 'spend')),
+  session_id text references session_instance(id) on delete cascade,
   base integer not null,
   multiplier numeric not null,
   amount integer not null,
   at text not null,
   source text not null default 'app' check (source in ('app', 'history'))
 );
-
-create table if not exists checkup (
-  id text primary key,
-  member_id text not null references member(id) on delete cascade,
-  week text not null,
-  pain integer not null check (pain between 0 and 10),
-  words text not null default '',
-  signals jsonb not null, -- { painUp, wantsChange, worryingSymptom, nothingToDo }
-  at text not null,
-  source text not null default 'app' check (source in ('app', 'history'))
-);
-
-create table if not exists flag (
-  id text primary key,
-  member_id text not null references member(id) on delete cascade,
-  kind text not null check (kind in ('pain', 'worrying_symptom', 'missed_dose')),
-  words text not null default '',
-  status text not null default 'open' check (status in ('open', 'resolved')),
-  at text not null
-);
+alter table ledger_entry add column if not exists kind text not null default 'session';
+alter table ledger_entry alter column session_id drop not null;
 
 -- The specs' `notification`: a card inside the app, no push.
 create table if not exists invitation (
@@ -171,8 +163,24 @@ create table if not exists invitation (
   text text not null
 );
 
--- Wearable data (T1, T2). Dates already shifted by 364 days; rows after the demo clock exist, so filter by now().
-create table if not exists wearable_day (
+-- ── The private store ────────────────────────────────────────────────────────────────────────────────────────────
+
+-- Her wearable profile (T1, T2), null for a member without wearable data.
+create table if not exists private_profile (
+  member_id text primary key references member(id) on delete cascade,
+  source text not null default 'fixture' check (source in ('fixture', 'derived')),
+  gender text,
+  age_band text,
+  device text,
+  cluster text,
+  usual_steps integer,
+  resting_hr integer,
+  effort_low integer,
+  effort_high integer
+);
+
+-- Wearable days. Dates already shifted by 364 days; rows after the demo clock exist, so filter by now().
+create table if not exists private_wearable_day (
   member_id text not null references member(id) on delete cascade,
   day text not null,
   steps integer,
@@ -181,10 +189,10 @@ create table if not exists wearable_day (
   primary key (member_id, day)
 );
 
-create table if not exists signal (
+create table if not exists private_signal (
   id text primary key,
   member_id text not null references member(id) on delete cascade,
-  kind text not null check (kind in ('slow_week', 'strain', 'drift', 'off_wrist')),
+  kind text not null check (kind = 'slow_week'),
   first_day text not null,
   last_day text not null,
   known_from text not null, -- not shown before now() reaches it
@@ -193,6 +201,48 @@ create table if not exists signal (
   status text not null default 'open' check (status in ('open', 'acted', 'dismissed')),
   response text
 );
+
+-- What the companion said first, for the budget: one unprompted message a day, none at night, none in incognito.
+create table if not exists private_moment (
+  id text primary key,
+  member_id text not null references member(id) on delete cascade,
+  kind text not null,
+  at text not null,
+  text text not null,
+  session_id text references session_instance(id) on delete cascade,
+  friend_id text references member(id) on delete cascade,
+  answered_at text,
+  source text not null default 'app' check (source in ('app', 'history'))
+);
+
+-- Her answers, kept as she gave them, with the model's reading of them.
+create table if not exists private_answer (
+  id text primary key,
+  member_id text not null references member(id) on delete cascade,
+  moment_id text not null,
+  kind text not null,
+  choice text not null,
+  feeling integer check (feeling between 1 and 10),
+  words text not null default '',
+  read jsonb, -- ReadFeedbackOutput
+  level text not null check (level in ('carry_on', 'ease_off', 'see_doctor')),
+  at text not null,
+  source text not null default 'app' check (source in ('app', 'history'))
+);
+
+-- What the companion remembers: weights per activity, hour and friend, and her answers. She can edit and delete each line.
+create table if not exists private_memory (
+  id text primary key,
+  member_id text not null references member(id) on delete cascade,
+  kind text not null check (kind in ('activity', 'hour', 'friend', 'answer')),
+  key text not null,
+  text text not null,
+  weight numeric not null default 0 check (weight between -1 and 1),
+  at text not null,
+  source text not null default 'app' check (source in ('app', 'history'))
+);
+
+-- ── Server data again ────────────────────────────────────────────────────────────────────────────────────────────
 
 -- Totals over all users of the dataset (fair play, T4). A key and a JSON value.
 create table if not exists fairplay_stat (

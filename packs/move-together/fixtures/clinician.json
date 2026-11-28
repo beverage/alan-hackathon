@@ -3,7 +3,9 @@
     "id": "sophie",
     "name": "Sophie",
     "role": "member",
-    "sharing": true
+    "sharing": true,
+    "nudgeFriends": false,
+    "incognito": false
   },
   "plan": {
     "id": "plan-sophie",
@@ -40,84 +42,10 @@
     "approvedBy": "claire",
     "approvedAt": "2026-10-29T09:10:00"
   },
-  "flags": [],
-  "checkups": [
-    {
-      "id": "cu-2026-10-26",
-      "memberId": "sophie",
-      "week": "2026-10-26",
-      "pain": 6,
-      "words": "A bit stiff",
-      "signals": {
-        "painUp": false,
-        "wantsChange": false,
-        "worryingSymptom": false,
-        "nothingToDo": true
-      },
-      "at": "2026-10-26T19:00:00"
-    },
-    {
-      "id": "cu-2026-11-02",
-      "memberId": "sophie",
-      "week": "2026-11-02",
-      "pain": 5,
-      "words": "Sore after work",
-      "signals": {
-        "painUp": false,
-        "wantsChange": false,
-        "worryingSymptom": false,
-        "nothingToDo": true
-      },
-      "at": "2026-11-02T19:00:00"
-    },
-    {
-      "id": "cu-2026-11-09",
-      "memberId": "sophie",
-      "week": "2026-11-09",
-      "pain": 5,
-      "words": "No change",
-      "signals": {
-        "painUp": false,
-        "wantsChange": false,
-        "worryingSymptom": false,
-        "nothingToDo": true
-      },
-      "at": "2026-11-09T19:00:00"
-    },
-    {
-      "id": "cu-2026-11-16",
-      "memberId": "sophie",
-      "week": "2026-11-16",
-      "pain": 4,
-      "words": "Better after Pilates",
-      "signals": {
-        "painUp": false,
-        "wantsChange": false,
-        "worryingSymptom": false,
-        "nothingToDo": true
-      },
-      "at": "2026-11-16T19:00:00"
-    },
-    {
-      "id": "cu-2026-11-23",
-      "memberId": "sophie",
-      "week": "2026-11-23",
-      "pain": 3,
-      "words": "Good week",
-      "signals": {
-        "painUp": false,
-        "wantsChange": false,
-        "worryingSymptom": false,
-        "nothingToDo": true
-      },
-      "at": "2026-11-23T19:00:00"
-    }
-  ],
   "pauses": [
     {
       "memberId": "sophie",
       "week": "2026-11-02",
-      "reason": null,
       "setBy": "system"
     }
   ],
@@ -126,33 +54,32 @@
       "week": "2026-10-26",
       "sessions": 1,
       "planned": 3,
-      "pain": 6,
       "sleepMinutes": 420,
       "everydaySteps": 5200,
       "with": [],
       "paused": false,
       "simulated": [
-        "pain"
-      ]
+        "feeling"
+      ],
+      "feeling": 4
     },
     {
       "week": "2026-11-02",
       "sessions": 0,
       "planned": 3,
-      "pain": 5,
       "sleepMinutes": 400,
       "everydaySteps": 4800,
       "with": [],
       "paused": true,
       "simulated": [
-        "pain"
-      ]
+        "feeling"
+      ],
+      "feeling": 5
     },
     {
       "week": "2026-11-09",
       "sessions": 1,
       "planned": 3,
-      "pain": 5,
       "sleepMinutes": 450,
       "everydaySteps": 5100,
       "with": [
@@ -160,14 +87,14 @@
       ],
       "paused": false,
       "simulated": [
-        "pain"
-      ]
+        "feeling"
+      ],
+      "feeling": 5
     },
     {
       "week": "2026-11-16",
       "sessions": 2,
       "planned": 3,
-      "pain": 4,
       "sleepMinutes": 430,
       "everydaySteps": 5400,
       "with": [
@@ -175,14 +102,14 @@
       ],
       "paused": false,
       "simulated": [
-        "pain"
-      ]
+        "feeling"
+      ],
+      "feeling": 6
     },
     {
       "week": "2026-11-23",
       "sessions": 1,
       "planned": 3,
-      "pain": 3,
       "sleepMinutes": 445,
       "everydaySteps": 5000,
       "with": [
@@ -191,8 +118,9 @@
       ],
       "paused": false,
       "simulated": [
-        "pain"
-      ]
+        "feeling"
+      ],
+      "feeling": 7
     }
   ],
   "standsOut": [

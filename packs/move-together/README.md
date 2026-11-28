@@ -1,10 +1,10 @@
 # Pack: Move Together
 
-Our idea for the Alan AI Health Hack, entered for challenge 2 (a game) with challenge 3 (wearables) covered. The idea is Hlib's. This folder holds the documents, the scaffold's tables, seed and fixtures, and one card per lane.
+Our idea for the Alan AI Health Hack, entered for challenge 1 (a companion that remembers, acts and speaks first) and challenge 2 (a game). The idea is Hlib's. This folder holds the documents, the scaffold's tables, seed and fixtures, and one card per lane.
 
 ## The idea in one paragraph
 
-Alan's back pain programme runs for two weeks at home. Move Together is what comes after: a clinician approves a plan (limits, a weekly dose, activity types), an agent ranks real sessions near the member inside that plan, the member goes with friends, they check in together at the club, and showing up together grows a shared streak and earns Berries. Once a week the member answers a check-up. If pain goes up, plain code pauses the streaks, stops invitations, flags the clinician with the member's own words and makes the next list gentler.
+Alan's back pain programme runs for two weeks at home. Move Together is what comes after: a clinician approves a plan (limits, a weekly dose, activity types), and a small companion inside a social app speaks first at the right moment. It proposes real sessions near the member inside that plan, ideally with a friend who is going, books on a yes, asks how it went, and remembers. The member goes with friends, they check in together at the club, and showing up together grows a shared streak and earns Berries. Plain code decides when to ease off and when to say "talk to a doctor", in fixed sentences. Her personal data stays in a private store that no friend, club or clinician route can reach, and nothing goes to a practitioner automatically.
 
 The demo story runs on Wednesday 2 December 2026 at 12:25, Paris time: Sophie, her friends Marc and Léa, and the clinician Claire, with Pilates at Collective République at 12:30.
 
@@ -12,15 +12,16 @@ The demo story runs on Wednesday 2 December 2026 at 12:25, Paris time: Sophie, h
 
 | File | What |
 | --- | --- |
-| `thryve-plan.md` | **Read first.** The kickoff's outcome, the Thryve wearable data (rules, definitions, work packages T1 to T6, checks) and what it changes. It wins over `specs.md` and the list below where they disagree |
+| `companion.md` | **Read first.** The 11:40 decision: challenges 1 and 2, the privacy boundary, the moment engine, the doctor boundary, the Berries economy, the feed, the demo stepped with the clock, and the checks. It wins over every other file here |
+| `thryve-plan.md` | The kickoff's outcome and the Thryve wearable data (rules, definitions, work packages T1 to T6, checks). Partly replaced by `companion.md`; it wins over `specs.md` and the list below |
 | `specs.md` | The team's specs doc, exported 27 Nov 2026 (revision 41): agenda and meeting notes, assumptions, shared data and routes, infrastructure, specs 1 to 7, three stretch goals, engagement signals, screen changes, open points |
 | `design-notes.md` | The restyled look as values and components, what each restyled screen says, and six points for the second design pass |
 | `fixtures/timetable.json` | The seed's clubs and sessions, version 2: 18 activity types, 23 fictional Paris clubs, 47 weekly sessions, with hours moved to follow when effort starts in the wearable data (aggregate counts only, no row of the dataset) |
 | `cards/*.md` | **Start here when you pick up a lane:** `data`, `ai`, `game`, `screens`. Each names its specs, the files it starts from, its first check and who it waits for |
-| `schema.sql`, `seed.ts` | One table per record, safe to run twice. The seed puts in the four demo people, the timetable as dated sessions for the demo week and Sophie's plan. The history comes with T2 |
-| `fixtures/*.json` | One made-up example per route response and per AI function output, in the demo story. The stub routes return them, and the stub provider answers with them. `fairplay.json` holds the totals over all users from section 6 of the plan |
+| `schema.sql`, `seed.ts` | One table per record, safe to run twice: server data, and the private store (`private_*`). The seed puts in the four demo people, the timetable as dated sessions for the demo week and Sophie's plan. The history comes with T2 |
+| `fixtures/*.json` | One made-up example per route response and per AI function output, in the demo story. The stub routes return them, and the stub provider answers with them. `moments.json` holds the companion's cards for the demo week, picked by the demo clock. `fairplay.json` holds the totals over all users from section 6 of the plan |
 
-The code that goes with it: `packages/shared/src/move-together.ts` (every shape), `apps/web/app/api/` (17 routes, all stubs except the demo clock), `apps/web/src/server/move-together-ai.ts` and `move-together-words.ts`, the phone screens in `apps/mobile/src/app/`, and the pages `/projector`, `/clinician/[id]` and `/fairplay`.
+The code that goes with it: `packages/shared/src/move-together.ts` (every shape), `apps/web/app/api/` (21 Move Together routes, all stubs except the demo clock), `apps/web/src/server/move-together-ai.ts`, `move-together-words.ts` (fixed sentences and the doctor boundary) and `move-together-private.ts` (the only module that touches the private store), the phone screens in `apps/mobile/src/app/` (including `companion.tsx`, `memory.tsx` and `feed.tsx`), and the pages `/projector`, `/clinician/[id]` and `/fairplay`.
 
 ## What is not here yet
 
@@ -67,26 +68,28 @@ These open in Alex's account and may not be readable by an agent.
 ## Rules that hold for every screen and text
 
 - **Wording:** "recommended" and "the approved plan". Never "prescribed", "therapy" or "treatment".
-- **Two words for two things:** "check-in" is the scan at the club, "check-up" is the weekly pain question.
+- **Words:** "check-in" is the scan at the club. The companion's questions are "moments"; there is no weekly check-up any more.
 - **Friends never see a reason.** A friend sees "paused", with no reason and no sign of who paused. Shared text carries no health word.
-- **The model suggests, plain code checks and counts.** Fixed safety sentences come from a template file, never from the model.
+- **The member hears first.** A friend hears only when she taps to join, or when she has switched on "Friends may nudge me".
+- **The model suggests, plain code checks and counts.** Fixed safety sentences come from a template file, never from the model. The companion never names a condition, never interprets a symptom, never mentions medication and never changes the plan.
+- **Never write "everything stays on the device":** the model runs in the cloud through the gateway.
 - **Medical limits in the examples come from HAS guidance** on prescribing physical activity. The team wants a clinician to review them on the day.
 - **Every public surface says so:** a hackathon prototype with made-up data, not an Alan product, not medical advice.
 
 ## What Friday night's decisions change in the specs
 
-The specs were written for a web member page. Where they disagree with this list, the list wins (and `thryve-plan.md` wins over both):
+The specs were written for a web member page. Where they disagree with this list, the list wins (`thryve-plan.md` wins over both, and `companion.md` over all three):
 
 1. **Phone screens are native screens** in the Expo app, not pages under `/member`.
 2. **"No login, member chosen in the address"** becomes a demo-member picker inside the app.
 3. **Check-in:** the in-app scanner is the main path, and the typed 6-digit code stays as the fallback. The QR still carries a link, so a phone without the app lands on a page.
 4. **Voice:** the app can use the microphone. Whether to build a voice button is open.
 5. **Deploy:** Qovery, through the organisers' environment. The specs' Vercel steps and pinned version need a Qovery equivalent.
-6. **Unchanged:** the AI functions, the records, the routes, the 2-second polling, the club screen at `/projector` and the clinician page.
+6. **Unchanged:** the 2-second polling and the club screen at `/projector`. The AI functions, the records and the routes changed with `companion.md`; the clinician page is a nice to have.
 
 ## After the event
 
-Delete `data/thryve/`, `data/move-together/` and every table that holds rows derived from the Thryve dataset. Its terms allow it for the hackathon only.
+Delete `data/thryve/`, `data/move-together/` and every table that holds rows derived from the Thryve dataset, the `private_*` tables included. Its terms allow it for the hackathon only.
 
 ## Scaffold time
 

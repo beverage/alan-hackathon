@@ -3,7 +3,9 @@
     "id": "marc",
     "name": "Marc",
     "role": "member",
-    "sharing": true
+    "sharing": true,
+    "nudgeFriends": false,
+    "incognito": false
   },
   "now": "2026-12-02T12:25:00",
   "plan": null,
@@ -16,15 +18,6 @@
       "streakWeeks": 2,
       "multiplier": 1.2,
       "paused": false
-    }
-  ],
-  "cards": [
-    {
-      "signalId": "sig-sophie-slow-week",
-      "audience": "friend",
-      "text": "Keep your streak with Sophie going: ask them along to Pilates at 12:30?",
-      "sessionId": "c08-s2@2026-12-02",
-      "friendId": "sophie"
     }
   ]
 }

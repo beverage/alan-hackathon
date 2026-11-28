@@ -1,12 +1,16 @@
-// Move Together scaffold: every fixture parses with its schema, every stub route answers, the fixed sentences a
-// friend reads carry no health word, and the AI functions' guards hold with the stub provider. No database needed.
-import { readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+// Move Together scaffold: every fixture parses with its schema, every stub route answers, stepping the demo clock gives
+// the companion's cards in order, the doctor boundary holds, the private store is out of reach of every route that is
+// not the member's own, the fixed sentences a friend reads carry no health word, and the AI functions' guards hold
+// with the stub provider. No database needed.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { stubProvider } from "@base/core";
+import { setNow, stubProvider } from "@base/core";
 import * as S from "@base/shared";
-import { draftPlan, rankSessions, readCheckup, writeNudge, type Candidate } from "../src/server/move-together-ai.ts";
-import { hasHealthWord, say } from "../src/server/move-together-words.ts";
+import { draftPlan, rankSessions, readFeedback, wordMoment, writeNudge, type Candidate } from "../src/server/move-together-ai.ts";
+import { careLevel, hasHealthWord, momentLine, say } from "../src/server/move-together-words.ts";
 
 const dir = new URL("../../../packs/move-together/fixtures/", import.meta.url);
 const load = async (name: string): Promise<unknown> =>
@@ -18,7 +22,6 @@ const schemaOf: Record<string, z.ZodType> = {
   sessions: S.SessionList,
   booking: S.BookingCreated,
   "check-in": S.CheckInResult,
-  checkup: S.CheckupResult,
   pause: S.Pause,
   friendship: S.Friendship,
   sharing: S.Member,
@@ -29,9 +32,12 @@ const schemaOf: Record<string, z.ZodType> = {
   "demo-clock": S.DemoClock,
   signals: S.MemberSignals,
   fairplay: S.FairPlay,
+  moments: z.array(z.object({ level: S.CareLevel, moment: S.Moment })),
+  memory: S.MemoryList,
+  feed: S.Feed,
   "draft-plan": S.DraftPlanOutput,
   "rank-sessions": S.RankSessionsOutput,
-  "read-checkup": S.CheckupSignals,
+  "read-feedback": S.ReadFeedbackOutput,
   nudge: S.NudgeOutput,
 };
 
@@ -49,25 +55,39 @@ describe("move-together fixtures", () => {
   it("projector fixture carries no health word", async () => {
     expect(hasHealthWord(JSON.stringify(await load("projector")))).toBe(false);
   });
+
+  it("nothing in the feed for friends, a pair, the people involved or a club carries a health word", async () => {
+    const feed = S.Feed.parse(await load("feed"));
+    for (const i of feed.items.filter((i) => i.audience !== "member")) expect([i.text, hasHealthWord(i.text)]).toEqual([i.text, false]);
+  });
 });
 
+const id = (v: string) => ({ params: Promise.resolve({ id: v }) });
+const post = (data: unknown, method = "POST") =>
+  new Request("http://test/", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+const get = () => new Request("http://test/");
+
 describe("move-together stub routes", () => {
-  const id = (v: string) => ({ params: Promise.resolve({ id: v }) });
-  const post = (data: unknown, method = "POST") =>
-    new Request("http://test/", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
-  const get = () => new Request("http://test/");
+  afterEach(() => setNow(null));
 
   it("answer with a body their schema accepts", async () => {
+    setNow("2026-12-02T13:45:00");
+    const line = (lineId: string) => ({ params: Promise.resolve({ id: "sophie", lineId }) });
     const r = {
       home: await (await import("../app/api/members/[id]/home/route.ts")).GET(get(), id("marc")),
       sessions: await (await import("../app/api/members/[id]/sessions/route.ts")).GET(get(), id("sophie")),
       profile: await (await import("../app/api/members/[id]/profile/route.ts")).GET(get(), id("sophie")),
-      sharing: await (await import("../app/api/members/[id]/sharing/route.ts")).PATCH(post({ sharing: false }, "PATCH"), id("sophie")),
+      sharing: await (await import("../app/api/members/[id]/sharing/route.ts")).PATCH(post({ incognito: true }, "PATCH"), id("sophie")),
       signals: await (await import("../app/api/members/[id]/signals/route.ts")).GET(get(), id("sophie")),
+      moment: await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id("sophie")),
+      answer: await (await import("../app/api/members/[id]/answers/route.ts")).POST(post({ momentId: "mo-sophie-2", choice: "loved_it" }), id("sophie")),
+      memory: await (await import("../app/api/members/[id]/memory/route.ts")).GET(get(), id("sophie")),
+      edit: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).PATCH(post({ text: "Pilates, yes" }, "PATCH"), line("mem-2")),
+      forget: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).DELETE(get(), line("mem-4")),
+      feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
       booking: await (await import("../app/api/bookings/route.ts")).POST(post({ memberId: "sophie", sessionId: "c08-s2@2026-12-02" })),
       checkIn: await (await import("../app/api/check-ins/route.ts")).POST(post({ memberId: "sophie", method: "code", code: "731904" })),
-      checkup: await (await import("../app/api/checkups/route.ts")).POST(post({ memberId: "sophie", pain: 5, words: "ok" })),
-      pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30", reason: null })),
+      pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
       friendship: await (await import("../app/api/friendships/route.ts")).POST(post({ a: "sophie", b: "marc" })),
       clinician: await (await import("../app/api/clinician/members/[id]/route.ts")).GET(get(), id("sophie")),
       plan: await (await import("../app/api/plans/[id]/route.ts")).PATCH(post({ weeklyDose: 2 }, "PATCH"), id("plan-sophie")),
@@ -79,11 +99,13 @@ describe("move-together stub routes", () => {
     };
     for (const [name, res] of Object.entries(r)) expect([name, res.status < 300]).toEqual([name, true]);
     expect(S.MemberHome.parse(await r.home.json()).member.id).toBe("marc");
-    expect(S.Member.parse(await r.sharing.json()).sharing).toBe(false);
+    expect(S.Member.parse(await r.sharing.json())).toMatchObject({ sharing: true, incognito: true });
+    expect(S.MemoryList.parse(await r.edit.json()).lines.find((l) => l.id === "mem-2")?.text).toBe("Pilates, yes");
+    expect(S.MemoryList.parse(await r.forget.json()).lines.map((l) => l.id)).not.toContain("mem-4");
+    expect(S.Feed.parse(await r.feed.json()).items.every((i) => i.at <= "2026-12-02T13:45:00")).toBe(true);
     expect(S.Friendship.parse(await r.friendship.json())).toMatchObject({ a: "marc", b: "sophie" });
     expect(S.Plan.parse(await r.plan.json()).weeklyDose).toBe(2);
     expect(S.DemoClock.parse(await r.clock.json()).now).toBe("2026-12-02T12:25:00");
-    (await import("@base/core")).setNow(null);
   });
 
   it("refuse a body that fails its schema", async () => {
@@ -92,7 +114,102 @@ describe("move-together stub routes", () => {
   });
 });
 
-describe("move-together fixed sentences", () => {
+describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the stubs)", () => {
+  afterEach(() => setNow(null));
+
+  const momentAt = async (member: string, t: string) => {
+    setNow(t);
+    const res = await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id(member));
+    return S.CurrentMoment.parse(await res.json());
+  };
+  const answer = async (member: string, body: S.AnswerMoment) => {
+    const res = await (await import("../app/api/members/[id]/answers/route.ts")).POST(post(body), id(member));
+    return S.AnswerResult.parse(await res.json());
+  };
+
+  it("stepping the clock gives Sophie's cards in the demo's order, and one moment at most", async () => {
+    const steps = [
+      ["2026-12-02T12:25:00", "slow_start"],
+      ["2026-12-02T13:45:00", "afterwards"],
+      ["2026-12-03T09:00:00", "friend_going"],
+      ["2026-12-04T09:00:00", "welcome_back"],
+      ["2026-12-06T10:00:00", "dose_reached"],
+    ] as const;
+    for (const [t, kind] of steps) expect([t, (await momentAt("sophie", t)).moment?.kind]).toEqual([t, kind]);
+    expect((await momentAt("sophie", "2026-12-02T08:00:00")).moment).toBeNull();
+    expect((await momentAt("lea", "2026-12-04T18:20:00")).moment?.kind).toBe("afterwards");
+  });
+
+  it("a yes books the session; liked it but stiff moves the level to ease off", async () => {
+    setNow("2026-12-02T12:25:00");
+    const yes = await answer("sophie", { momentId: "mo-sophie-1", choice: "yes" });
+    expect(yes.booking?.sessionId).toBe("c08-s2@2026-12-02");
+    const after = await answer("sophie", { momentId: "mo-sophie-2", choice: "loved_it", words: "Loved it, my back is a bit stiff" });
+    expect(after.level).toBe("ease_off");
+    expect(after.message).toBe(say("easeOff"));
+  });
+
+  it("a red-flag sentence gets the fixed doctor line, no booking, and the same Berries as any answer", async () => {
+    setNow("2026-12-04T18:20:00");
+    const fine = await answer("lea", { momentId: "mo-lea-1", choice: "loved_it" });
+    const red = await answer("lea", { momentId: "mo-lea-1", choice: "yes", words: "My left leg went numb on the way home" });
+    expect(red.level).toBe("see_doctor");
+    expect(red.message).toBe(say("seeDoctor"));
+    expect(red.help).toEqual([say("doctorToday"), say("emergency")]);
+    expect(red.booking).toBeNull();
+    expect(red.berries).toBe(fine.berries);
+  });
+
+  it("careLevel: the phrase list wins over the model, the model can only make it gentler", () => {
+    const calm = { liked: true, pain: "down" as const, tired: false, timeConflict: false };
+    expect(careLevel({ words: "fever and my back hurts", feelings: [8, 9], read: calm })).toBe("see_doctor");
+    expect(careLevel({ words: "", feelings: [4, 3], read: null })).toBe("ease_off");
+    expect(careLevel({ words: "", feelings: [3, 7], read: null })).toBe("carry_on");
+    expect(careLevel({ words: "a bit sore", feelings: [], read: calm })).toBe("ease_off");
+    expect(careLevel({ words: "", feelings: [], read: { ...calm, pain: "up" } })).toBe("ease_off");
+    expect(careLevel({ words: "great class", feelings: [7], read: calm })).toBe("carry_on");
+  });
+});
+
+describe("move-together private store (check 4 of companion.md)", () => {
+  const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const privateModule = join(web, "src/server/move-together-private.ts");
+  const walk = (d: string): string[] =>
+    readdirSync(d).flatMap((f) => {
+      const p = join(d, f);
+      return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : [];
+    });
+  const sources = [...walk(join(web, "app")), ...walk(join(web, "src"))];
+
+  /** Every module a file reaches through relative or "@/" imports. */
+  function reach(file: string, seen = new Set<string>()): Set<string> {
+    if (seen.has(file)) return seen;
+    seen.add(file);
+    for (const [, spec] of readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+|@\/[^"]+)"/g)) {
+      const base = spec!.startsWith("@/") ? join(web, "src", spec!.slice(2)) : resolve(dirname(file), spec!);
+      const target = [base, `${base}.ts`, `${base}.tsx`].find((p) => /\.tsx?$/.test(p) && sources.includes(p));
+      if (target) reach(target, seen);
+    }
+    return seen;
+  }
+
+  it("no route outside the member's own (and the demo reset) reaches the private store", () => {
+    const api = join(web, "app/api");
+    const routes = sources.filter((f) => f.startsWith(api) && /route\.ts$/.test(f));
+    const others = routes.filter((f) => !f.startsWith(join(api, "members/[id]")) && !f.startsWith(join(api, "demo/reset")));
+    expect(others.length).toBeGreaterThan(5);
+    for (const f of others) expect([f.slice(web.length), reach(f).has(privateModule)]).toEqual([f.slice(web.length), false]);
+  });
+
+  it("only the private module names a private table, and no web page reaches it", () => {
+    const named = sources.filter((f) => /private_(profile|wearable_day|signal|moment|answer|memory)/.test(readFileSync(f, "utf8")));
+    expect(named).toEqual([privateModule]);
+    const pages = sources.filter((f) => /page\.tsx$/.test(f));
+    for (const f of pages) expect([f.slice(web.length), reach(f).has(privateModule)]).toEqual([f.slice(web.length), false]);
+  });
+});
+
+describe("move-together fixed sentences (check 6 of companion.md)", () => {
   it("say nothing about health in what a friend or the club screen reads", () => {
     const shared = [
       say("invitation", { friend: "Marc", activity: "Pilates", start: "12:30" }),
@@ -102,6 +219,11 @@ describe("move-together fixed sentences", () => {
       say("rankFallback"),
     ];
     for (const s of shared) expect([s, hasHealthWord(s)]).toEqual([s, false]);
+  });
+
+  it("have a fallback line for every moment", () => {
+    const vars = { friend: "Marc", activity: "Pilates", start: "12:30", dose: 3 };
+    for (const kind of S.MomentKind.options) expect(momentLine(kind, vars).length).toBeGreaterThan(10);
   });
 });
 
@@ -135,10 +257,19 @@ describe("move-together AI guards", () => {
     expect((await rankSessions(leak, { plan: "", candidates })).source).toBe("fallback");
   });
 
-  it("readCheckup always marks a phrase from the list as worrying", async () => {
-    const calm = stubProvider({ "move-together.readCheckup": JSON.stringify({ painUp: false, wantsChange: false, worryingSymptom: false, nothingToDo: true }) });
-    const r = await readCheckup(calm, { pain: 4, previousPain: 3, words: "my leg feels numb" });
-    expect(r.value.worryingSymptom).toBe(true);
+  it("readFeedback answers from its fixture with the stub", async () => {
+    const r = await readFeedback(stubProvider(), { kind: "afterwards", activity: "Pilates", choice: "loved_it", words: "great" });
+    expect(r).toMatchObject({ source: "model", value: { liked: true } });
+  });
+
+  it("wordMoment fills its blanks, and falls back on a medication or an unknown blank", async () => {
+    const vars = { friend: "Marc", activity: "Pilates", start: "12:30" };
+    const input = { kind: "slow_start" as const, vars, level: "carry_on" as const };
+    expect(await wordMoment(stubProvider(), input)).toBe("Marc is going to Pilates at 12:30. Want to go together?");
+    const pill = stubProvider({ "move-together.wordMoment": "Take a painkiller and join {friend}" });
+    expect(await wordMoment(pill, input)).toBe(momentLine("slow_start", vars));
+    const blank = stubProvider({ "move-together.wordMoment": "{name}, {friend} is going" });
+    expect(await wordMoment(blank, input)).toBe(momentLine("slow_start", vars));
   });
 
   it("writeNudge falls back when the friend's message names a health word", async () => {

@@ -3,28 +3,32 @@
 import { z } from "zod";
 import { AudioUploaded, CreateNote, Health, Note, User } from "./schemas.ts";
 import {
+  AnswerMoment,
+  AnswerResult,
   ApprovePlan,
   BookingCreated,
   CheckInResult,
-  CheckupResult,
   ClinicianView,
   CreateBooking,
   CreateCheckIn,
-  CreateCheckup,
   CreateFriendship,
   CreatePause,
+  CurrentMoment,
   DemoClock,
   FairPlay,
+  Feed,
   Friendship,
   Member,
   MemberHome,
   MemberSignals,
+  MemoryList,
   Pause,
   Plan,
   Profile,
   ProjectorCurrent,
   SessionList,
   SetDemoClock,
+  UpdateMemoryLine,
   UpdatePlan,
   UpdateSharing,
 } from "./move-together.ts";
@@ -74,9 +78,17 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     updateSharing: (id: string, input: UpdateSharing) =>
       call(Member, `/api/members/${enc(id)}/sharing`, json("PATCH", UpdateSharing.parse(input))),
     memberSignals: (id: string) => call(MemberSignals, `/api/members/${enc(id)}/signals`),
+    moment: (id: string) => call(CurrentMoment, `/api/members/${enc(id)}/moment`),
+    answerMoment: (id: string, input: AnswerMoment) =>
+      call(AnswerResult, `/api/members/${enc(id)}/answers`, json("POST", AnswerMoment.parse(input))),
+    memory: (id: string) => call(MemoryList, `/api/members/${enc(id)}/memory`),
+    updateMemoryLine: (id: string, lineId: string, input: UpdateMemoryLine) =>
+      call(MemoryList, `/api/members/${enc(id)}/memory/${enc(lineId)}`, json("PATCH", UpdateMemoryLine.parse(input))),
+    deleteMemoryLine: (id: string, lineId: string) =>
+      call(MemoryList, `/api/members/${enc(id)}/memory/${enc(lineId)}`, { method: "DELETE" }),
+    feed: (id: string) => call(Feed, `/api/members/${enc(id)}/feed`),
     createBooking: (input: CreateBooking) => call(BookingCreated, "/api/bookings", json("POST", CreateBooking.parse(input))),
     checkIn: (input: CreateCheckIn) => call(CheckInResult, "/api/check-ins", json("POST", CreateCheckIn.parse(input))),
-    createCheckup: (input: CreateCheckup) => call(CheckupResult, "/api/checkups", json("POST", CreateCheckup.parse(input))),
     createPause: (input: CreatePause) => call(Pause, "/api/pauses", json("POST", CreatePause.parse(input))),
     createFriendship: (input: CreateFriendship) =>
       call(Friendship, "/api/friendships", json("POST", CreateFriendship.parse(input))),

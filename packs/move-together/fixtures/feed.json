@@ -1,0 +1,83 @@
+{
+  "memberId": "sophie",
+  "now": "2026-12-06T10:00:00",
+  "items": [
+    {
+      "id": "fd-1",
+      "at": "2026-12-01T18:10:00",
+      "kind": "streak_paused",
+      "audience": "pair",
+      "text": "Your streak with Léa is paused this week"
+    },
+    {
+      "id": "fd-2",
+      "at": "2026-12-02T09:40:00",
+      "kind": "booked",
+      "audience": "friends",
+      "text": "Marc booked Pilates at République, Wednesday 12:30"
+    },
+    {
+      "id": "fd-3",
+      "at": "2026-12-02T12:25:00",
+      "kind": "companion",
+      "audience": "member",
+      "text": "The companion suggested Pilates with Marc"
+    },
+    {
+      "id": "fd-4",
+      "at": "2026-12-02T12:31:00",
+      "kind": "together",
+      "audience": "pair",
+      "text": "You and Marc checked in together: week 3 of your streak"
+    },
+    {
+      "id": "fd-5",
+      "at": "2026-12-02T12:31:00",
+      "kind": "berries",
+      "audience": "member",
+      "text": "+22 Berries: 10 for showing up + 10 × 1.2 with Marc"
+    },
+    {
+      "id": "fd-6",
+      "at": "2026-12-02T13:47:00",
+      "kind": "berries",
+      "audience": "member",
+      "text": "+2 Berries for answering"
+    },
+    {
+      "id": "fd-7",
+      "at": "2026-12-03T10:00:00",
+      "kind": "club_session",
+      "audience": "nearby",
+      "text": "Montsouris Morning Walkers added a beginner walk on Saturday at 10:00"
+    },
+    {
+      "id": "fd-8",
+      "at": "2026-12-04T09:01:00",
+      "kind": "streak_resumed",
+      "audience": "pair",
+      "text": "Your streak with Léa is on again"
+    },
+    {
+      "id": "fd-9",
+      "at": "2026-12-04T17:02:00",
+      "kind": "together",
+      "audience": "pair",
+      "text": "You and Léa checked in together"
+    },
+    {
+      "id": "fd-10",
+      "at": "2026-12-05T10:01:00",
+      "kind": "checked_in",
+      "audience": "friends",
+      "text": "You checked in to Montsouris Morning Walkers (simulated)"
+    },
+    {
+      "id": "fd-11",
+      "at": "2026-12-06T10:00:00",
+      "kind": "plan_done",
+      "audience": "member",
+      "text": "This week's plan is done: +10 Berries"
+    }
+  ]
+}

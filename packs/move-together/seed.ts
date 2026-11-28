@@ -122,5 +122,6 @@ export async function seed(sql: Sql): Promise<void> {
       ${sql.json(plan.activityTypes as never)}, ${sql.json(plan.restDays)}, ${plan.approvedBy}, ${plan.approvedAt})
     on conflict (id) do nothing`;
 
-  // T2: history (bookings, check-ins, pauses, ledger, check-ups, wearable days, signals, fair play) goes here.
+  // T2: history goes here. Server data: bookings, check-ins, pauses, ledger, fair play. The private store (private_*):
+  // her profile, wearable days, signals, the companion's moments, her answers and memory.
 }

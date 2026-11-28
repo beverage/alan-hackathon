@@ -1,5 +1,7 @@
 # Plan: the Thryve data, signals and fair play (for the coding agent)
 
+> **Partly replaced at 11:45 by `companion.md`,** which wins where they disagree: only the `slow_week` signal stays, personal data goes to the private store, the clinician summary is a nice to have, and `strain`, `drift`, `off_wrist`, the ranked clinician list and the back-test screen are dropped. Section 2 of `companion.md` says what happens to each work package.
+
 Written from Alex's planning chat on Saturday 28 November, 10:30, after the kickoff. No code was written for this plan: it is yours to build. Read `AGENTS.md` first, then this file.
 
 `packs/move-together/specs.md` is the export of revision 41. The team's document has moved on and you cannot read it, so this file carries what changed. Where the two disagree, this file wins. Everything marked *proposed* is not agreed by the team yet.

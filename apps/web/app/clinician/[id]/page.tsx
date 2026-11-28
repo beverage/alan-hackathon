@@ -1,6 +1,7 @@
 "use client";
 // The clinician page (spec 1, thryve-plan T5): the plan and its approval, then a one-screen summary — sessions against
-// the plan, the week strip, what stands out, her own words, wear days. Shell — owner: screens.
+// the plan, the week strip, what stands out, wear days. Nice to have: it shows only a summary the member chose to send,
+// and nothing reaches the clinician automatically (companion.md). Shell — owner: screens.
 import { useParams } from "next/navigation";
 import { createClient } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
@@ -47,7 +48,7 @@ export default function Clinician() {
                 <tr>
                   <th>Week</th>
                   <th>Sessions</th>
-                  <th>Pain</th>
+                  <th>Feeling</th>
                   <th>Sleep</th>
                   <th>Everyday steps</th>
                   <th>With</th>
@@ -60,7 +61,7 @@ export default function Clinician() {
                     <td>
                       {w.sessions} of {w.planned}
                     </td>
-                    <td>{w.pain ?? "–"}</td>
+                    <td>{w.feeling ?? "–"}</td>
                     <td>{w.sleepMinutes === null ? "–" : `${Math.round(w.sleepMinutes / 6) / 10} h`}</td>
                     <td>{w.everydaySteps ?? "–"}</td>
                     <td>{w.paused ? "Paused" : w.with.join(", ") || "Alone"}</td>
@@ -81,20 +82,10 @@ export default function Clinician() {
             </ul>
           </section>
           <section>
-            <h2>Her words</h2>
-            {v.checkups.map((c) => (
-              <p key={c.id}>
-                {c.week} · pain {c.pain} · “{c.words}”
-              </p>
-            ))}
-            {v.flags.map((f) => (
-              <p key={f.id}>
-                Flag ({f.kind}, {f.status}): “{f.words}”
-              </p>
-            ))}
+            <h2>Paused weeks</h2>
             {v.pauses.map((p) => (
               <p key={p.week} className="muted">
-                Paused {p.week}: {p.reason ?? "no reason given"}
+                Paused {p.week}
               </p>
             ))}
           </section>

@@ -1,20 +1,21 @@
-# Lane card: ai (proposed: Hlib, until about 16:00)
+# Lane card: ai, the companion (proposed: Hlib until about 16:00, then Alex)
 
-**Owns:** spec 1 (`draftPlan`, `PATCH /api/plans/:id`, `POST /api/plans/:id/approve`), spec 2 (`rankSessions`, `GET /api/members/:id/sessions`), spec 5 (`readCheckup`, `POST /api/checkups`; the consequences, such as pausing and flagging, are the game lane's), and T3's `writeNudge` wording.
+**Owns:** challenge 1, the companion (`companion.md`, sections 4, 5 and 8): `moments(member, now)` in plain code, answering a moment, the memory and its weights, `readFeedback`, `wordMoment`, the doctor boundary (`careLevel`, the red-flag and ease-off lists), and `rankSessions` for what the companion proposes. Also spec 1 (`draftPlan`, plan edit and approval) and `writeNudge`'s wording.
 
 **Starts from**
 
-- `apps/web/src/server/move-together-ai.ts`: the four functions, each one call through `extract` or `reply` with its guard. The guards are: activities in the HAS table as suitable; only candidates, with no health word in a shared reason; the worrying-phrase list always wins; no health word in the friend's nudge. Their fixtures answer with `MODEL_PROVIDER=stub`.
-- `apps/web/src/server/move-together-words.ts`: every fixed sentence, `HEALTH_WORDS` and `WORRYING_PHRASES` (both placeholders until a clinician gives us theirs).
-- Stub routes: `members/[id]/sessions`, `plans/[id]`, `plans/[id]/approve`, `checkups`.
-- Tests: "move-together AI guards" in `apps/web/test/move-together.test.ts`.
+- Stub routes, all under the member's own id: `members/[id]/moment` (picks from `fixtures/moments.json` by the demo clock), `members/[id]/answers` (already runs the real `careLevel`), `members/[id]/memory` and `members/[id]/memory/[lineId]`, `members/[id]/sessions`; and `plans/[id]`, `plans/[id]/approve`.
+- `apps/web/src/server/move-together-ai.ts`: `readFeedback`, `wordMoment` (writes with blanks such as `{friend}`, so no name reaches the model), `rankSessions`, `draftPlan`, `writeNudge`, each with its guard. Fixtures answer with `MODEL_PROVIDER=stub`.
+- `apps/web/src/server/move-together-words.ts`: the fixed sentences (a fallback line per moment, the doctor lines), `careLevel()`, `RED_FLAG_PHRASES`, `EASE_OFF_WORDS`, `COMPANION_NEVER`.
+- `apps/web/src/server/move-together-private.ts`: put every read and write of the `private_*` tables here (moments, answers, memory, her signals and wearable days).
+- New: `apps/web/src/server/move-together-companion.ts` for `moments()` and the memory weights, with unit tests. Only the member's routes may import it.
 
-**First check to make pass:** spec 2, checks 2 and 4. Sophie's Wednesday list, built from the database (plan filter in plain code, then `rankSessions`), shows the 12:30 Pilates (`c08-s2@2026-12-02`) first with Marc going. *Proven by:* a route test with the stub provider, then one live run.
+**First check to make pass:** `companion.md` check 1. `moments(member, now)` returns at most one moment, none at night (proposed: 21:00 to 08:00) and none in incognito, from the database. Then check 2 against the database: the demo's seven steps give the cards in order. *Proven by:* unit tests with a moved clock, then a route test, then the phones.
 
-**Depends on:** the seeded timetable and plan, which exist now. Friend counts need the game lane's bookings (fixtures until then).
+**Depends on:** the data lane's private tables and history (fixtures until then); the game lane's bookings for "a friend is going" and for booking on a yes.
 
 **Watch**
 
-- The model suggests, and plain code decides: whether to flag is a rise of 2 or more or `painUp` (spec 5, check 5), never the model.
-- Test sets A and B (spec 7, check 6) run in CI with the stub provider. The live run is one call each, by hand.
+- The model suggests, plain code decides. A red flag comes from the phrase list only, never from the model, and always gets the fixed sentences with no proposal. The lists are drafts until a clinician confirms them.
+- The model receives one moment at a time, with no name and no id.
 - After 17:00 no change to a response shape.

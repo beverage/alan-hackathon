@@ -1,4 +1,5 @@
-// Home (spec 3, thryve-plan T3): plan progress, Berries, signal cards, invitations, friends. Shell — owner: screens.
+// Home (spec 3, companion.md): plan progress, Berries, the companion with a dot when it has something to say,
+// invitations, friends. Shell — owner: screens (the toy in a corner is theirs).
 import { router } from "expo-router";
 import { Text } from "react-native";
 import { usePoll } from "@base/shared/poll";
@@ -10,6 +11,7 @@ import { Button, Card, Muted, Screen } from "../lib/ui.tsx";
 export default function Home() {
   const me = useUser();
   const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
+  const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const book = (sessionId: string) => router.push({ pathname: "/confirm", params: { sessionId } });
 
   return (
@@ -29,12 +31,6 @@ export default function Home() {
               <Muted>No plan yet</Muted>
             )}
           </Card>
-          {home.cards.map((c) => (
-            <Card key={c.signalId + c.audience}>
-              <Text>{c.text}</Text>
-              {c.sessionId && <Button title={c.audience === "friend" ? "Invite" : "Join"} onPress={() => book(c.sessionId!)} />}
-            </Card>
-          ))}
           {home.invitations.map((i) => (
             <Card key={i.id}>
               <Text>{i.text}</Text>
@@ -52,7 +48,8 @@ export default function Home() {
       )}
       <Button title="Sessions today" onPress={() => router.push("/sessions")} />
       <Button title="Check in" onPress={() => router.push("/check-in")} />
-      <Button title="Weekly check-up" onPress={() => router.push("/checkup")} />
+      <Button title={now?.moment ? "Companion •" : "Companion"} onPress={() => router.push("/companion")} />
+      <Button title="Feed" onPress={() => router.push("/feed")} />
       <Button title="Profile" onPress={() => router.push("/profile")} />
       <Muted>{NOTICE}</Muted>
     </Screen>

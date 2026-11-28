@@ -37,7 +37,9 @@ export default function RootLayout() {
         <Stack.Screen name="confirm" options={{ title: "Book" }} />
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
         <Stack.Screen name="together" options={{ title: "Checked in" }} />
-        <Stack.Screen name="checkup" options={{ title: "Weekly check-up" }} />
+        <Stack.Screen name="companion" options={{ title: "Companion" }} />
+        <Stack.Screen name="memory" options={{ title: "What it remembers" }} />
+        <Stack.Screen name="feed" options={{ title: "Feed" }} />
         <Stack.Screen name="profile" options={{ title: "Profile" }} />
       </Stack>
     </>

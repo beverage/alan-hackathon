@@ -1,4 +1,4 @@
-// STUB: returns fixtures/home-sophie.json (home-marc.json for marc) — owner: game (signal cards: data)
+// STUB: returns fixtures/home-sophie.json (home-marc.json for marc) — owner: game. The companion's card is its own route, /moment
 import { MemberHome } from "@base/shared";
 import { fixture } from "@/server/http.ts";
 import sophie from "@packs/move-together/fixtures/home-sophie.json" with { type: "json" };
