@@ -34,8 +34,9 @@ The checks below include the merged wording, model-input privacy and backoff cha
   - [x] Editing memory lines (#38)
   - [x] Speech distinguishes questions, preferences and explicit bookings. `readIntent` can suggest a clarification from allowed action words (`move-together-speech.test.ts`).
   - [x] Members can request a week pause in their own words or from a Friday card. Both paths check their mandate.
+  - [x] `move_booking` moves one named booking to a requested time or the next eligible slot, optionally with a sharing friend who has booked. Undo restores the original spot when available (`move-together-speech.test.ts`).
   - [x] “Invite Léa to my Pilates today at 12:30” invites one opted-in friend to an existing booking. Her friend chooses whether to join.
-  - [ ] `move_booking`, `spend_berries`
+  - [ ] `spend_berries` awaits a game redemption flow (section 11).
 
 **Order of work of section 13**
 
@@ -54,17 +55,24 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] 5. A deleted line stays deleted and reads as 0 (`move-together-memory.test.ts`)
 - [x] 6. `clashes()` and `isFree()` are tested, and the import test covers `private_busy` (`move-together-busy.test.ts`, `move-together.test.ts`)
 
+Members can ask “Help me move more”, “Help me unwind”, or “Help me connect with someone” for an optional next step. Asking for guidance creates no booking, invitation or goal.
+
 **The other sections**
 
 - [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`
 - [ ] Section 6: a session alone or together, the dose cap and the flat 2 for answering are built (#16, #28). Still to build: the plan completed, a new club, welcome back, a newcomer, and spending.
 - [x] Section 7: the feed (#48, #50)
+- [x] Section 7: a feed post about a session opens that session's page: before booking, booked, after the check-in (`session-detail.test.ts`). Built after the 15:30 lock on Alex's call; the phone page is checked on the simulator, not on the three phones.
 - [ ] Section 8. The PostgreSQL demo walk covers all eight steps, including reset and replay. Real-phone acceptance is pending.
 - [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
 - [ ] Section 14: the page `/impact` and `GET /api/metrics` are in, on a fixture (`impact.test.ts`). Grey lines are the pool's weeks without the app, blue lines are worked out from them by `simulate()` under the assumptions the page states, and the tiles and the funnel are a simulated cohort. Still to do: run `packs/move-together/impact-baseline.ts` on the raw files, since the baseline weeks are placeholders until then and the page says so; the five headline measures from the tables; the private store's aggregate; the event log.
 
 
+Members can choose one private mental goal and one private social goal. “Set my mental goal to take a quiet break 3 days a week” sets an action in the member’s own words. “I completed my mental goal today” counts one day; “Show my wellbeing goals” reads the current week’s reports. Changing the action starts fresh. “Remove my mental goal” deletes its reports. Friends, clinicians and the projector do not receive these goals.
+
 A member can ask “Good morning” for today’s upcoming bookings and weekly progress. If the day is free and the approved goal has room, it offers up to two available sessions ranked by her activity and time preferences. She can ask “What’s my goal?” for the approved target and actual attendance. “Turn on my morning agenda at 08:30” enables a private daily card at the chosen morning time (08:00–11:59, default 09:00). “Turn off my morning agenda” or the card’s **Turn off morning agendas** button stops it. The server clock step delivers at most one agenda per day. Existing cards, the daily nudge budget, incognito, pauses, care and quiet hours take priority. `morning-agenda.test.ts` exercises the member routes against Postgres.
+
+If she has set a mental or social goal, the morning agenda can offer a small step for a quiet break or reaching out to someone. For a custom goal it offers to open the member’s own description. Mo alternates between eligible goals, leaves out a goal after its weekly target, and stops suggesting steps for the day once she records one. The member can ignore the suggestion or record completing it herself. Only her own screen renders this line. Editing or removing a goal updates an open agenda.
 
 ## 1. What changed
 

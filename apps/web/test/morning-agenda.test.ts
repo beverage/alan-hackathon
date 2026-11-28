@@ -74,6 +74,37 @@ describe.skipIf(!url)("opt-in morning agenda on the existing member routes", () 
     expect(await sql`select 1 from private_moment where id = 'morning-agenda/sophie/2026-12-04'`).toHaveLength(0);
   });
 
+  it("offers one private step for a chosen goal, updates an open card on edits, and stops after completion", async () => {
+    await say("Set my mental goal to take a quiet break 1 day a week");
+    expect((await say("Good morning")).message).toContain("take a quiet break");
+    await dueEvents(sql, "2026-12-03T08:29:59", morning);
+    expect(await read()).toBeNull();
+    await say("Set my social goal to reconnect with a friend 2 days a week");
+    await say("Turn on my morning agenda at 08:30");
+    setNow(morning);
+    const before = await sql`select id from invitation order by id`;
+    await dueEvents(sql, "2026-12-03T08:29:59", morning);
+    const card = await read();
+    expect(card?.text.match(/you can say “I completed/g)).toHaveLength(1);
+    expect(await read(true)).toBeNull();
+    const stored = await sql<{text: string}[]>`select text from private_moment where id = ${card!.id}`;
+    expect(stored[0]!.text).not.toMatch(/quiet break|reconnect|my social goal|my mental goal/);
+    await say("Set my social goal to visit the place I chose 2 days a week");
+    await say("Set my mental goal to try my own routine 1 day a week");
+    const custom = (await read())?.text;
+    expect(custom).toMatch(/Would you like to review your (mental|social) goal today/);
+    expect(custom).not.toMatch(/place I chose|try my own routine|I completed|quick hello|phone down/);
+    await say("Set my mental goal to take a quiet break 1 day a week");
+    await say("Remove my social goal");
+    expect((await read())?.text).toContain("take a quiet break");
+    expect((await read())?.text).not.toContain("reconnect");
+    await say("I completed my mental goal today");
+    expect((await read())?.text).not.toContain("take a quiet break");
+    setNow("2026-12-04T09:00:00");
+    expect((await say("Good morning")).message).not.toContain("take a quiet break");
+    expect(await sql`select id from invitation order by id`).toEqual(before);
+  });
+
   it("offers at most two available options using her preferences on a free day, and stops at her goal", async () => {
     setNow("2026-12-02T08:30:00");
     await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-01T10:00:00", "liked");
@@ -95,6 +126,37 @@ describe.skipIf(!url)("opt-in morning agenda on the existing member routes", () 
     } finally {
       await sql`delete from check_in where id = 'agenda-attended'`;
       await sql`update plan set weekly_dose = 3 where member_id = 'sophie'`;
+    }
+  });
+
+  it("refreshes an open agenda when an offered session starts, fills up or becomes her booking", async () => {
+    const before = "2026-12-02T08:29:59", at = "2026-12-02T08:30:00";
+    setNow(before);
+    await say("Turn on my morning agenda at 08:30");
+    try {
+      await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min) values
+        ('agenda-early', 'pilates', '2026-12-02', '08:45', 'Garden Hall', 'test-early', 29, 0, 10),
+        ('agenda-later', 'pilates', '2026-12-02', '19:15', 'Park Hall', 'test-later', 28, 0, 10)`;
+      // Make these two slots preferred over the other seeded sessions.
+      await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, before, "pilates-option");
+      setNow(at);
+      await dueEvents(sql, before, at);
+      const initial = await read();
+      expect(initial?.text).toContain("test-early");
+      setNow("2026-12-02T08:46:00");
+      expect((await read())?.text).not.toContain("test-early");
+      expect((await read())?.text).toContain("test-later");
+      await sql`update session_instance set spots_left=0 where id='agenda-later'`;
+      expect((await read())?.text).not.toContain("test-later");
+      await sql`update session_instance set spots_left=8 where id='agenda-later'`;
+      await sql`insert into booking (id, member_id, session_id, created_at)
+        values ('booked-agenda-option','sophie','agenda-later','2026-12-02T08:46:00')`;
+      const booked = await read();
+      expect(booked?.text).toContain("test-later");
+      expect(booked?.text).not.toContain("available to book");
+      expect(booked?.id).toBe(initial!.id);
+    } finally {
+      await sql`delete from session_instance where id in ('agenda-early', 'agenda-later')`;
     }
   });
 

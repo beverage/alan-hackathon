@@ -8,9 +8,8 @@ import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Pager, usePager } from "../lib/pager.tsx";
+import { Pager } from "../lib/pager.tsx";
 import { WeeklyGoalTrail } from "../lib/weekly-goal-trail.tsx";
-import { Mascot } from "../lib/mascot.tsx";
 import Companion from "./companion.tsx";
 import Feed from "./feed.tsx";
 import {
@@ -44,23 +43,21 @@ export default function Home() {
     <Pager
       start={1}
       pages={[
-        { label: "Companion", dot: hasSomething, render: () => <Companion /> },
-        { label: "Home", render: () => <HomePage hasSomething={hasSomething} /> },
+        { label: "Companion", dot: hasSomething, render: visible => <Companion visible={visible} /> },
+        { label: "Home", render: () => <HomePage /> },
         { label: "Feed", render: () => <Feed /> },
       ]}
     />
   );
 }
 
-function HomePage({ hasSomething }: { hasSomething: boolean }) {
+function HomePage() {
   const me = useUser();
-  const pager = usePager();
   const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   // "Not this week" puts the card away here and tells the server, so that activity isn't offered again until Monday.
   // Nobody is told.
   const [putAway, setPutAway] = useState<Set<string>>(new Set());
   const book = (sessionId: string) => router.push({ pathname: "/confirm", params: { sessionId } });
-  const openCompanion = () => (pager ? pager(0) : router.push("/companion"));
   const c = theme.color;
 
   const invitations = home?.invitations.filter((i) => !putAway.has(i.id)) ?? [];
@@ -92,7 +89,6 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
               <Muted>{longDate(home.now)}</Muted>
             </View>
             <Berries amount={home.berries} />
-            <Mascot hasSomething={hasSomething} onPress={openCompanion} size={48} />
           </Row>
 
           {lead && <Together me={home.member.name} friend={lead} />}

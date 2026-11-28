@@ -5,7 +5,9 @@ import type { SayResult } from "@base/shared";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
+import { moveBooking } from "./move-together-reschedule.ts";
 import { agendaCommand, morningSummary } from "./morning-agenda.ts";
+import { wellbeingSpeech } from "./wellbeing-goals.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { weekOf } from "./move-together-game.ts";
@@ -82,6 +84,18 @@ function chooseBooking(eligible: BookingOption[], matches: BookingOption[]) {
   return say("speechChoose", { options: commands.slice(0, 5).join("\n") });
 }
 
+/** Everyday coaching is read-only. An entire request must match before offering a step. */
+function coachingTopic(words: string) {
+  const request = words.replace(/[?!.]+$/, "");
+  const health = request.match(/^(?:how (?:can|do) i (?:improve|support)|help me (?:improve|with)) my (?:(mental|physical|social) (?:health|wellbeing)|health|wellbeing)(?: today)?$/);
+  if (health) return health[1] ?? "choose";
+  if (["help me move more", "help me get moving"].includes(request)) return "physical";
+  if (["help me unwind", "help me relax", "help me take a quiet break"].includes(request)) return "mental";
+  if (["help me connect with someone", "i'd like to reconnect with a friend"].includes(request)) return "social";
+  if (["what can you do", "help me feel better", "what can i do for my health today"].includes(request)) return "choose";
+  return null;
+}
+
 /** The explicit request service. Only the member route may call it. */
 export async function answerSpeech(sql: Sql | null, memberId: string, text: string, model: () => Provider): Promise<SayResult | null> {
   const at = now();
@@ -105,6 +119,8 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     if ("status" in outcome) return outcome.status === 404 ? null : result(outcome.error);
     return result(outcome.line.text, [outcome.line]);
   }
+  const wellbeing = await wellbeingSpeech(sql, memberId, text, at);
+  if (wellbeing !== null) return result(wellbeing);
   const schedule = agendaCommand(words);
   if (schedule !== undefined) {
     if (schedule !== null && (schedule < "08:00" || schedule >= "12:00")) return result(say("agendaTimeRange"));
@@ -120,9 +136,30 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     const progress = await weeklyProgress(sql, memberId, at);
     return result(progress?.personalised ? say("speechGoal", { dose: progress.weeklyDose, done: progress.doneThisWeek }) : say("speechNoGoal"));
   }
+  const coaching = coachingTopic(words);
+  if (coaching) {
+    if (care === "see_doctor") return doctor();
+    if (coaching === "physical") return result((await morningSummary(sql, memberId, at)).text);
+    return result(say(coaching === "mental" ? "mentalStep" : coaching === "social" ? "socialStep" : "wellbeingHelp"));
+  }
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
   const activities = await sql<Activity[]>`select id, label from activity_type`;
+  if (/^(?:please )?(?:move|reschedule) my /.test(words)) {
+    const cmd = words.match(new RegExp(`^(?:please )?(?:move|reschedule) my (.+?) from (${whenPattern}) at (${timePattern}) to (?:(?:the )?next available slot|(${whenPattern}) at (${timePattern}))(?: with ([\\p{L}'-]+))?[.!]?$`, "u"));
+    const activity = activities.find(a => cmd && names(a).includes(cmd[1]!));
+    const validDay = (day: string | undefined) => {
+      if (!day?.includes("-")) return true;
+      const timestamp = Date.parse(day + "T12:00:00Z");
+      return Number.isFinite(timestamp) && new Date(timestamp).toISOString().startsWith(day);
+    };
+    if (!cmd || !activity || !validDay(cmd[2]) || !validDay(cmd[4])) return result(say("moveHelp"));
+    if (care === "see_doctor") return doctor();
+    const date = (day: string) => dateRange(at.slice(0, 10), day, "").from;
+    const moved = await moveBooking(sql, memberId, activity.id, { date: date(cmd[2]!), start: cmd[3]!.padStart(5, "0") },
+      cmd[4] ? { date: date(cmd[4]), start: cmd[5]!.padStart(5, "0") } : null, cmd[6], care);
+    return result(moved.message, moved.line ? [moved.line] : []);
+  }
   const invite = words.match(/^(?:(?:can|could|would) you )?(?:please )?invite ([\p{L}' -]+?) to (?:my )?(.+)$/u);
   if (invite) {
     const slot = bookingCommand("book " + invite[2], activities);

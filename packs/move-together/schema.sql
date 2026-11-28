@@ -188,6 +188,11 @@ create table if not exists invitation (
 -- For databases made before `at` and `source` (companion.md section 8, "How a step works")
 alter table invitation add column if not exists member_requested boolean not null default false;
 alter table invitation add column if not exists at text not null default '';
+-- Booking invitations and joining notices remain current only while their sender holds the spot.
+alter table invitation add column if not exists requires_booking boolean not null default false;
+update invitation set requires_booking = true where not requires_booking and
+  (member_requested or id = 'inv-' || about_member || '-' || for_member || '-' || session_id or
+   text like '% is joining you at %');
 alter table invitation add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- ── The private store ────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,6 +216,24 @@ create table if not exists private_morning_agenda (
   member_id text primary key references member(id) on delete cascade,
   send_at text not null check (send_at ~ '^(0[89]|1[01]):[0-5][0-9]$'),
   enabled_at text not null
+);
+
+-- Chosen by the member. A report is one explicit completion per calendar day.
+create table if not exists private_wellbeing_goal (
+  member_id text not null references member(id) on delete cascade,
+  kind text not null check (kind in ('mental', 'social')),
+  action text not null check (length(action) between 1 and 100),
+  target integer not null check (target between 1 and 7),
+  set_at text not null,
+  primary key (member_id, kind)
+);
+create table if not exists private_goal_report (
+  member_id text not null,
+  kind text not null,
+  day text not null,
+  reported_at text not null,
+  primary key (member_id, kind, day),
+  foreign key (member_id, kind) references private_wellbeing_goal(member_id, kind) on delete cascade
 );
 
 -- Wearable days. Dates already shifted by 364 days; rows after the demo clock exist, so filter by now().

@@ -20,6 +20,8 @@ import { wordedText, type WordingStore } from "./move-together-wording.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
+  "private_wellbeing_goal",
+  "private_goal_report",
   "private_morning_agenda",
   "private_wearable_day",
   "private_signal",
@@ -167,6 +169,45 @@ async function momentRows(
     (p.member_id === memberId || p.member_id === r.friend_id || p.member_id === r.replaces_friend_id)
     && (p.week === currentWeek || p.week === weekOf(r.s_date!).monday))).map(r => r.id));
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose, socialPaused: blocked.has(r.id) }));
+}
+
+export type WellbeingKind = "mental" | "social";
+type WellbeingGoal = { kind: WellbeingKind; action: string; target: number; completed: number; doneToday: boolean };
+
+export function wellbeingGoals(sql: QuerySql, memberId: string, at: string) {
+  const day = at.slice(0, 10);
+  const { monday } = weekOf(day);
+  return sql<WellbeingGoal[]>`select g.kind, g.action, g.target, count(r.day)::int as completed,
+    coalesce(bool_or(r.day = ${day}), false) as "doneToday" from private_wellbeing_goal g
+    left join private_goal_report r on r.member_id = g.member_id and r.kind = g.kind
+      and r.day >= ${monday} and r.reported_at <= ${at}
+    where g.member_id = ${memberId} and g.set_at <= ${at}
+    group by g.member_id, g.kind order by g.kind`;
+}
+
+export async function changeWellbeingGoal(sql: Sql, memberId: string, kind: WellbeingKind, at: string,
+  change: { action: string; target: number } | "remove" | "complete") {
+  return sql.begin(async tx => {
+    // Serialize edits, erasure and concurrent completion retries for this member.
+    await tx`select id from member where id = ${memberId} for update`;
+    const [goal] = await tx<{ action: string; target: number; set_at: string }[]>`
+      select action, target, set_at from private_wellbeing_goal where member_id = ${memberId} and kind = ${kind}`;
+    if (change === "complete") {
+      if (!goal || goal.set_at > at) return "missing";
+      const saved = await tx`insert into private_goal_report (member_id, kind, day, reported_at)
+        values (${memberId}, ${kind}, ${at.slice(0, 10)}, ${at})
+        on conflict do nothing returning day`;
+      if (!saved.length) return "already";
+    } else {
+      if (change === "remove" || (goal && goal.action !== change.action))
+        await tx`delete from private_wellbeing_goal where member_id = ${memberId} and kind = ${kind}`;
+      if (change !== "remove")
+        await tx`insert into private_wellbeing_goal (member_id, kind, action, target, set_at)
+          values (${memberId}, ${kind}, ${change.action}, ${change.target}, ${at})
+          on conflict (member_id, kind) do update set target = excluded.target`;
+    }
+    return "saved";
+  });
 }
 
 export async function morningAgendaTime(sql: Sql, memberId: string): Promise<string | null> {
@@ -463,7 +504,7 @@ export async function logAction(sql: QuerySql, a: LoggedAction): Promise<void> {
       ${a.sessionId}, ${a.at}, ${a.undoUntil})`;
 }
 
-export async function findAction(sql: Sql, memberId: string, actionId: string): Promise<LoggedAction | null> {
+export async function findAction(sql: QuerySql, memberId: string, actionId: string): Promise<LoggedAction | null> {
   const [row] = await sql<ActionRow[]>`select * from private_action where id = ${actionId} and member_id = ${memberId}`;
   return row ? toAction(row) : null;
 }
@@ -475,7 +516,7 @@ export async function listActions(sql: QuerySql, memberId: string, until: string
   return rows.map(toAction);
 }
 
-export async function markUndone(sql: Sql, actionId: string, text: string): Promise<void> {
+export async function markUndone(sql: QuerySql, actionId: string, text: string): Promise<void> {
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
 }
 
@@ -532,7 +573,7 @@ export async function sessionFacts(sql: Sql, sessionId: string): Promise<{ activ
 
 /** What the companion remembers about her at `now`: the lines for her screen, and the weights plain code reads.
  *  A check-in up to `now` counts too: her activity, and each friend who checked in to the same session. */
-export async function recall(sql: Sql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
+export async function recall(sql: QuerySql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
   const stored = await sql<{ kind: MemoryRow["kind"]; key: string; weight: string; text: string; at: string; forgets: boolean }[]>`
     select kind, key, weight, text, at, forgets from private_memory where member_id = ${memberId} and at <= ${now}`;
   const checkIns = await sql<{ at: string; activity: string; friends: string[] }[]>`
@@ -592,6 +633,7 @@ export async function setPauseReason(sql: Sql, memberId: string, monday: string,
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
+  await sql`delete from private_wellbeing_goal`;
   await sql`delete from private_morning_agenda`;
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
   await sql`update private_moment set wording = null where wording is not null`; // the model's words are the app's too

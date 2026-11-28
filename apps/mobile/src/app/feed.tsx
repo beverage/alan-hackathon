@@ -1,6 +1,7 @@
 // Art illustrates the type of session. Attendance, actors and visibility come from the member's feed.
 import { useState } from "react";
-import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { FlatList, Pressable, View } from "react-native";
 import type { FeedItem } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
@@ -8,7 +9,7 @@ import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Mascot } from "../lib/mascot.tsx";
 import { artFor, legacyPostDetails } from "../lib/social-art.ts";
-import { Avatar, AvatarStack, BerryIcon, Body, Card, Label, Muted, Notice, PauseIcon, Problem, Row, fieldFor, theme } from "../lib/ui.tsx";
+import { ActivityArt, Avatar, AvatarStack, BerryIcon, Body, Card, Label, Muted, Notice, PauseIcon, Problem, Row, fieldFor, theme } from "../lib/ui.tsx";
 
 const audience = { member: "Only you", pair: "You two", friends: "Friends", involved: "Those involved", nearby: "Nearby" };
 const title: Record<FeedItem["kind"], string> = {
@@ -43,15 +44,7 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
     );
   return (
     <View style={{ backgroundColor: actor ? fieldFor(actor) : c.surface, borderRadius: theme.radius.card, overflow: "hidden" }}>
-      {art && (
-        <View style={{ width: "100%", aspectRatio: 16 / 9 }}>
-          <Image source={art} resizeMode="cover" accessibilityLabel="Simulated group activity illustration"
-            style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} />
-          <View style={{ position: "absolute", left: 12, bottom: 12, backgroundColor: c.surface, borderRadius: theme.radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
-            <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.tiny, fontWeight: theme.font.weight.bold, color: c.text }}>Illustration</Text>
-          </View>
-        </View>
-      )}
+      <ActivityArt activity={item.activityId ?? legacy.activityId} />
       <Row style={{ padding: 14, gap: 12, alignItems: "flex-start" }}>
         {actor && (item.kind === "together" ? <AvatarStack names={[myName, actor]} size={40} /> : <Avatar name={actor} size={44} ring />)}
         {words}
@@ -80,9 +73,14 @@ export default function FeedScreen() {
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
     </View>}
     ListEmptyComponent={data ? <Card><Body>{groups ? "No group activity updates yet." : "Nothing here yet."}</Body></Card> : undefined}
-    renderItem={({ item, index }) => <View style={{ gap: theme.space.gap }}>
-      {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Label>{longDate(item.at.slice(0, 10))}</Label>}
-      <Post item={item} myName={me?.name ?? "You"} />
-    </View>}
+    renderItem={({ item, index }) => {
+      const post = <Post item={item} myName={me?.name ?? "You"} />;
+      return <View style={{ gap: theme.space.gap }}>
+        {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Label>{longDate(item.at.slice(0, 10))}</Label>}
+        {/* A post about a dated session opens that session's page. */}
+        {item.sessionId ? <Pressable accessibilityRole="button" accessibilityHint="Opens the session"
+          onPress={() => router.push({ pathname: "/session", params: { sessionId: item.sessionId! } })}>{post}</Pressable> : post}
+      </View>;
+    }}
     ListFooterComponent={<Notice>{NOTICE}</Notice>} />;
 }

@@ -31,6 +31,13 @@ describe("typed client", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("asks for one session by its id, encoded", async () => {
+    calls = [];
+    const client = createClient("http://x", fakeFetch(404, { error: "no session" }));
+    await expect(client.sessionDetail("sophie", "c08-s2@2026-12-02")).rejects.toThrow("no session");
+    expect(calls[0]!.url).toBe("http://x/api/members/sophie/sessions/c08-s2%402026-12-02");
+  });
+
   it("surfaces the server's error message", async () => {
     const client = createClient("http://x", fakeFetch(400, { error: "bad input" }));
     await expect(client.notes()).rejects.toEqual(new ApiCallError(400, "bad input"));

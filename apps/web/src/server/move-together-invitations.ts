@@ -51,13 +51,22 @@ export async function inviteFriends(sql: QuerySql, bookerId: string, sessionId: 
       easeOff: false,
     });
     if (!go) continue;
-    const inserted = await sql`insert into invitation (id, for_member, about_member, session_id, text, at, member_requested)
-      values (${`inv-${bookerId}-${f.id}-${sessionId}`}, ${f.id}, ${bookerId}, ${sessionId}, ${text}, ${now()}, ${!!onlyFriend})
+    const inserted = await sql`insert into invitation (id, for_member, about_member, session_id, text, at, member_requested, requires_booking)
+      values (${`inv-${bookerId}-${f.id}-${sessionId}`}, ${f.id}, ${bookerId}, ${sessionId}, ${text}, ${now()}, ${!!onlyFriend}, true)
       on conflict (id) do nothing returning id`;
     if (inserted.length) invited.push(f.id);
   }
   return invited;
 }
+
+/** Shared by Home and feed. The query uses i for the invitation row. Cancellation notices survive a released spot. */
+export const invitationVisible = (sql: QuerySql, at: string) => sql`
+  exists (select 1 from member sender where sender.id = i.about_member and sender.sharing and not sender.incognito)
+  and exists (select 1 from friendship f where (f.a, f.b) in ((i.for_member, i.about_member), (i.about_member, i.for_member)))
+  and (not i.member_requested or exists (select 1 from member m where m.id = i.for_member
+    and m.nudge_friends and m.sharing and not m.incognito))
+  and (not i.requires_booking or exists (select 1 from booking b where b.member_id = i.about_member
+    and b.session_id = i.session_id and b.created_at <= ${at}))`;
 
 /** Her open card, if any: the oldest one still unanswered, for a session that hasn't started, from a friend who still
  *  shares. Newer cards wait behind it (at most one open card at a time). */
@@ -72,11 +81,7 @@ export async function openInvitations(sql: Sql, memberId: string): Promise<Membe
     join session_instance si on si.id = i.session_id
     join activity_type t on t.id = si.activity
     where i.for_member = ${memberId} and i.state = 'shown' and i.at <= ${at}
-      and si.date || 'T' || si.start || ':00' > ${at} and am.sharing and not am.incognito
-      and (not i.member_requested or (
-        exists (select 1 from member m where m.id = i.for_member and m.nudge_friends and m.sharing and not m.incognito)
-        and exists (select 1 from friendship f where (f.a, f.b) in ((i.for_member, i.about_member), (i.about_member, i.for_member)))
-        and exists (select 1 from booking b where b.member_id = i.about_member and b.session_id = i.session_id and b.created_at <= ${at})))
+      and si.date || 'T' || si.start || ':00' > ${at} and ${invitationVisible(sql, at)}
     order by i.at, i.id
     limit 1`;
   return rows.map((r) => ({
