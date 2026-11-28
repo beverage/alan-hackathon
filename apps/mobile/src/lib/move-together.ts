@@ -6,10 +6,6 @@ export const last: { booking: BookingCreated | null; checkIn: CheckInResult | nu
 
 export const NOTICE = "A hackathon prototype with made-up data. Not a product, not medical advice.";
 
-/** The same words as say("companionLimits") on the server, shown on the companion card. */
-export const COMPANION_LIMITS =
-  "The companion never names a condition, never interprets a symptom, never mentions medication and never changes your plan.";
-
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
