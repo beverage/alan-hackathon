@@ -1,12 +1,15 @@
 // The mascot (companion.md, section 9): a round, fluffy creature in a corner of the app. It looks the way the member
 // probably feels (toy brief, "The looks"), has a dot when it has something to say, and opens the card on a tap. It never
-// moves, pops up or changes on its own. Same props as <Toy> plus `mood`, so swapping one for the other is one line.
+// pops up or changes on its own. Each look has a small, slow movement (mascot-motion.ts); `calm` stays still; a soft hop
+// while it has something to say; nothing moves with Reduce Motion on. Same props as <Toy> plus `mood`.
 // Pictures are PNGs (no react-native-svg): `-small` is a simpler drawing for the corner, the other one for the card.
 // Owner: screens.
-import { Image, Pressable, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, Image, Pressable, View } from "react-native";
+import { MOOD_MOTION, SAY_HOP, type MascotMood, type MotionStep } from "./mascot-motion.ts";
 import { theme } from "./ui.tsx";
 
-export type MascotMood = "idle" | "sporty" | "tired" | "resting" | "happy" | "calm";
+export type { MascotMood };
 
 type Pictures = { card: number; corner: number };
 
@@ -60,8 +63,36 @@ export function Mascot({
 }) {
   const pictures = MASCOT_PICTURES[mood];
   const dot = size * 0.28;
+  const still = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const bob = useRef(new Animated.Value(0)).current;
+  const sway = useRef(new Animated.Value(0)).current;
+  const hop = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    scale.setValue(1);
+    bob.setValue(0);
+    sway.setValue(0);
+    const steps = MOOD_MOTION[mood];
+    if (still || !steps) return;
+    const loop = Animated.loop(Animated.sequence(steps.map((s) => toAnimation(s, { scale, bob, sway }, size))));
+    loop.start();
+    return () => loop.stop();
+  }, [mood, still, size, scale, bob, sway]);
+
+  useEffect(() => {
+    hop.setValue(0);
+    if (still || !hasSomething || mood === "calm") return;
+    const loop = Animated.loop(Animated.sequence(SAY_HOP.map((s) => toAnimation(s, { scale, bob: hop, sway }, size))));
+    loop.start();
+    return () => loop.stop();
+  }, [hasSomething, mood, still, size, scale, hop, sway]);
+
+  const rotate = sway.interpolate({ inputRange: [-10, 10], outputRange: ["-10deg", "10deg"] });
   const body = (
-    <View style={{ width: size, height: size }}>
+    <Animated.View
+      style={{ width: size, height: size, transform: [{ translateY: Animated.add(bob, hop) }, { rotate }, { scale }] }}
+    >
       <Image
         source={size <= CORNER_MAX ? pictures.corner : pictures.card}
         style={{ width: size, height: size }}
@@ -82,7 +113,7 @@ export function Mascot({
           }}
         />
       )}
-    </View>
+    </Animated.View>
   );
   if (!onPress) return <View accessible={false} importantForAccessibility="no-hide-descendants">{body}</View>;
   return (
@@ -96,4 +127,31 @@ export function Mascot({
       {body}
     </Pressable>
   );
+}
+
+const EASE = {
+  sine: Easing.inOut(Easing.sin),
+  up: Easing.out(Easing.quad),
+  down: Easing.in(Easing.quad),
+  bounce: Easing.bounce,
+};
+
+function toAnimation(
+  step: MotionStep,
+  values: { scale: Animated.Value; bob: Animated.Value; sway: Animated.Value },
+  size: number,
+): Animated.CompositeAnimation {
+  if ("pause" in step) return Animated.delay(step.pause);
+  const toValue = step.prop === "bob" ? step.to * size : step.to;
+  return Animated.timing(values[step.prop], { toValue, duration: step.ms, easing: EASE[step.ease], useNativeDriver: true });
+}
+
+function useReduceMotion(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setOn);
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setOn);
+    return () => sub.remove();
+  }, []);
+  return on;
 }
