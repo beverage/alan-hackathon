@@ -100,11 +100,17 @@ describe.skipIf(!url)("the sessions path, against the database", () => {
 
   it("after 'bad time' for 18:30, no session at 18:30 is proposed, that day or later in the week (check 2)", async () => {
     const r = recording(JSON.stringify({ items: [] }));
-    expect((await sessionsFor(sql, r.model, "sophie", "2026-12-02", "2026-12-02T12:00:00")).items.map((i) => i.session.id)).toContain(SWIM);
+    // The seed's Friday 18:30 is tai chi, outside her plan, so add an in-plan swim then: memory, not the plan, must drop it.
+    await sql`insert into session_instance (id, pattern_id, club_id, activity, name, area, date, start, duration_min, price_eur, spots_left)
+      values ('t-swim@2026-12-04', null, 'c21', 'swimming', 'Evening lane swim', 'Paris 20e', '2026-12-04', '18:30', 45, 0, 10)
+      on conflict (id) do nothing`;
+    const days = [["2026-12-02", "2026-12-02T12:00:00"], ["2026-12-04", "2026-12-04T08:00:00"]] as const;
+    const at1830 = async (day: string, at: string) =>
+      (await sessionsFor(sql, r.model, "sophie", day, at)).items.filter((i) => i.session.start === "18:30").map((i) => i.session.id);
+    expect(await at1830(...days[0])).toEqual([SWIM]);
+    expect(await at1830(...days[1])).toEqual(["t-swim@2026-12-04"]);
     await remember(sql, "sophie", { kind: "bad_time", start: "18:30" }, "2026-12-02T11:00:00", "mo-test");
-    for (const [day, at] of [["2026-12-02", "2026-12-02T12:00:00"], ["2026-12-04", "2026-12-04T08:00:00"]] as const) {
-      const starts = (await sessionsFor(sql, r.model, "sophie", day, at)).items.map((i) => i.session.start);
-      expect([day, starts.includes("18:30")]).toEqual([day, false]);
-    }
+    clearRankings();
+    for (const [day, at] of days) expect([day, await at1830(day, at)]).toEqual([day, []]);
   });
 });
