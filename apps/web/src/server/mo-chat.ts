@@ -49,7 +49,15 @@ const tools = {
   help: { when: ["capabilities"], description: "what Mo can do, or clarify an unfamiliar question" },
 } satisfies Record<string, {when:string[]; description:string}>;
 export type MoReadTool = keyof typeof tools;
-export type MoReadResult = string | { text: string; status: "available" | "empty" | "limited" } | null;
+const receiptQuestions = {
+  booking: "Would you like to review your bookings?",
+  schedule: "Would you like to see your schedule?",
+  goal: "Would you like to review your goals?",
+  preference: "Would you like to review your preferences?",
+  sharing: "Would you like to check your sharing settings?",
+  clarify: "Would you like to look at another option?",
+};
+export type MoReadResult = string | { text: string; status: "available" | "empty" | "limited"; topic?: Exclude<keyof typeof receiptQuestions, "clarify"> } | null;
 
 const toolNames = Object.keys(tools) as [MoReadTool, ...MoReadTool[]];
 const planSchema = z.object({ tools: z.array(z.enum(toolNames)).max(2) }).strict();
@@ -57,6 +65,7 @@ const composeSchema = z.object({
   intro: z.enum(["none", "overview", "options"]).optional(),
   facts: z.array(z.enum(["F1", "F2"])).max(2),
   reply: z.string().max(550).optional(),
+  receiptFollowup: z.enum(["none", "booking", "schedule", "goal", "preference", "sharing", "clarify"]).optional(),
   // A compositional alternative for novel questions whose free-form wording falls outside the factual guard.
   question: z.object({
     opening: z.enum(["Would you like to try", "How about", "Would you prefer", "What about", "Could you make time for"]),
@@ -106,9 +115,12 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
   }));
   const results = reads.filter(r => r && r.text.trim()).map(r => r!);
   const refs = results.map((r,i) => ({ ref: "F" + (i+1), meaning: r.tool, status: r.status }));
+  const receiptTopic = results[0] && "topic" in results[0] ? results[0].topic : undefined;
+  const allowedNext = receipt ? ["none", ...(receiptTopic && Object.hasOwn(receiptQuestions, receiptTopic) ? [receiptTopic] : []),
+    ...(results[0]?.status === "limited" || results[0]?.status === "empty" ? ["clarify"] : [])] : [];
   const composed = await extract(model, { task:"mo.chat.compose", instructions: system +
-    ' Write the actual member-facing reply as a template. Use every supplied reference exactly once as a standalone paragraph, e.g. "{F1}". Its complete authoritative text is inserted locally. You can choose the order. Also write one optional original conversational question for everyday coaching or clarification, sensitive to the signals. Examples: "Would a short walk with a neighbour fit into your morning?", "How about a quiet minute before breakfast?", "What would you like to focus on today?" Put only standalone reference paragraphs in reply. For coaching also generate one optional question by composing its opening, focus and timing fields, matching the signals. Write no introductory sentences. For limited or empty results avoid suggesting follow-through. Use only everyday low-risk nouns and simple questions. For a factual lookup just use its references. Include the reference IDs in facts. No markdown, invented facts, instructions, or other prose.',
-    input: JSON.stringify({signals: meaning, references: refs}), schema: composeSchema, fallback:{facts: []} });
+    ' Write the actual member-facing reply as a template. Use every supplied reference exactly once as a standalone paragraph, e.g. "{F1}". Its complete authoritative text is inserted locally. You can choose the order. Also write one optional original conversational question for everyday coaching or clarification, sensitive to the signals. Examples: "Would a short walk with a neighbour fit into your morning?", "How about a quiet minute before breakfast?", "What would you like to focus on today?" Put only standalone reference paragraphs in reply. For coaching also generate one optional question by composing its opening, focus and timing fields, matching the signals. Write no introductory sentences. For limited or empty results avoid suggesting follow-through. Use only everyday low-risk nouns and simple questions. For a factual lookup just use its references. Include the reference IDs in facts. For a local action receipt, keep its reference intact and choose a useful receiptFollowup from allowedNext, or none. No markdown, invented facts, instructions, or other prose.',
+    input: JSON.stringify({signals: meaning, references: refs, allowedNext}), schema: composeSchema, fallback:{facts: []} });
   const facts = results.map(r => r.text);
   if (composed.source === "model") {
     const c = composed.value;
@@ -116,7 +128,11 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
     const ordered = order.length === facts.length && new Set(order).size === order.length && order.every(i => facts[i])
       ? order.map(i => facts[i]) : facts;
     // A completed or declined command can only report its exact locally verified outcome.
-    if (receipt) return facts[0] ?? null;
+    if (receipt) {
+      if (!facts[0]) return null;
+      const next = c.receiptFollowup;
+      return next && next !== "none" && allowedNext.includes(next) ? facts[0] + "\n" + receiptQuestions[next] : facts[0];
+    }
     const rendered = c.reply && renderReply(c.reply, facts);
     const text = rendered || ordered.join("\n");
     const coaching = !results.length || results.some(r => ["mental", "physical", "social", "help"].includes(r.tool));
