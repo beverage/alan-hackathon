@@ -7,8 +7,8 @@ import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { ApiCallError, type PauseReason, type UpdateSharing } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
-import { api, apiUrl } from "../lib/api.ts";
-import { addFriendByCode } from "../lib/friends.ts";
+import { api } from "../lib/api.ts";
+import { SCHEME, addFriendByCode } from "../lib/friends.ts";
 import { NOTICE, PAUSE_REASONS, friendLink } from "../lib/move-together.ts";
 import { WeeklyMovement } from "../lib/weekly-movement.tsx";
 import { Qr } from "../lib/qr.tsx";
@@ -104,7 +104,7 @@ export default function Profile() {
             </Text>
             <Muted onPrimary>A friend scans it, or types the six digits.</Muted>
             <View style={{ alignSelf: "center", marginTop: 8, padding: 10, backgroundColor: "#fff", borderRadius: theme.radius.card }}>
-              <Qr value={friendLink(apiUrl(), p.code)} size={200} label={`QR code for your code ${p.code}`} />
+              <Qr value={friendLink(SCHEME, p.code)} size={200} label={`QR code for your code ${p.code}`} />
             </View>
           </Card>
 

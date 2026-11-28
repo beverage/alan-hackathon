@@ -1,6 +1,25 @@
-// Adding a friend by their 6-digit code, typed on Profile or read from their QR on Scan (spec 3, check 7).
+// A friend's 6-digit code: typed on Profile, read from their QR on Scan, or carried by the link their QR opens the app
+// with (spec 3, check 7, and the check-in of decision 2026-11-28-1435).
+import Constants from "expo-constants";
 import { ApiCallError } from "@base/shared";
 import { api } from "./api.ts";
+import { last } from "./move-together.ts";
+
+/** This build's link scheme (app.config.ts). A QR that carries it opens this app from the iPhone camera. */
+export const SCHEME = String(Constants.expoConfig?.scheme);
+
+/** A friend's code reached this phone. Checks you both in when a session you both booked is open now, and otherwise
+ *  adds them as a friend. Returns the sentence to show, or null once checked in (the caller goes to /together). */
+export async function meetFriend(memberId: string, code: string): Promise<string | null> {
+  try {
+    last.checkIn = await api().checkIn({ memberId, method: "friend", code });
+    return null;
+  } catch (e) {
+    // 409: no session you both booked is open now, so the code adds a friend instead.
+    if (!(e instanceof ApiCallError && e.status === 409)) return (e as Error).message;
+  }
+  return (await addFriendByCode(memberId, code)).said;
+}
 
 /** Adds the friendship and returns the sentence to show, whether it worked or not. */
 export async function addFriendByCode(memberId: string, code: string): Promise<{ ok: boolean; said: string }> {
