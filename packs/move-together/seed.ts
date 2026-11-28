@@ -26,6 +26,9 @@ type Timetable = {
   }[];
 };
 
+/** Check-ins before the demo week (fixtures/history.json): made up, with the data's shape. */
+type History = { checkIns: { memberId: string; sessionId: string; at: string }[] };
+
 type ScriptedBooking = { memberId: string; sessionId: string; createdAt: string; source: "app" | "history" };
 
 type ScriptedMoment = {
@@ -76,6 +79,7 @@ export const busyWeek: { member: string; days: string[]; from: string; to: strin
 ];
 
 export async function seed(sql: Sql): Promise<void> {
+  const history = JSON.parse(await readFile(join(here, "fixtures/history.json"), "utf8")) as History;
   const timetable = JSON.parse(await readFile(join(here, "fixtures/timetable.json"), "utf8")) as Timetable;
   const plan = JSON.parse(await readFile(join(here, "fixtures/plan.json"), "utf8")) as {
     id: string;
@@ -133,10 +137,10 @@ export async function seed(sql: Sql): Promise<void> {
       await sql`insert into session_pattern ${sql(pattern)} on conflict (id) do update set
         weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left,
         added_at = excluded.added_at, beginner = excluded.beginner`;
-      // The demo week and the two after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December).
-      for (const week of [demoWeek, nextWeek, thirdWeek]) {
-      const date = week[weekdays.indexOf(s.weekday)];
-      if (!date) continue;
+      // The demo week and the two after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December), and the
+      // past sessions the history checks in to.
+      const past = history.checkIns.map((h) => h.sessionId.split("@")).filter(([p]) => p === s.id).map(([, d]) => d!);
+      for (const date of new Set([...[demoWeek, nextWeek, thirdWeek].map((w) => w[weekdays.indexOf(s.weekday)]!), ...past])) {
       const instance = {
         id: `${s.id}@${date}`,
         pattern_id: s.id,
@@ -168,6 +172,17 @@ export async function seed(sql: Sql): Promise<void> {
     await sql`insert into booking (id, member_id, session_id, created_at, source)
       values (${`bk-${b.memberId}-${b.sessionId}`}, ${b.memberId}, ${b.sessionId}, ${b.createdAt}, ${b.source})
       on conflict (member_id, session_id) do nothing`;
+
+  // The history before the demo week: a booking and a check-in for each, so streaks come out of the same tables the
+  // app writes (saveStreaks() at the reset, at each clock step, and when the server starts).
+  for (const h of history.checkIns) {
+    await sql`insert into booking (id, member_id, session_id, created_at, source)
+      values (${`bk-${h.memberId}-${h.sessionId}`}, ${h.memberId}, ${h.sessionId}, ${h.at}, 'history')
+      on conflict (member_id, session_id) do nothing`;
+    await sql`insert into check_in (id, member_id, session_id, at, method, source, shared)
+      values (${`ci-${h.memberId}-${h.sessionId}`}, ${h.memberId}, ${h.sessionId}, ${h.at}, 'history', 'history', true)
+      on conflict (member_id, session_id) do nothing`;
+  }
 
   // Her calendar, in the private store. History, so the demo reset keeps it.
   for (const b of busyWeek)

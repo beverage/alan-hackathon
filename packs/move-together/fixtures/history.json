@@ -1,0 +1,9 @@
+{
+  "why": "Made up, with the shape of the data (data/move-together/cast.md: the streak with Marc is simulated, two weeks before the demo, and the demo Wednesday is the third). Sophie and Marc at their Wednesday 12:30 Pilates in the weeks of 16 and 23 November. Streaks are worked out from these by saveStreaks(), never typed in.",
+  "checkIns": [
+    { "memberId": "sophie", "sessionId": "c08-s2@2026-11-18", "at": "2026-11-18T12:22:00" },
+    { "memberId": "marc", "sessionId": "c08-s2@2026-11-18", "at": "2026-11-18T12:26:00" },
+    { "memberId": "marc", "sessionId": "c08-s2@2026-11-25", "at": "2026-11-25T12:20:00" },
+    { "memberId": "sophie", "sessionId": "c08-s2@2026-11-25", "at": "2026-11-25T12:24:00" }
+  ]
+}

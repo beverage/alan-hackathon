@@ -59,7 +59,12 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     };
     const lines = async () => S.ActionLog.parse(await (await r.actions.GET(json("GET"), id("sophie"))).json()).items;
     const booked = async (m = "sophie") =>
-      (await sql<{ session_id: string }[]>`select session_id from booking where member_id = ${m} order by session_id`).map((b) => b.session_id);
+      (await sql<{ session_id: string }[]>`select b.session_id from booking b join session_instance si on si.id = b.session_id
+        where b.member_id = ${m} and si.date >= '2026-11-30' order by b.session_id`).map((b) => b.session_id); // the demo weeks, not the history
+    const streak = async () => {
+      const [s] = await sql<{ weeks: number; multiplier: number }[]>`select weeks, multiplier::float as multiplier from pair_streak where a = 'marc' and b = 'sophie'`;
+      return `Sophie and Marc: ${s!.weeks} weeks before this one, ×${s!.multiplier}`;
+    };
     const checkIn = async (m: string) => {
       const res = await r.checkIns.POST(json("POST", { memberId: m, method: "code", code: CLUB_C08 }));
       return { status: res.status, body: S.CheckInResult.parse(await res.json()) };
@@ -78,6 +83,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     const a1 = await answer({ momentId: "mo-sophie-1", choice: "yes" });
     log("1 yes", a1.message, a1.actions.map(brief));
     await step("2026-12-02T12:31:00");
+    log("1 streak", await streak()); // the history's two weeks: today is the third
     const sophieIn = await checkIn("sophie");
     const marcIn = await checkIn("marc");
     log("1 check-in", sophieIn.status, marcIn.status, marcIn.body.together, marcIn.body.berries.formula,
@@ -114,6 +120,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     const a5 = await answer({ momentId: "mo-sophie-5", choice: "yes" });
     log("4 yes", a5.message, a5.actions.map(brief));
     const mandate = S.Mandate.parse(await (await r.mandate.GET(json("GET"), id("sophie"))).json());
+    log("4 streak", await streak()); // the week turned: Wednesday counted
     log("4 mandate", mandate.entries.filter((e) => e.standing).map((e) => `${e.action}/${e.level}: ${e.standing!.label}`));
 
     // 5. Tue 8 Dec, 12:30: 24 hours before the next Wednesday Pilates it is booked, with an undo until 10:30 on Wednesday.
@@ -147,7 +154,8 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
       "1 card | slow_start | mo-sophie-1 | carry_on",
       "1 sessions | fallback | [c08-s2@2026-12-02: Marc; c21-s2@2026-12-02: no friend]", // the stub model: plain order
       "1 yes | Booked. See you at 12:30. | [book/proposal/done: Booked Pilates, Wednesday 12:30.; tell_friend/proposal/done: Told Marc: Sophie is joining you at Pilates, Wednesday 12:30.]",
-      "1 check-in | 201 | 201 | [Sophie] | 10 × 1.0 with Sophie | [Sophie ×1.1 next week]",
+      "1 streak | Sophie and Marc: 2 weeks before this one, ×1.2",
+      "1 check-in | 201 | 201 | [Sophie] | 10 × 1.2 with Sophie | [Sophie ×1.3 next week]", // the streak's third week
       "2 card | afterwards | mo-sophie-2 | carry_on",
       "2 answer | ease_off | Let's take it gently: easier sessions first, and no invitations go out for now. You can also pause the week. | 2",
       "2 card | ease_off | mo-sophie-3 | ease_off",
@@ -157,6 +165,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
       "3 ignored | 0 | [c08-s2@2026-12-02; c08-s3@2026-12-04]",
       "4 card | standing_offer | mo-sophie-5 | carry_on",
       "4 yes | From now on I'll book Wednesday Pilates with Marc each week, the day before, and tell you. | []",
+      "4 streak | Sophie and Marc: 3 weeks before this one, ×1.3",
       "4 mandate | [book/auto: Every Wednesday: Pilates at 12:30 with Marc]",
       "5 standing | [tell_friend/standing/done: Told Marc: Sophie is joining you at Pilates, Wednesday 12:30.; book/standing/done: Booked Pilates, Wednesday 12:30, as your standing booking. (undo until 2026-12-09T10:30:00)]", // newest first
       "6 said | carry_on | Running, intervals isn't in your approved plan, so I won't book it. | [book/said/refused/outside_plan: Running, intervals isn't in your approved plan, so I won't book it.]",

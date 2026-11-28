@@ -1,6 +1,6 @@
 // Pair streaks from check-ins, on a real Postgres (TEST_DATABASE_URL): spec 4, checks 4 and 5, through the demo reset,
-// the check-in route and the demo clock. History: Sophie and Marc met the two weeks before the demo week; Sophie and
-// Léa met once, three weeks before, so they're paused.
+// the check-in route and the demo clock. History: Sophie and Marc met the two weeks before the demo week (the seed's,
+// fixtures/history.json); Sophie and Léa met once, three weeks before (added here), so they're paused.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
@@ -34,11 +34,12 @@ describe.skipIf(!url)("pair streaks", () => {
     for (const date of ["2026-11-11", "2026-11-18", "2026-11-25"])
       await sql`insert into session_instance (id, pattern_id, club_id, activity, name, area, date, start, duration_min, price_eur, spots_left)
         select ${`c08-s2@${date}`}, pattern_id, club_id, activity, name, area, ${date}, start, duration_min, price_eur, spots_left
-        from session_instance where id = ${PILATES}`;
+        from session_instance where id = ${PILATES} on conflict (id) do nothing`;
     const history = [["sophie", "2026-11-18"], ["marc", "2026-11-18"], ["sophie", "2026-11-25"], ["marc", "2026-11-25"], ["sophie", "2026-11-11"], ["lea", "2026-11-11"]];
     for (const [m, date] of history)
       await sql`insert into check_in (id, member_id, session_id, at, method, source)
-        values (${`ci-h-${m}-${date}`}, ${m}, ${`c08-s2@${date}`}, ${`${date}T12:31:00`}, 'history', 'history')`;
+        values (${`ci-h-${m}-${date}`}, ${m}, ${`c08-s2@${date}`}, ${`${date}T12:31:00`}, 'history', 'history')
+        on conflict (member_id, session_id) do nothing`; // the seed has Sophie and Marc's already
   });
   afterAll(async () => {
     delete process.env.DEMO_NOW;
