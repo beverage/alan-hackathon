@@ -8,7 +8,17 @@ import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Mascot } from "../lib/mascot.tsx";
 import { artFor, legacyPostDetails } from "../lib/social-art.ts";
-import { Avatar, AvatarStack, Body, Card, Heading, Muted, Notice, Problem, Row, theme } from "../lib/ui.tsx";
+import { Avatar, AvatarStack, BerryIcon, Body, Card, Muted, Notice, PauseIcon, Problem, Row, theme } from "../lib/ui.tsx";
+
+/** Teal disc for Berries and streak lines that have no friend to show (Kyrylo, 28 Nov). */
+function TealDisc({ kind }: { kind: FeedItem["kind"] }) {
+  return (
+    <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: theme.color.good, alignItems: "center", justifyContent: "center" }}>
+      {kind === "streak_paused" ? <PauseIcon color={theme.color.onGood} /> : <BerryIcon size={20} />}
+    </View>
+  );
+}
+const TEAL = new Set<FeedItem["kind"]>(["berries", "plan_done", "donation", "streak_paused", "streak_resumed"]);
 
 const audience = { member: "Only you", pair: "You two", friends: "Friends", involved: "Those involved", nearby: "Nearby" };
 const title: Record<FeedItem["kind"], string> = {
@@ -23,7 +33,7 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
   const art = artFor(item.activityId ?? legacy.activityId);
   const actor = item.actorName ?? legacy.actorName;
   return (
-    <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+    <Card tone="neutral" style={{ padding: 0, gap: 0, overflow: "hidden" }}>
       {art && (
         <View style={{ width: "100%", aspectRatio: 16 / 9 }}>
           <Image source={art} resizeMode="cover" accessibilityLabel="Simulated group activity illustration"
@@ -32,6 +42,7 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
       )}
       <Row style={{ padding: 14, gap: 10 }}>
         {item.kind === "companion" && <Mascot hasSomething={false} size={40} />}
+        {!actor && TEAL.has(item.kind) && <TealDisc kind={item.kind} />}
         {actor && (item.kind === "together"
           ? <AvatarStack names={[myName, actor]} />
           : <Avatar name={actor} size={38} />)}
@@ -39,7 +50,7 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
           <Body style={{ fontWeight: theme.font.weight.bold }}>
             {item.kind === "together" && actor ? `You and ${actor}` : actor ?? item.clubName ?? title[item.kind]}
           </Body>
-          <Muted>{clock(item.at)} · {audience[item.audience]}</Muted>
+          <Muted style={{ fontSize: theme.font.size.tiny, color: theme.color.textTertiary }}>{clock(item.at)} · {audience[item.audience]}</Muted>
         </View>
       </Row>
       <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 4 }}>
@@ -72,7 +83,13 @@ export default function FeedScreen() {
     </View>}
     ListEmptyComponent={data ? <Card><Body>{groups ? "No group activity updates yet." : "Nothing here yet."}</Body></Card> : undefined}
     renderItem={({ item, index }) => <View style={{ gap: theme.space.gap }}>
-      {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Heading>{longDate(item.at.slice(0, 10))}</Heading>}
+      {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && (
+        <View style={{ alignSelf: "flex-start", backgroundColor: theme.color.primaryTint, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6, marginTop: index ? 8 : 0 }}>
+          <Body style={{ color: theme.color.primaryPressed, fontSize: theme.font.size.small, fontWeight: theme.font.weight.heavy }}>
+            {longDate(item.at.slice(0, 10))}
+          </Body>
+        </View>
+      )}
       <Post item={item} myName={me?.name ?? "You"} />
     </View>}
     ListFooterComponent={<Notice>{NOTICE}</Notice>} />;

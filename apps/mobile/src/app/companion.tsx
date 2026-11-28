@@ -5,13 +5,24 @@
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { AgentAction, AnswerResult, SayResult } from "@base/shared";
+import type { AgentAction, AnswerResult, MomentKind, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Toy } from "../lib/toy.tsx";
+import { Mascot, type MascotMood } from "../lib/mascot.tsx";
 import { Berries, Body, Button, Card, Input, Label, Muted, Note, NoteText, Notice, Pill, Problem, Row, Screen, theme } from "../lib/ui.tsx";
+
+/** The mascot's look on the card, by the moment it brings (Kyrylo, 28 Nov). Anything else: idle. */
+const MOOD: Partial<Record<MomentKind, MascotMood>> = {
+  afterwards: "tired",
+  dose_reached: "resting",
+  welcome_back: "happy",
+  slow_start: "sporty",
+  friend_going: "sporty",
+  week_at_risk: "sporty",
+};
+const moodFor = (kind: MomentKind | undefined): MascotMood => (kind && MOOD[kind]) || "idle";
 
 const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
 
@@ -55,7 +66,13 @@ export default function Companion() {
     const berries = "berries" in result ? result.berries : 0;
     return (
       <Screen>
-        <Face />
+        <Face
+          mood={
+            result.level === "see_doctor" || result.level === "ease_off"
+              ? "calm"
+              : moodFor("answer" in result ? result.answer.kind : moment?.kind)
+          }
+        />
         <Card style={[{ gap: 12 }, doctor && { borderColor: theme.color.lineStrong, borderWidth: 2 }]}>
           <Body style={{ fontSize: theme.font.size.lead, fontWeight: theme.font.weight.bold }}>{result.message}</Body>
           {result.help.map((h) => (
@@ -93,7 +110,7 @@ export default function Companion() {
   return (
     <Screen>
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
-      <Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
+      <Face mood={moodFor(moment?.kind)} caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
 
       {data && !moment && <Bubble>Nothing to say right now.</Bubble>}
 
@@ -203,10 +220,10 @@ export default function Companion() {
 }
 
 /** The companion's face: the toy, still (no dot, no button). */
-function Face({ caption }: { caption?: string }) {
+function Face({ mood, caption }: { mood: MascotMood; caption?: string }) {
   return (
     <Row style={{ gap: 12 }}>
-      <Toy hasSomething={false} size={52} />
+      <Mascot mood={mood} hasSomething={false} size={136} />
       <View style={{ flex: 1 }}>
         <Body style={{ fontWeight: theme.font.weight.heavy }}>Your companion</Body>
         {caption && <Muted>{caption}</Muted>}

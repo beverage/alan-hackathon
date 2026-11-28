@@ -8,6 +8,8 @@ import { usePoll } from "@base/shared/poll";
 import { api, apiUrl } from "../lib/api.ts";
 import { NOTICE, friendLink, last } from "../lib/move-together.ts";
 import { Qr } from "../lib/qr.tsx";
+import { Mascot } from "../lib/mascot.tsx";
+import { playScanSound } from "../lib/sound.ts";
 import { useUser } from "../lib/session.ts";
 import { Button, Card, Input, Label, Muted, Notice, Problem, Row, Screen, theme } from "../lib/ui.tsx";
 
@@ -23,6 +25,7 @@ export default function CheckIn() {
     setBusy(true);
     try {
       last.checkIn = await api().checkIn({ memberId: me.id, method: "friend", code });
+      playScanSound(); // checked in
       router.replace("/together");
     } catch (e) {
       setError((e as Error).message);
@@ -34,6 +37,9 @@ export default function CheckIn() {
   const c = theme.color;
   return (
     <Screen>
+      <View style={{ alignItems: "center" }}>
+        <Mascot mood="sporty" hasSomething={false} size={96} />
+      </View>
       <Card tone="dark" style={{ alignItems: "center", paddingVertical: 24, gap: 14 }}>
         <Text style={{ color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, textAlign: "center" }}>
           Check in together

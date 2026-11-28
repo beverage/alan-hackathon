@@ -4,12 +4,13 @@
 import { useState } from "react";
 import { router } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import * as Haptics from "expo-haptics";
 import { Text, View } from "react-native";
 import { ApiCallError } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { addFriendByCode } from "../lib/friends.ts";
 import { NOTICE, friendCode, last } from "../lib/move-together.ts";
+import { Mascot } from "../lib/mascot.tsx";
+import { playScanSound } from "../lib/sound.ts";
 import { useUser } from "../lib/session.ts";
 import { Button, Card, Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
@@ -23,6 +24,7 @@ export default function Scan() {
     if (!me) return setFriendSaid("Choose who this phone is first, then scan again.");
     try {
       last.checkIn = await api().checkIn({ memberId: me.id, method: "friend", code });
+      playScanSound(); // checked in
       return router.replace("/together");
     } catch (e) {
       // 409: no session you both booked is open now, so the scan adds a friend instead.
@@ -35,6 +37,7 @@ export default function Scan() {
   if (!permission.granted)
     return (
       <Screen>
+        <Mascot mood="sporty" hasSomething={false} size={96} />
         <Muted>The camera is needed to scan codes.</Muted>
         <Button title="Allow the camera" onPress={requestPermission} />
         <Notice>{NOTICE}</Notice>
@@ -52,17 +55,21 @@ export default function Scan() {
           onBarcodeScanned={({ data }) => {
             if (scanned !== null) return;
             setScanned(data);
-            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            playScanSound(); // the scan read a code (the sound includes a light tap)
             const code = friendCode(data);
             if (code) void friendScanned(code);
           }}
         />
-          <View style={{ backgroundColor: colors.bg, paddingHorizontal: 20, paddingBottom: 28 }}>
-            <Notice>{NOTICE}</Notice>
+          <View style={{ backgroundColor: colors.bg, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Mascot mood="sporty" hasSomething={false} size={96} />
+            <View style={{ flex: 1 }}>
+              <Notice>{NOTICE}</Notice>
+            </View>
           </View>
         </View>
       ) : (
         <Screen>
+          <Mascot mood="sporty" hasSomething={false} size={96} />
           <Card>
             <Muted>Scanned</Muted>
             <Text selectable style={{ fontSize: 16 }}>{scanned}</Text>
