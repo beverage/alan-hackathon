@@ -120,25 +120,57 @@ export async function readFeedback(
 
 // ── wordMoment (companion.md, section 4) — owner: ai ─────────────────────────────────────────────────────────────
 
-/** Plain code has decided the moment. The model words it with blanks ({friend}, {activity}, {start}, {dose}) that
- *  plain code fills, so no name reaches the model. Guard: no condition, no medication, no unknown blank; else the
- *  fixed line. */
+const blanksIn = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))];
+
+/** Plain code has decided the moment. The model words it as a template with blanks ({friend}, {activity}, {start}…)
+ *  that plain code fills, so no name and no value reaches the model. It gets a meaning to keep, written with blanks:
+ *  `meaning` when the caller has one (the card's own text with its values taken out), else the moment's fixed line.
+ *  The blanks it may use are `blanks`, or with a `meaning` only those that meaning uses. Null when the model fails,
+ *  uses a blank it may not, speaks to {friend} instead of to her, names a condition or a medication, or when the fixed
+ *  line needs a blank that isn't available. */
+export async function wordTemplate(
+  model: Provider,
+  input: { kind: MomentKind; blanks: string[]; level: "carry_on" | "ease_off"; meaning?: string },
+): Promise<string | null> {
+  let meaning: string;
+  try {
+    meaning = input.meaning ?? momentLine(input.kind, Object.fromEntries(input.blanks.map((b) => [b, `{${b}}`])));
+  } catch {
+    return null; // the fixed line needs a value plain code doesn't have for this card
+  }
+  const allowed = input.meaning ? blanksIn(meaning).filter((b) => input.blanks.includes(b)) : input.blanks;
+  if (input.meaning && blanksIn(meaning).some((b) => !allowed.includes(b))) return null;
+  const answer = await reply(model, {
+    task: "move-together.wordMoment",
+    instructions: `You are an activity companion speaking to the member herself, in the second person. Say the same as this, in one or two short, warm sentences of your own: "${meaning}" Keep it a question when it is one, since her answer buttons depend on it. ${input.level === "ease_off" ? "She is taking it gently this week. " : ""}{friend} is her friend, never the person you speak to: never start with or greet {friend}. Use only these blanks, written in braces: ${allowed.join(", ") || "none"}. No guilt, no health advice, never a condition or a medication.`,
+    input: JSON.stringify({ kind: input.kind, blanks: allowed }),
+    fallback: "",
+    maxLength: 200,
+  });
+  const text = answer.value.trim();
+  if (answer.source === "fallback" || !text) return null;
+  if (blanksIn(text).some((b) => !allowed.includes(b)) || hasCompanionNever(text)) return null;
+  if (/^\W*(?:(?:hey|hi|hello|dear)\W+)?\{friend\}\s*[,!:]/i.test(text)) return null; // greets the friend, not her
+  if (meaning.includes("?") && !text.includes("?")) return null; // her answer buttons need the question kept
+  return text;
+}
+
+/** Fills a template's blanks from `vars`; null when one has no value. */
+export function fillTemplate(template: string, vars: Record<string, string | number>): string | null {
+  let missing = false;
+  const text = template.replace(/\{(\w+)\}/g, (_, b: string) => (b in vars ? String(vars[b]) : ((missing = true), "")));
+  return missing ? null : text;
+}
+
+/** wordTemplate, filled at once; the fixed line when the model's wording is refused. For a caller that words a line
+ *  and shows it straight away, with no card to store it on (the tests use it to check what reaches the model). The
+ *  companion's cards go through wordDue (move-together-wording.ts), which stores the template instead. */
 export async function wordMoment(
   model: Provider,
   input: { kind: MomentKind; vars: Record<string, string | number>; level: "carry_on" | "ease_off" },
 ): Promise<string> {
-  const fallback = momentLine(input.kind, input.vars);
-  const answer = await reply(model, {
-    task: "move-together.wordMoment",
-    instructions: `One short, warm sentence from an activity companion. Moment: ${input.kind}. ${input.level === "ease_off" ? "She is taking it gently this week. " : ""}Use only these blanks, written in braces: ${Object.keys(input.vars).join(", ")}. No guilt, no health advice, never a condition or a medication.`,
-    input: JSON.stringify({ kind: input.kind, blanks: Object.keys(input.vars) }),
-    fallback,
-    maxLength: 160,
-  });
-  if (answer.source === "fallback") return fallback;
-  const blanks = [...answer.value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
-  if (blanks.some((b) => !(b in input.vars)) || hasCompanionNever(answer.value)) return fallback;
-  return answer.value.replace(/\{(\w+)\}/g, (_, b: string) => String(input.vars[b]));
+  const template = await wordTemplate(model, { kind: input.kind, blanks: Object.keys(input.vars), level: input.level });
+  return (template && fillTemplate(template, input.vars)) ?? momentLine(input.kind, input.vars);
 }
 
 // ── readIntent (companion.md, section 12) — owner: ai ────────────────────────────────────────────────────────────
