@@ -66,7 +66,7 @@ export const theme = {
     size: { display: 30, hero: 26, title: 24, lead: 17, heading: 18, body: 16, small: 14, meta: 13, tiny: 12, big: 22, number: 44 },
     weight: { regular: "400", medium: "500", semibold: "600", bold: "700", heavy: "800" } as const,
   },
-  radius: { hero: 28, card: 24, button: 18, buttonSmall: 16, tile: 18, note: 18, input: 16, pill: 999 },
+  radius: { bubble: 22, bubbleTail: 6, hero: 28, card: 24, button: 18, buttonSmall: 16, tile: 18, note: 18, input: 16, pill: 999 },
   space: { screen: 20, section: 18, card: 16, gap: 10, tight: 6 },
   shadow: {
     card: { shadowColor: color.shadow, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.06, shadowRadius: 24, elevation: 2 },
@@ -101,7 +101,7 @@ export function Card({
   style,
 }: {
   children: ReactNode;
-  tone?: "plain" | "primary" | "tint" | "streak" | "berries" | "neutral" | "dark";
+  tone?: "plain" | "primary" | "tint" | "good" | "streak" | "berries" | "neutral" | "dark";
   style?: StyleProp<ViewStyle>;
 }) {
   return <View style={[s.card, cardTone[tone], style]}>{children}</View>;
@@ -362,6 +362,7 @@ const cardTone = StyleSheet.create({
   plain: {},
   primary: { backgroundColor: c.primary, borderRadius: theme.radius.hero, ...theme.shadow.button },
   tint: { backgroundColor: c.primaryTint, ...theme.shadow.none },
+  good: { backgroundColor: c.good, ...theme.shadow.none },
   streak: { backgroundColor: c.streak, ...theme.shadow.none },
   berries: { backgroundColor: c.berries, ...theme.shadow.none },
   neutral: { backgroundColor: c.neutral, ...theme.shadow.none },
