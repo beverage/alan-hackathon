@@ -6,7 +6,7 @@ Read this page, then your spec, then the code you touch. Claude Code and Codex b
 
 ## What this repo is
 
-A hackathon base: an Expo phone app (iPhone), a Next.js web app that holds the API and the big-screen pages, one Postgres, and a model layer. It is idea-free. The idea lives in `packs/<idea>/`: specs, seed data, design notes, fixtures. **Specs live in `packs/<idea>/specs.md`.** Which pack is active is set in `pack.config.ts`.
+A hackathon base: an Expo phone app (iPhone), a Next.js web app that holds the API and the big-screen pages, one Postgres, and a model layer. It is idea-free. The idea lives in `packs/<idea>/`: specs, seed data, design notes, fixtures. **Start with the pack's `README.md`: it says which document wins** (today `companion.md`, over `thryve-plan.md` and `specs.md`). Which pack is active is set in `pack.config.ts`.
 
 ## Five rules
 
