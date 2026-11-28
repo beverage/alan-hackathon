@@ -25,6 +25,8 @@ Every route under `apps/web/app/api`, as of 28 Nov, after PR 33 (30 routes). Sha
 | `PATCH memory/[lineId]` | `UpdateMemoryLine` → `MemoryList` | Stub | ai | `updateMemoryLine` → phone `memory` |
 | `DELETE memory/[lineId]` | → `MemoryList` | Stub | ai | `deleteMemoryLine` → phone `memory` |
 | `GET feed` | → `Feed` | Real: `feed()` from bookings, check-ins, pauses (and the Monday each ends), the ledger, invitations and her companion lines, only what she may see, up to `now()`, newest first; `feed.json` without a database | game | `feed` → phone `feed` |
+| `GET pause-reason?week=` | → `WeekPause` | Real: whether she paused the week holding `week` (default today) and her reason | game | `weekPause` → phone `profile` |
+| `POST pause-reason` | `SetPauseReason` → `PauseReasonSet` | Real: her reason for a week she paused, or null for "No reason", in `private_pause_reason`; 404 when that week isn't paused | game | `setPauseReason` → phone `profile` |
 
 ## Social and club routes
 
@@ -32,7 +34,7 @@ Every route under `apps/web/app/api`, as of 28 Nov, after PR 33 (30 routes). Sha
 | --- | --- | --- | --- | --- |
 | `POST /api/bookings` | `CreateBooking` → `BookingCreated` | Part real: the row is written by `book()`, the same function `act()` uses (201 new, 200 already booked, 404 unknown member or session). Friends going, the Berries quote and the price are the fixture's | game | `createBooking` → phone `confirm` |
 | `POST /api/check-ins` | `CreateCheckIn` → `CheckInResult` | Stub | game | `checkIn` → phone `check-in` |
-| `POST /api/pauses` | `CreatePause` → `Pause` | Stub | game | `createPause` → nobody yet |
+| `POST /api/pauses` | `CreatePause` → `Pause` | Real: `pauseWeek()`; 201 new, 200 already paused, 404, 409 a week already over. No reason: that is `pause-reason` | game | `createPause` → phone `profile` |
 | `POST /api/friendships` | `CreateFriendship` → `Friendship` | Stub | game | `createFriendship` → nobody yet |
 | `GET /api/projector/current` | → `ProjectorCurrent` | Stub | screens | `projector` → web `/projector` |
 | `GET /api/fairplay` | → `FairPlay` | Stub | game | `fairPlay` → web `/fairplay` |

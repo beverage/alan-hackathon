@@ -282,7 +282,7 @@ describe("move-together private store (check 4 of companion.md)", () => {
   });
 
   it("only the private module names a private table, and no web page reaches it", () => {
-    const named = sources.filter((f) => /private_(profile|wearable_day|wearable_source|wearable_context|signal|moment|answer|memory|mandate|action)/.test(readFileSync(f, "utf8")));
+    const named = sources.filter((f) => /private_(profile|wearable_day|wearable_source|wearable_context|signal|moment|answer|memory|mandate|action|pause_reason)/.test(readFileSync(f, "utf8")));
     expect(named).toEqual([privateModule]);
     const pages = sources.filter((f) => /page\.tsx$/.test(f));
     for (const f of pages) expect([f.slice(web.length), reach(f).has(privateModule)]).toEqual([f.slice(web.length), false]);

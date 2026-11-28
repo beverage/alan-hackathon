@@ -9,7 +9,7 @@ import type postgres from "postgres";
 import { SlowWeek, WearableEntry, WearableMetrics, WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
-import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment } from "@base/shared";
+import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 import { say } from "./move-together-words.ts";
@@ -26,6 +26,7 @@ export const PRIVATE_TABLES = [
   "private_busy",
   "private_wearable_source",
   "private_wearable_context",
+  "private_pause_reason",
 ] as const;
 
 /** Her level for an action: her row in the mandate, else the default. A standing booking makes `book` auto for its
@@ -303,9 +304,27 @@ export async function editLine(sql: Sql, memberId: string, lineId: string, text:
   return true;
 }
 
+/** Whether she paused the week starting `monday`, and her reason if she gave one. */
+export async function readWeekPause(sql: Sql, memberId: string, monday: string): Promise<{ paused: boolean; reason: PauseReason | null }> {
+  const [p] = await sql`select 1 from pause where member_id = ${memberId} and week = ${monday}`;
+  const [r] = await sql<{ reason: PauseReason }[]>`select reason from private_pause_reason where member_id = ${memberId} and week = ${monday}`;
+  return { paused: !!p, reason: p ? (r?.reason ?? null) : null };
+}
+
+/** Her reason for the paused week starting `monday`; null clears it ("No reason"). False when that week isn't paused. */
+export async function setPauseReason(sql: Sql, memberId: string, monday: string, reason: PauseReason | null, at: string): Promise<boolean> {
+  const [paused] = await sql`select 1 from pause where member_id = ${memberId} and week = ${monday}`;
+  if (!paused) return false;
+  if (reason === null) await sql`delete from private_pause_reason where member_id = ${memberId} and week = ${monday}`;
+  else
+    await sql`insert into private_pause_reason (member_id, week, reason, at) values (${memberId}, ${monday}, ${reason}, ${at})
+      on conflict (member_id, week) do update set reason = excluded.reason, at = excluded.at`;
+  return true;
+}
+
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
-  for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate"]) await sql`delete from ${sql(t)} where source = 'app'`;
+  for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
 }
 
 // The calling server supplies the member identity and its clock. Neither comes from model output.
