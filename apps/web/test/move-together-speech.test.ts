@@ -11,6 +11,12 @@ import { listActions, recall, setMandate } from "../src/server/move-together-pri
 import { openInvitations } from "../src/server/move-together-invitations.ts";
 
 const activities = [{ id: "pilates", label: "Pilates" }, { id: "yoga", label: "Yoga" }];
+it.each(["what you can", "what you can do", "What can you do?", "Hey Mo, tell me what you can do for me.", "How can you help me?"])("explains capabilities for %s", async text => {
+  const response = await answerSpeech(null, "sophie", text, () => { throw new Error("unexpected model call"); });
+  expect(response?.message).toContain("check your weekly progress");
+  expect(response?.actions).toEqual([]);
+});
+
 describe("booking consent", () => {
   it.each(["When is Pilates?", "I don't want Pilates", "Do I have Pilates?", "Book Pilates if Marc goes",
     "Book Pilates or yoga", "Book Pilates for Marc", "Book Pilates next year", "Book Pilates; actually don't",
