@@ -36,6 +36,7 @@ const config: ExpoConfig = {
   scheme: dev ? "team4kthisrepo-dev" : "team4kthisrepo",
   userInterfaceStyle: "light",
   runtimeVersion: { policy: "appVersion" }, // bump `version` if the native module list ever changes
+  android: { package: "com.alan.movetogethervoice" },
   ios: {
     bundleIdentifier: dev ? `${BUNDLE_ID}.dev` : BUNDLE_ID,
     supportsTablet: false,
@@ -68,7 +69,7 @@ const config: ExpoConfig = {
     ["expo-location", { locationWhenInUsePermission: "Your location finds things near you while you use the app." }],
     ["expo-sensors", { motionPermission: "Motion data counts your steps." }],
     ["expo-calendar", { calendarPermission: "The calendar holds the sessions you book.", remindersPermission: false }],
-    ["expo-image-picker", { photosPermission: "Photos you pick can be read by the app.", cameraPermission: "The camera takes a photo for the app to read.", microphonePermission: false }],
+    ["expo-image-picker", { photosPermission: "Photos you pick can be read by the app.", cameraPermission: "The camera takes a photo for the app to read.", microphonePermission: "The microphone lets you talk to Mo." }],
     ["expo-secure-store", { faceIDPermission: false }],
   ],
   experiments: { typedRoutes: false },

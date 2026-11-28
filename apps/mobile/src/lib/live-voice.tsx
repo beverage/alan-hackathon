@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
+import { requireOptionalNativeModule } from "expo";
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { ExpoSpeechRecognitionModule as mic, useSpeechRecognitionEvent } from "expo-speech-recognition";
@@ -23,10 +24,15 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   const listening = useRef(false);
   const pending = useRef("");
   const file = useRef<File | null>(null);
+  const stopDeviceSpeech = useRef<(() => Promise<void>) | null>(null);
   const synthesis = useRef<AbortController | null>(null);
 
   function clearAudio() {
     synthesis.current?.abort();
+    if (stopDeviceSpeech.current) {
+      void stopDeviceSpeech.current().catch(() => {});
+      stopDeviceSpeech.current = null;
+    }
     player.pause();
     player.replace(null);
     if (file.current?.exists) file.current.delete();
@@ -65,10 +71,29 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       if (!active.current) return;
       const words = [reply.message, ...reply.help].join(" ");
       setCaption(words);
-      synthesis.current = new AbortController();
+      const controller = new AbortController();
+      synthesis.current = controller;
+      if (!reply.voiceTicket && Platform.OS === "android" && requireOptionalNativeModule("ExpoSpeech")) {
+        // Older installed clients can still use Gradium without loading this native module.
+        const deviceSpeech = await import("expo-speech");
+        if (controller.signal.aborted) return;
+        stopDeviceSpeech.current = deviceSpeech.stop;
+        const finish = (interrupted: boolean) => {
+          if (controller.signal.aborted) return;
+          stopDeviceSpeech.current = null;
+          if (interrupted) fail("Device speech stopped. Your reply is in the chat.");
+          else listen();
+        };
+        setPhase("Speaking");
+        deviceSpeech.speak(words, {
+          language: "en-US", onDone: () => finish(false),
+          onStopped: () => finish(true), onError: () => finish(true),
+        });
+        return;
+      }
       const response = await fetch(apiUrl().replace(/\/$/, "") + "/api/voice", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: words, voiceTicket: reply.voiceTicket }), signal: synthesis.current.signal,
+        body: JSON.stringify({ text: words, voiceTicket: reply.voiceTicket }), signal: controller.signal,
       });
       if (!response.ok) throw new Error("Voice unavailable");
       const bytes = new Uint8Array(await response.arrayBuffer());
