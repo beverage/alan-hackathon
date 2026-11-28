@@ -17,4 +17,4 @@
 
 - No dataset id, row or per-user number in a tracked file. The app's ids map to dataset users only in `data/move-together/cast.json`.
 - A demo reset deletes rows with `source = 'app'`, in the private store too. It never deletes the history, so every row you seed carries `source = 'history'`.
-- The history after Wednesday is made up and marked simulated; the demo needs a Saturday session so that Sunday reaches the dose of 3 (`companion.md`, section 8).
+- The history after Wednesday is made up and marked simulated. The demo (`companion.md`, section 8) needs: Sophie booked on Thursday's 14:30 swim with Marc (step 2 frees it); three earlier yeses to Wednesday Pilates with Marc (step 4); and the session instances of the week of 7 December, which `seed.ts` doesn't create yet (`demoWeek` holds one week).

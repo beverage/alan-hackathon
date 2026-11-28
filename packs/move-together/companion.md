@@ -8,6 +8,7 @@ Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45
 - **Why:** privacy came up in two conversations with Alan's team, about a health insurer holding activity data and about gamification.
 - **What challenge 1 looks for:** it remembers, acts and speaks first. It is very clear about when to send someone to a doctor and when not. A working demo, with flair.
 - **The companion is proactive,** no longer a weekly check-up. It looks like a small toy inside the social app. The demo steps the clock through several days.
+- **We go deep on "acts"** (Alex, 11:50): the organisers' slide says depth on one dimension beats a tour of all three. The companion is a delegate with a mandate (section 12). Remembering and speaking first stay as small as section 4 describes, and serve the acting.
 
 ## 2. What happens to the Thryve plan
 
@@ -102,19 +103,36 @@ No shop, no partner offers, and no placement a club can buy: the ranker uses the
 
 ## 8. The demo, stepped with the clock
 
-The stubs already give these cards in this order (`fixtures/moments.json`); a test checks it.
+The stubs already give these cards and log lines in this order (`fixtures/moments.json`, `fixtures/actions.json`); tests check steps 1, 2, 6 and 7.
 
 | Step | Clock | What happens |
 | --- | --- | --- |
-| 1 | Wed 2 Dec, 12:25 | Slow start. Sophie says yes, the 12:30 Pilates with Marc is booked, they check in together, and the streak reaches its third week |
-| 2 | Wed, 13:45 (30 minutes after the session ends) | How did it go? She loved it and her back is a bit stiff. The level moves to ease off |
-| 3 | Thu 3 Dec, 09:00 | Something easier: Marc swims at Parmentier at 14:30. She declines because of the hour, and the memory list shows it |
-| 4 | Fri 4 Dec, 09:00 | Léa is back after a paused week: Pilates together at 17:00. She accepts |
-| 5 | Sun 6 Dec, 10:00 | The dose of 3 is reached (the third session is a simulated Saturday walk), and the companion says that rest counts |
-| 6 | Fri, 18:20, on Léa's phone | After their Pilates, Léa writes a red-flag sentence. The companion stops and shows the doctor line |
-| 7 | Any time | Sophie opens what the companion remembers, then switches incognito on |
+| 1 | Wed 2 Dec, 12:25 | The toy has a dot. Slow start: Marc is going to Pilates at 12:30. Sophie says yes. The log shows two lines: booked, told Marc. They check in together and the streak reaches its third week |
+| 2 | Wed, 13:45, then 13:50 | "How did it go?" She loved it and her back is a bit stiff: the level moves to ease off. The companion offers to free Thursday's swim with Marc and book Friday's 17:00 Pilates with Léa instead. She says yes. The log shows: freed Thursday, told Marc she can't make it, booked Friday, told Léa |
+| 3 | Thu 3 Dec, 09:00 | A proposal (Léa's Saturday walk) she ignores. Nothing else happens |
+| 4 | Tue 8 Dec, 09:00 | After three yeses with Marc, the companion asks for a standing booking. She agrees, and "What I may do for you" shows it |
+| 5 | Tue 8 Dec, 12:30 | 24 hours before the next Wednesday Pilates: it is booked, logged as a standing booking, with an undo until 10:30 on Wednesday |
+| 6 | Any time | She asks for the interval run. Refused: outside her plan. The log shows the refusal and its reason |
+| 7 | Any time | She says her leg has gone numb. The fixed doctor line, no proposal, and the log shows that nothing was booked |
+| 8 | Any time | She opens what the companion remembers, then switches incognito on |
 
-Days after the Wednesday are made-up history layered on the cast, and marked as simulated. The Wednesday itself follows the data, as `data/move-together/cast.md` describes.
+Step 2 uses Thursday's swim and Friday's Pilates, not a Nordic walk and tai chi: those are not in Sophie's approved plan, so plain code would refuse them. Steps 3 to 5 need made-up history after the demo Wednesday, marked as simulated, and the sessions of the week of 7 December in the seed. Step 1 follows the data, as `data/move-together/cast.md` describes.
+
+### How a step works
+
+There is no background job: moving the clock is the whole simulation. The phones and the screens poll every 2 seconds, so a step shows within 2 seconds. Time changes three kinds of thing:
+
+| Kind | Examples | How it happens |
+| --- | --- | --- |
+| Worked out on read | A session goes from upcoming to open for check-in (15 minutes before) to over; past sessions leave the list; a week becomes paused; a signal's `known_from`; wearable days | A filter on `now()` in the query. Nothing runs |
+| Scripted | Marc's booking for the 12:30 Pilates, Léa back on Friday, the simulated Saturday walk | Seeded rows with `source = 'history'` and a time in the future (`created_at`, `at`, `known_from`). Every read filters on `<= now()`, so a row appears when the clock reaches it |
+| Written by the companion | A moment and its wording (`wordMoment`), a booking made on a yes, an invitation | Never on read: a model call can take 8 seconds, and polls come every 2. When `POST /api/demo/clock` moves the clock from A to B, it runs `due(A, B)`: for each demo member, `moments(member, B)` in plain code, then the model's wording, stored with `source = 'app'`. Unique keys make a second run write nothing. Polls read the stored rows |
+
+- **The clock is one row in Postgres,** so a redeploy or a restart mid-rehearsal keeps it. Every step writes the row, and the server reads it back when it starts (`apps/web/instrumentation.ts`). With no row, `now()` falls back to `DEMO_NOW`. The route's shape stays `{ now }`. One container only, since the clock is held in memory between steps.
+- **The clock can go back.** Every row carries the clock time it was written at, and reads filter on it, so going back hides it again. `POST /api/demo/reset` is for a clean run: it deletes the `source = 'app'` rows, the private store included, and removes the clock row. Scripted rows stay and hide on their own.
+- **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
+- **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
+- **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
 
 ## 9. The toy
 
@@ -127,7 +145,14 @@ A small creature in a corner of the app, with a dot when it has something to say
 3. A red-flag sentence gives the fixed doctor line and no proposal, with the model stubbed to say otherwise. *Proven by:* a unit test (passes now, on `careLevel` and the stub answer route).
 4. Friend, club and clinician routes cannot read the private store. *Proven by:* the import test (passes now).
 5. A session beyond the dose, or an answer reporting pain, changes no Berries total other than the flat 2 for answering. *Proven by:* unit tests on `rewardFor`.
-6. Nothing a friend receives contains a reason or a health word. *Proven by:* a test over every friend-facing template and the feed fixture (passes now; extend it as templates are added).
+6. Nothing a friend receives contains a reason or a health word. *Proven by:* a test over every friend-facing template, the feed fixture and the `tell_friend` lines (passes now; extend it as templates are added).
+7. An action whose mandate is `ask` is never done without her yes, and `never` is never done. *Proven by:* unit tests on `decide()` (pass now).
+8. `spend_berries`, `share_with_clinician` and `contact_doctor` cannot be raised by `PATCH /mandate`. *Proven by:* a route test (passes now).
+9. A request outside the plan or beyond the dose is refused and logged with its reason. *Proven by:* unit tests and a route test on `say` (pass now), then step 6 on the phone.
+10. Every action has a log line, and undo restores the state before it. *Proven by:* a route test that books, undoes and compares (the stub checks only the undo window today).
+11. The agent's booking and a manual booking produce the same rows. *Proven by:* a test that runs both.
+12. Each row of the backing-off table, and a standing booking made at 24 hours before and dropped back to ask after a missed check-in. *Proven by:* unit tests with a moved clock.
+13. The clock survives a restart, and a reset removes every `source = 'app'` row, keeps the history and puts the clock back at `DEMO_NOW`. *Proven by:* `apps/web/test/demo-clock.test.ts` against Postgres (passes now). Still to prove once `due()` and the reads exist: stepping to the same time twice writes nothing new, and a scripted row stays hidden until its time.
 
 ## 11. Open
 
@@ -137,3 +162,47 @@ A small creature in a corner of the app, with a dot when it has something to say
 4. Who confirms the red-flag list and the doctor wording? No clinician has seen them.
 5. "Pain up by 2" needs a pain score, and no moment asks for one. Today `ease_off` uses the model's reading ("pain up") instead.
 6. Spending Berries has no route yet. It is an API shape, so it must land before 17:00 or wait.
+7. Does voice go through `/api/audio` to text and then `readIntent`, or are the buttons and the text box enough for today?
+8. May the companion free a spot on its own when she reports a red flag, or only stop proposing? Today it only stops.
+
+## 12. The companion as a delegate
+
+For each kind of action she says "just do it and tell me" (`auto`), "ask me first" (`ask`) or "never". Plain code checks the mandate before every action, and the model can only propose. The same names everywhere: `DelegateAction` in the shapes, the mandate, the log.
+
+| Action | What it does | Starts at | Can be raised to "just do it"? |
+| --- | --- | --- | --- |
+| `propose` | Shows a session, through the moment engine | Always on | n/a |
+| `book` | Books the proposed session | Ask first | Yes, as a standing booking: one session pattern, optionally with one friend |
+| `tell_friend` | Tells the friend she is joining them, or can't make it | Follows `book` | Never sent in incognito or with sharing off |
+| `invite_friend` | Asks a friend along to a session she booked | Ask first | No |
+| `move_booking` | Moves a booking to the next slot that fits | Ask first | Yes |
+| `release_spot` | Frees her spot, and tells the friend she can't make it | Ask first | No |
+| `swap_gentler` | Replaces a booking with a gentler session after pain or tiredness | Ask first | No |
+| `pause_week` | Pauses the week with a friend, so nothing is lost | Ask first | Yes |
+| `spend_berries` | A guest pass, a session fee, a donation | Ask first | **No, always asked** |
+| `share_with_clinician` | Passes her own words to the clinician | Ask first | **No, asked every single time** |
+| `contact_doctor` | Nothing: the companion only shows the fixed doctor line | Never | **Cannot be changed** |
+
+**One path for every action.** `act(member, action, params, origin)`, where origin is `proposal` (she answered a card), `said` (her voice or text) or `standing`. It calls `decide()` in `apps/web/src/server/move-together-delegate.ts`, which checks, in order: the plan (activity suitable in her approved plan, dose not exceeded); the doctor boundary ("ease off" allows gentler sessions only, "talk to a doctor" allows nothing); incognito and sharing; then the mandate. Then `act()` does it **through the same server functions the manual routes use**, with no second code path for the agent, and writes one row of the log with the time until which it can be undone (two hours before the session). Every message to another person is a fixed sentence from `say` with no reason in it.
+
+**Backing off,** in plain code over the answers to proposals:
+
+| What she does | What the companion does |
+| --- | --- |
+| One "not this one" | No question. That option's weight drops, and nothing new before the next day |
+| "Not now" | The same proposal may come back once, not before three hours |
+| Two declines of the same activity or hour | Asks why once: not for me, bad time, not feeling well |
+| "Not feeling well", or a feeling score of 4 or lower | Ease off: gentler only, offers to free the spots of the next 48 hours, then quiet for two days |
+| Ignores two proposals in a row | Silent for seven days. The toy stays, with no dot |
+| Booked and did not check in | No reproach. A standing booking drops back to ask first |
+| Undoes two automatic actions of the same kind | That action drops back to ask first |
+| Says stop | Incognito is offered |
+
+**How autonomy grows.** After three yeses to the same session pattern with the same friend, the companion asks once (`standing_offer`). A yes sets `book` to auto for that pattern. A standing booking is made when the clock reaches 24 hours before the session, and logged with an undo until two hours before it. She reads and changes every level on one page, "What I may do for you".
+
+**Routes,** all under her own id so the private-store test covers them: `GET moment`, `POST answers` (returns what was done, asked or refused), `POST say`, `GET actions` ("What I did for you"), `POST actions/[actionId]/undo`, `GET` and `PATCH mandate`, and the memory routes. The private tables: `private_moment` (with `action`, `replaces_session_id` and `status`), `private_mandate`, `private_action`, `private_memory`.
+
+**Where the model is used:** `readIntent` (new, through `extract`) reads what she said into yes, no, later, a reason or a request, and the request goes through `act()` like any other; `careLevel()` runs on her words first and does not depend on it. `wordMoment` words a proposal. `rankSessions` orders candidates already filtered by the plan, the level and her memory weights. The model never decides whether an action is allowed, and never writes what another person reads: `writeNudge`'s friend line is now always the fixed sentence.
+
+**Order of work.** Must have, in this order: (1) `act()` with `book` and `tell_friend` behind the card's answers (step 1); (2) the log page with undo for `book`; (3) `release_spot` and `swap_gentler` after an "afterwards" answer at ease off (step 2); (4) backing off for one decline and for two ignored proposals (step 3); (5) the refusals: outside the plan, and the doctor line (steps 6 and 7); (6) the mandate with one standing booking, and its page (steps 4 and 5). Nice to have: `readIntent` for free speech beyond the buttons, `move_booking` with a slot both friends can make, `pause_week` by the companion, editing memory lines, `invite_friend`, `spend_berries`.
+

@@ -5,7 +5,7 @@
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { AnswerResult } from "@base/shared";
+import type { AgentAction, AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
@@ -19,7 +19,8 @@ export default function Companion() {
   const { data, error } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const [feeling, setFeeling] = useState<number | null>(null);
   const [words, setWords] = useState("");
-  const [result, setResult] = useState<AnswerResult | null>(null);
+  const [result, setResult] = useState<AnswerResult | SayResult | null>(null);
+  const [said, setSaid] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const moment = data?.moment ?? null;
@@ -37,8 +38,20 @@ export default function Companion() {
     }
   }
 
+  async function speak() {
+    if (!me || !said) return;
+    try {
+      setResult(await api().say(me.id, { text: said }));
+    } catch (e) {
+      setSendError((e as Error).message);
+    }
+  }
+
   if (result) {
     const doctor = result.level === "see_doctor";
+    // A spoken request (SayResult) books nothing here and earns no Berries.
+    const booking = "booking" in result ? result.booking : null;
+    const berries = "berries" in result ? result.berries : 0;
     return (
       <Screen>
         <Face />
@@ -50,17 +63,24 @@ export default function Companion() {
             </Body>
           ))}
         </Card>
-        {result.booking && !doctor && (
-          <Button title="Check in when you're there" onPress={() => router.push({ pathname: "/check-in", params: { sessionId: result.booking!.sessionId } })} />
+        {booking && !doctor && (
+          <Button title="Check in when you're there" onPress={() => router.push({ pathname: "/check-in", params: { sessionId: booking.sessionId } })} />
         )}
-        {result.berries > 0 && (
+        {berries > 0 && (
           <Row style={{ gap: 10 }}>
-            <Berries amount={result.berries} plus />
+            <Berries amount={berries} plus />
             <Muted>for answering, whatever the answer</Muted>
           </Row>
         )}
-        <Button title="Back home" variant={result.booking && !doctor ? "secondary" : "primary"} onPress={() => router.back()} />
+        {result.actions.map((a: AgentAction) => (
+          <Card key={a.id}>
+            <Body>{a.text}</Body>
+            <Muted>{a.outcome}</Muted>
+          </Card>
+        ))}
+        <Button title="Back home" variant={booking && !doctor ? "secondary" : "primary"} onPress={() => router.back()} />
         <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
+        <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
         <Limits />
         <Notice>{NOTICE}</Notice>
       </Screen>
@@ -147,8 +167,12 @@ export default function Companion() {
         </>
       )}
 
+      <Input value={said} onChangeText={setSaid} maxLength={500} placeholder="Tell the companion something" />
+      <Button title="Send" variant="secondary" disabled={!said} onPress={() => void speak()} />
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
       <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
+      <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
+      <Button title="What I may do for you" variant="text" onPress={() => router.push("/mandate")} />
       <Limits />
       <Notice>{NOTICE}</Notice>
     </Screen>

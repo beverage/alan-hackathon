@@ -160,8 +160,13 @@ create table if not exists invitation (
   about_member text not null references member(id) on delete cascade,
   session_id text not null references session_instance(id) on delete cascade,
   state text not null default 'shown' check (state in ('shown', 'joined', 'declined')),
-  text text not null
+  text text not null,
+  at text not null, -- not shown before now() reaches it
+  source text not null default 'app' check (source in ('app', 'history'))
 );
+-- For databases made before `at` and `source` (companion.md section 8, "How a step works")
+alter table invitation add column if not exists at text not null default '';
+alter table invitation add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- ── The private store ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -212,6 +217,37 @@ create table if not exists private_moment (
   session_id text references session_instance(id) on delete cascade,
   friend_id text references member(id) on delete cascade,
   answered_at text,
+  source text not null default 'app' check (source in ('app', 'history'))
+);
+
+alter table private_moment add column if not exists action text; -- what a yes does, through act()
+alter table private_moment add column if not exists replaces_session_id text;
+alter table private_moment add column if not exists status text not null default 'open'
+  check (status in ('open', 'accepted', 'declined', 'later', 'ignored', 'expired'));
+
+-- What she lets the companion do (companion.md, section 12). A row overrides the default level of an action.
+create table if not exists private_mandate (
+  member_id text not null references member(id) on delete cascade,
+  action text not null,
+  level text not null check (level in ('auto', 'ask', 'never')),
+  standing_pattern_id text references session_pattern(id) on delete cascade,
+  standing_friend_id text references member(id) on delete cascade,
+  primary key (member_id, action)
+);
+
+-- "What I did for you": every action act() took, asked or refused, with its undo window.
+create table if not exists private_action (
+  id text primary key,
+  member_id text not null references member(id) on delete cascade,
+  action text not null,
+  params jsonb not null default '{}',
+  origin text not null check (origin in ('proposal', 'said', 'standing')),
+  outcome text not null check (outcome in ('done', 'asked', 'refused', 'undone')),
+  reason text,
+  text text not null,
+  session_id text references session_instance(id) on delete cascade,
+  at text not null,
+  undo_until text,
   source text not null default 'app' check (source in ('app', 'history'))
 );
 

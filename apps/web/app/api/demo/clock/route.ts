@@ -1,8 +1,11 @@
-// The demo clock. Not a stub: GET reads now(), POST moves it (null goes back to DEMO_NOW, then the wall clock).
-// Per server process, so one container only. — owner: data (spec 7)
+// The demo clock. GET reads now(), POST moves it (null goes back to DEMO_NOW, then the wall clock) and keeps it in
+// Postgres so a restart keeps it. Without a database it lives in memory only. — owner: game (companion.md, section 8)
+// The companion's writes for a step, due(A, B), go here once moments() is real.
 import { now, setNow } from "@base/core";
+import { db, isConfigured } from "@base/db";
 import { DemoClock, SetDemoClock } from "@base/shared";
 import { body, ok } from "@/server/http.ts";
+import { saveClock } from "@/server/clock.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +16,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const input = await body(req, SetDemoClock);
   if (input instanceof Response) return input;
-  setNow(input.now);
+  if (isConfigured()) await saveClock(db(), input.now);
+  else setNow(input.now);
   return ok(DemoClock, { now: now() });
 }

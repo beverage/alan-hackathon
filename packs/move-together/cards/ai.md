@@ -5,7 +5,7 @@
 **Starts from**
 
 - Stub routes, all under the member's own id: `members/[id]/moment` (picks from `fixtures/moments.json` by the demo clock), `members/[id]/answers` (already runs the real `careLevel`), `members/[id]/memory` and `members/[id]/memory/[lineId]`, `members/[id]/sessions`; and `plans/[id]`, `plans/[id]/approve`.
-- `apps/web/src/server/move-together-ai.ts`: `readFeedback`, `wordMoment` (writes with blanks such as `{friend}`, so no name reaches the model), `rankSessions`, `draftPlan`, `writeNudge`, each with its guard. Fixtures answer with `MODEL_PROVIDER=stub`.
+- `apps/web/src/server/move-together-ai.ts`: `readFeedback`, `readIntent` (what she says, for the `say` route; nice to have beyond the buttons), `wordMoment` (writes with blanks such as `{friend}`, so no name reaches the model), `rankSessions`, `draftPlan`, `writeNudge`, each with its guard. Fixtures answer with `MODEL_PROVIDER=stub`.
 - `apps/web/src/server/move-together-words.ts`: the fixed sentences (a fallback line per moment, the doctor lines), `careLevel()`, `RED_FLAG_PHRASES`, `EASE_OFF_WORDS`, `COMPANION_NEVER`.
 - `apps/web/src/server/move-together-private.ts`: put every read and write of the `private_*` tables here (moments, answers, memory, her signals and wearable days).
 - New: `apps/web/src/server/move-together-companion.ts` for `moments()` and the memory weights, with unit tests. Only the member's routes may import it.
@@ -17,5 +17,6 @@
 **Watch**
 
 - The model suggests, plain code decides. A red flag comes from the phrase list only, never from the model, and always gets the fixed sentences with no proposal. The lists are drafts until a clinician confirms them.
-- The model receives one moment at a time, with no name and no id.
+- The model receives one moment at a time, with no name and no id, and never writes what another person reads.
+- The companion acts only through `act()` and `decide()` (Alex's lane, `companion.md` section 12). A moment carries the `action` a yes triggers.
 - After 17:00 no change to a response shape.
