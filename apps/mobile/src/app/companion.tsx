@@ -6,16 +6,17 @@
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
-import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
+import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { Waveform } from "../lib/voice-waveform.tsx";
 import { LiveVoice } from "../lib/live-voice.tsx";
 import { Mascot } from "../lib/mascot.tsx";
-import { Berries, Body, Button, Card, Input, Label, MoreIcon, Muted, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
+import { Berries, Body, Button, Card, Input, Label, Muted, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
 
 const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
 /** The message bar's two buttons: the input's corners, so the three read as one row. */
@@ -63,6 +64,10 @@ function AndroidChatSheet() {
 
 export function CompanionChat({ visible = true }: { visible?: boolean } = {}) {
   const me = useUser();
+  return <Chat key={me?.id ?? "picker"} visible={visible} me={me} />;
+}
+
+function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser> }) {
   const [voice, setVoice] = useState(false);
   useFocusEffect(useCallback(() => () => setVoice(false), []));
   useEffect(() => { if (!visible) setVoice(false); }, [visible]);
@@ -117,12 +122,10 @@ export function CompanionChat({ visible = true }: { visible?: boolean } = {}) {
   return (
     <Screen
       follow
+      header={<Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />}
       footer={
         <>
           {voice && me ? <LiveVoice memberId={me.id} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
-            <Button variant="secondary" accessibilityLabel="Companion settings" onPress={openMenu} style={[bar, { alignSelf: "stretch" }]}>
-              <MoreIcon />
-            </Button>
             <Input
               value={draft}
               onChangeText={setDraft}
@@ -134,19 +137,16 @@ export function CompanionChat({ visible = true }: { visible?: boolean } = {}) {
               style={{ flex: 1, borderWidth: 0 }}
             />
             {draft.trim() ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
-              <Button title="Live voice" accessibilityLabel="Start live voice with Mo" disabled={!me || !!busy} onPress={() => {
+              <Button accessibilityLabel="Start voice chat with Mo" accessibilityHint="Opens the microphone for a spoken conversation" disabled={!me || !!busy} onPress={() => {
                 Keyboard.dismiss();
                 setSendError(null);
                 setVoice(true);
-              }} style={[bar, { backgroundColor: theme.color.action }]} />}
+              }} style={[bar, { backgroundColor: theme.color.action, minWidth: 52, minHeight: 48 }]}><Waveform /></Button>}
           </Row>}
-          <Notice>{NOTICE}</Notice>
         </>
       }
     >
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
-      <Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
-      <Limits />
 
       {data && !moment && thread.length === 0 && <Bubble>Ask me about your week, or tell me which session to book.</Bubble>}
 
@@ -218,7 +218,7 @@ export function CompanionChat({ visible = true }: { visible?: boolean } = {}) {
             {moment.choices.map((ch, i) => (
               <Button
                 key={ch.id}
-                title={busy === ch.id ? "…" : ch.label}
+                title={busy === ch.id ? "Sending…" : ch.label}
                 variant={i === 0 ? "primary" : "secondary"}
                 disabled={voice || busy !== null}
                 onPress={() => void answer(ch)}
@@ -229,8 +229,9 @@ export function CompanionChat({ visible = true }: { visible?: boolean } = {}) {
         </>
       )}
       {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
-      {busy === "say" && <Bubble>…</Bubble>}
+      {busy === "say" && <Bubble>Mo is replying…</Bubble>}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }
@@ -274,14 +275,25 @@ function Reply({ reply }: { reply: AnswerResult | SayResult }) {
 
 /** The companion's face: the toy, still (no dot, no button). */
 function Face({ caption }: { caption?: string }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <Row style={{ gap: 12 }}>
-      <Mascot hasSomething={false} size={64} />
-      <View style={{ flex: 1 }}>
-        <Body style={{ fontWeight: theme.font.weight.heavy }}>Your companion</Body>
-        {caption && <Muted>{caption}</Muted>}
-      </View>
-    </Row>
+    <View style={{ gap: 6, paddingHorizontal: theme.space.screen, paddingVertical: 6 }}>
+      <Row style={{ gap: 12 }}>
+        <Mascot hasSomething={false} size={64} />
+        <View style={{ flex: 1 }}>
+          <Body style={{ fontWeight: theme.font.weight.heavy }}>Mo</Body>
+          {caption && <Muted>{caption}</Muted>}
+        </View>
+        <Button title="Mo settings" variant="text" accessibilityState={{ expanded }} accessibilityHint="Shows or hides Memory, Actions and Permissions"
+          onPress={() => setExpanded(value => !value)} />
+      </Row>
+      {expanded && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {MENU.map(([title, href]) => <Button key={href} title={title} variant="secondary" onPress={() => {
+          setExpanded(false);
+          router.push(href);
+        }} />)}
+      </View>}
+    </View>
   );
 }
 
@@ -304,28 +316,9 @@ function Bubble({ children, mine }: { children: ReactNode; mine?: string }) {
   );
 }
 
-/** Everything about the companion that isn't the conversation, behind the "more" button beside the message box. */
+/** Mo settings opens the member’s memory, action history and permissions. */
 const MENU = [
-  ["What the companion remembers", "/memory"],
-  ["What I did for you", "/actions"],
-  ["What I may do for you", "/mandate"],
+  ["Memory", "/memory"],
+  ["Actions", "/actions"],
+  ["Permissions", "/mandate"],
 ] as const;
-
-function openMenu() {
-  // Android has no action sheet: its alert holds exactly these three choices, and a tap outside puts it away.
-  if (Platform.OS !== "ios") {
-    Alert.alert("Your companion", undefined, MENU.map(([text, href]) => ({ text, onPress: () => router.push(href) })), { cancelable: true });
-    return;
-  }
-  ActionSheetIOS.showActionSheetWithOptions(
-    { title: "Your companion", options: [...MENU.map(([label]) => label), "Cancel"], cancelButtonIndex: MENU.length },
-    (i) => {
-      const item = MENU[i];
-      if (item) router.push(item[1]);
-    },
-  );
-}
-
-/** The companion's limits, in the server's own words, in full: a fixed sentence, so it stays on the page, as the
- *  quiet line that opens the thread. */
-const Limits = () => <Muted style={{ paddingHorizontal: 6 }}>{COMPANION_LIMITS}</Muted>;

@@ -110,7 +110,7 @@ export function Mascot({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={hasSomething ? "Companion, has something to say" : "Companion"}
+      accessibilityLabel={hasSomething ? "Mo has something to say" : "Mo"}
       hitSlop={8}
       onPress={onPress}
       style={({ pressed }) => [pressed && { opacity: 0.8 }]}

@@ -78,7 +78,7 @@ function HomePage({ saying }: { saying?: string }) {
             {saying && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Your companion says: ${saying}`}
+                accessibilityLabel={`Mo says: ${saying}`}
                 onPress={openCompanion}
                 style={{ flex: 1, backgroundColor: c.surface, borderRadius: theme.radius.bubble, borderBottomRightRadius: theme.radius.bubbleTail, paddingVertical: 10, paddingHorizontal: 14 }}
               >

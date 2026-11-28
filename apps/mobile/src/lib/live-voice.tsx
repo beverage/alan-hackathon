@@ -7,6 +7,7 @@ import { ExpoSpeechRecognitionModule as mic, useSpeechRecognitionEvent } from "e
 import type { SayResult } from "@base/shared";
 import { api, apiUrl } from "./api.ts";
 import { streamVoiceTurn } from "./stream-voice-turn.ts";
+import { VoiceStatus } from "./voice-waveform.tsx";
 import { playVoiceReply } from "./voice-turn.ts";
 import { Button, Muted, Row } from "./ui.tsx";
 
@@ -272,8 +273,8 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   }, [memberId]);
 
   return <View style={{ gap: 6 }}>
-    <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-      <Muted>{phase}</Muted>
+    <Row style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+      <VoiceStatus phase={phase} />
       {phase === "Listening · Gradium" && <Button title="Finish speaking" variant="secondary" onPress={() => { finishRecording.current = true; }} />}
       {phase === "Microphone permission needed" && <Button title="Open settings" onPress={() => void Linking.openSettings()} />}
       {phase === "Speaking" && <Button title="Interrupt" variant="secondary" onPress={listen} />}
