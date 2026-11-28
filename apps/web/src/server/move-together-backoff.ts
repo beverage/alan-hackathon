@@ -3,7 +3,8 @@
 // reads her moments and answers from the private store. Owner: Alex's lane (cards/game.md).
 import type { AgentAction, DelegateAction } from "@base/shared";
 
-/** One proposal and what she did with it. `ignored`: the engine marks it once it lapses unanswered. */
+/** One proposal and what she did with it. `ignored`: the engine marks it once it lapses unanswered. `expired`: a card
+ *  that only asks (no action behind its yes) lapsed unanswered; it never counts as ignored. */
 export type Proposal = {
   id: string;
   kind: string;
@@ -55,7 +56,8 @@ export function backOff(history: Proposal[], now: string): BackOff {
     if (p.choice === "not_feeling_well" || (p.feeling !== null && p.feeling <= 4)) quiet = later(quiet, plus(answered, 48));
   }
 
-  // "Two proposals in a row": a card that only asked and lapsed (expired) neither counts nor breaks the run.
+  // "Two proposals in a row": a card that only asked and lapsed (`expired`, an unanswered "How did it go?") is not a
+  // proposal, so it neither counts nor breaks the run. Any answer she gave does break it.
   const decided = past.filter((p) => p.status !== "open" && p.status !== "expired");
   const [a, b] = decided.slice(-2);
   const silentUntil = a && b && a.status === "ignored" && b.status === "ignored" ? plus(b.at, 24 * 7) : null;

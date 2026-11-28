@@ -4,14 +4,14 @@ import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { NOTICE, clock, last, names } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { AvatarStack, Berries, Body, Button, Card, Multiplier, Muted, Notice, PlanBars, Row, Screen, Title, theme } from "../lib/ui.tsx";
+import { AvatarStack, Body, Button, Card, Multiplier, Muted, Notice, PlanBars, Row, Screen, Title, theme } from "../lib/ui.tsx";
 
 export default function Together() {
   const me = useUser();
   const r = last.checkIn;
   const c = theme.color;
   return (
-    <Screen tone="primary">
+    <Screen>
       {!r && (
         <Card>
           <Body>No check-in on this phone yet.</Body>
@@ -19,31 +19,18 @@ export default function Together() {
       )}
       {r && (
         <>
-          <View style={{ alignItems: "center", gap: 14, paddingTop: 12 }}>
-            <View
-              style={{
-                width: 112,
-                height: 112,
-                borderRadius: 56,
-                backgroundColor: c.primaryPressed,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: c.onPrimary, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ fontSize: theme.font.size.number, fontWeight: theme.font.weight.heavy, color: c.primary }}>✓</Text>
-              </View>
-            </View>
-            <AvatarStack names={[me?.name ?? "You", ...r.together]} size={48} />
-            <Title onPrimary style={{ fontSize: theme.font.size.display, textAlign: "center" }}>
+          <Card tone="primary" style={{ padding: 20, gap: 12 }}>
+            <AvatarStack names={[me?.name ?? "You", ...r.together]} size={44} />
+            <Title onPrimary style={{ fontSize: theme.font.size.display, lineHeight: 34 }}>
               {r.together.length ? "You showed up together" : "You showed up"}
             </Title>
             <Muted onPrimary style={{ fontSize: theme.font.size.small }}>
               {r.together.length ? `You and ${names(r.together)} · ` : ""}
               {clock(r.checkIn.at)}
             </Muted>
-            <Berries amount={r.berries.amount} plus big caption={r.berries.formula} />
-          </View>
+            <Sticker amount={r.berries.amount} />
+            <Muted onPrimary style={{ fontSize: theme.font.size.small }}>{r.berries.formula}</Muted>
+          </Card>
 
           <Card style={{ gap: 14 }}>
             {r.pairs.map((p) => (
@@ -65,8 +52,30 @@ export default function Together() {
           </Card>
         </>
       )}
-      {!r && <Button title="Home" variant="onPrimary" onPress={() => router.replace("/home")} />}
-      <Notice onPrimary>{NOTICE}</Notice>
+      {!r && <Button title="Home" onPress={() => router.replace("/home")} />}
+      <Notice>{NOTICE}</Notice>
     </Screen>
+  );
+}
+
+/** The Berries earned, as a sticker: tilted a little, with a solid edge at the bottom. */
+function Sticker({ amount }: { amount: number }) {
+  const c = theme.color;
+  return (
+    <View
+      style={{
+        alignSelf: "flex-start",
+        transform: [{ rotate: "-3deg" }],
+        backgroundColor: c.sticker,
+        borderRadius: 14,
+        borderBottomWidth: 4,
+        borderBottomColor: c.stickerEdge,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        marginVertical: 4,
+      }}
+    >
+      <Text style={{ color: c.onGood, fontSize: theme.font.size.title, fontWeight: theme.font.weight.heavy }}>+{amount} Berries</Text>
+    </View>
   );
 }

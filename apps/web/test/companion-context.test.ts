@@ -120,8 +120,10 @@ describe.skipIf(!url)("POST say: her wearable questions", () => {
 
     const { POST } = await import("../app/api/members/[id]/answers/route.ts");
     await POST(post({ momentId: "mo-sophie-1", choice: "yes" }), id("sophie"));
-    // Her Thursday swim is scripted in the seed (fixtures/demo-bookings.json); the yes adds the Pilates.
-    expect((await sql`select session_id from booking where member_id = 'sophie' order by session_id`).map((b) => b.session_id))
+    // Her Thursday swim is scripted in the seed (fixtures/demo-bookings.json); the yes adds the Pilates. The demo
+    // weeks only: the history's bookings come before.
+    expect((await sql`select b.session_id from booking b join session_instance si on si.id = b.session_id
+      where b.member_id = 'sophie' and si.date >= '2026-11-30' order by b.session_id`).map((b) => b.session_id))
       .toEqual(["c06-s1@2026-12-03", "c08-s2@2026-12-02"]);
 
     await sql`delete from booking`;

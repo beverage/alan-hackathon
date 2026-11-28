@@ -163,7 +163,7 @@ No shop, no partner offers, and no placement a club can buy: the ranker uses the
 
 ## 8. The demo, stepped with the clock
 
-The stubs already give these cards and log lines in this order (`fixtures/moments.json`, `fixtures/actions.json`). `move-together-demo-walk.test.ts` walks steps 1 to 8 through the real routes, stepped with the clock route, then resets and walks them again: the two walks must read the same. **Not yet true:** step 1's "third week". The seed has no check-ins before the demo week, so the pair's streak starts at week 1 (×1.0, ×1.1 next week). The history from the data (T2) would give it.
+The stubs already give these cards and log lines in this order (`fixtures/moments.json`, `fixtures/actions.json`). `move-together-demo-walk.test.ts` walks steps 1 to 8 through the real routes, stepped with the clock route, then resets and walks them again: the two walks must read the same. Step 1's "third week" comes from `fixtures/history.json`: Sophie and Marc at their Wednesday Pilates on 18 and 25 November, made up with the data's shape (the streak with Marc is simulated in `cast.md`). `saveStreaks()` works the streak out from those check-ins (two weeks, ×1.2), at the reset, at each clock step and when the server starts; the demo check-in pays 10 × 1.2. Léa's weeks with Sophie are not in it yet.
 
 | Step | Clock | What happens |
 | --- | --- | --- |

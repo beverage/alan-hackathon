@@ -1,13 +1,13 @@
 // Her session list (spec 2, the ranker) against a real Postgres (TEST_DATABASE_URL): the plain-code filters and fixed
 // order, the friends going, her calendar, memory and care level (companion.md, section 13), and the model's guard.
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setNow, stubProvider, type Provider } from "@base/core";
 import { connect } from "@base/db";
 import * as S from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import { setProvider } from "../src/server/model.ts";
 import { remember } from "../src/server/move-together-private.ts";
-import { friendsLine, sessionsFor } from "../src/server/move-together-sessions.ts";
+import { clearRankings, friendsLine, RETRY_FALLBACK_MS, sessionsFor, sharedLine } from "../src/server/move-together-sessions.ts";
 import { hasHealthWord, say } from "../src/server/move-together-words.ts";
 import plan from "@packs/move-together/fixtures/plan.json" with { type: "json" };
 
@@ -27,6 +27,18 @@ describe("friendsLine", () => {
   });
 });
 
+describe("sharedLine: what friends read about a session", () => {
+  it("is a fixed sentence: who is going, or else the activity and its time; never a reason or a health word", () => {
+    const lines = [
+      sharedLine({ friendNames: ["Marc"], label: "Pilates", start: "12:30" }),
+      sharedLine({ friendNames: ["Léa", "Marc"], label: "Pilates", start: "12:30" }),
+      sharedLine({ friendNames: [], label: "Swimming", start: "18:30" }),
+    ];
+    expect(lines).toEqual(["Marc is going", "Léa and Marc are going", "Swimming at 18:30"]);
+    for (const l of lines) expect([l, hasHealthWord(l)]).toEqual([l, false]);
+  });
+});
+
 describe.skipIf(!url)("move-together sessions (spec 2)", () => {
   const sql = url ? connect(url, schema) : (undefined as never); // the body runs even when skipped
   const list = (date: string, at: string, model: Provider = failing) => sessionsFor(sql, model, "sophie", date, at);
@@ -41,6 +53,7 @@ describe.skipIf(!url)("move-together sessions (spec 2)", () => {
     await seed(sql);
   });
   beforeEach(async () => {
+    clearRankings();
     for (const t of ["booking", "private_answer", "private_memory"]) await sql`delete from ${sql(t)}`;
     await sql`update member set incognito = false, sharing = true`;
   });
@@ -104,7 +117,11 @@ describe.skipIf(!url)("move-together sessions (spec 2)", () => {
     await marcBooks();
     const r = await list("2026-12-02", "2026-12-02T12:00:00", answering([{ sessionId: WED_SWIM, privateReason: "Moves without load", sharedReason: "An easy evening swim" }]));
     expect(r.rankedBy).toBe("model");
-    expect(r.items.map((i) => [i.session.id, i.sharedReason])).toEqual([[WED_SWIM, "An easy evening swim"], [WED_PILATES, say("oneFriendGoing", { friend: "Marc" })]]);
+    // Her private reason is the model's; what friends read stays the fixed sentence, whatever the model wrote there.
+    expect(r.items.map((i) => [i.session.id, i.privateReason, i.sharedReason])).toEqual([
+      [WED_SWIM, "Moves without load", say("sessionAt", { activity: "Swimming", start: "18:30" })],
+      [WED_PILATES, plan.activityTypes.find((a) => a.activityId === "pilates")!.reason, say("oneFriendGoing", { friend: "Marc" })],
+    ]);
   });
 
   it("an unknown session, a duplicate, a health word or a failing model leaves the fixed order (checks 2, 3 and 6)", async () => {
@@ -121,6 +138,39 @@ describe.skipIf(!url)("move-together sessions (spec 2)", () => {
       expect([r.rankedBy, ids(r)]).toEqual(["fallback", fixedIds]);
       for (const i of r.items) expect([i.sharedReason, hasHealthWord(i.sharedReason)]).toEqual([i.sharedReason, false]);
     }
+  });
+
+  describe("the model is asked once per set of candidates, not at every poll", () => {
+    const counting = () => {
+      const calls = { n: 0 };
+      const inner = answering([{ sessionId: WED_SWIM, privateReason: "Moves without load", sharedReason: "x" }]);
+      const model: Provider = { name: "counting", generate: async (req) => (calls.n++, inner.generate(req)) };
+      return { calls, model };
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it("three polls of the same list make one call; a friend booking makes a new list and a new call", async () => {
+      const { calls, model } = counting();
+      for (let i = 0; i < 3; i++) expect((await list("2026-12-02", "2026-12-02T12:00:00", model)).rankedBy).toBe("model");
+      expect(calls.n).toBe(1);
+      await list("2026-12-02", "2026-12-02T12:05:00", model); // a later poll, same candidates
+      expect(calls.n).toBe(1);
+      await marcBooks();
+      await list("2026-12-02", "2026-12-02T12:05:00", model);
+      expect(calls.n).toBe(2);
+    });
+
+    it("a failing model is asked again only after RETRY_FALLBACK_MS, not at every poll", async () => {
+      const calls = { n: 0 };
+      const down: Provider = { name: "down", generate: async () => (calls.n++, Promise.reject(new Error("down"))) };
+      const t0 = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(t0);
+      for (let i = 0; i < 3; i++) expect((await list("2026-12-02", "2026-12-02T12:00:00", down)).rankedBy).toBe("fallback");
+      expect(calls.n).toBe(1);
+      vi.spyOn(Date, "now").mockReturnValue(t0 + RETRY_FALLBACK_MS + 1);
+      await list("2026-12-02", "2026-12-02T12:00:00", down);
+      expect(calls.n).toBe(2);
+    });
   });
 
   it("the route answers with its schema, for ?date= and for today", async () => {
