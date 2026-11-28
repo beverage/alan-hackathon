@@ -4,6 +4,9 @@
 // screen or a clinician page reaches may import it, directly or through another module: test/move-together.test.ts
 // walks the imports to check. Today it lives on the server, beside the rest, because the data is made up.
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
+import { z } from "zod";
+import type postgres from "postgres";
+import { SlowWeek, WearableEntry, WearableMetrics, WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
 import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
@@ -21,6 +24,8 @@ export const PRIVATE_TABLES = [
   "private_mandate",
   "private_action",
   "private_busy",
+  "private_wearable_source",
+  "private_wearable_context",
   "private_pause_reason",
 ] as const;
 
@@ -127,11 +132,23 @@ async function momentRows(
     left join app_user rf on rf.id = m.replaces_friend_id
     where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
-  return rows.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id }));
+  const kept: MomentRow[] = [];
+  for (const r of rows) if (r.kind !== "slow_start" || (await slowWeekAllows(sql, memberId, r.at.slice(0, 10)))) kept.push(r);
+  return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id }));
 }
 
-/** Her moments that have come by `now`, answered or not: moments() picks the latest, and the route shows it only while
- *  it is unanswered, so an older card never comes back in its place. */
+/** A slow_start card comes only when her data agrees (decision 2026-11-28-1331): her latest snapshot by that day says
+ *  the slow week is detected, and known by then. With no snapshot by that day, the scripted card stands, so the demo
+ *  and CI run without the private import. */
+async function slowWeekAllows(sql: Sql, memberId: string, day: string): Promise<boolean> {
+  const ctx = await readCompanionContext(sql, memberId, day, "slow_week");
+  if (ctx.status === "unavailable") return true;
+  const week = ctx.evidence as z.infer<typeof SlowWeek>;
+  return week.status === "detected" && week.known_from_demo <= day;
+}
+
+/** Her moments that have come by `now`, answered or not: moments() picks the latest and decides from her answers
+ *  whether it still shows, so an older card never comes back in its place. */
 export const dueMoments = (sql: Sql, memberId: string, now: string) => momentRows(sql, memberId, now);
 
 /** One of her moments, once it has come by `now`; null otherwise. */
@@ -332,4 +349,30 @@ export async function setPauseReason(sql: Sql, memberId: string, monday: string,
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
+}
+
+// The calling server supplies the member identity and its clock. Neither comes from model output.
+export async function readCompanionContext(sql: Sql, memberKey: string, asOf: string, topic: z.infer<typeof WearableTopic>) {
+  const day = z.iso.date().parse(asOf);
+  const [row] = await sql`select demo_day::text, data_through::text, metrics, slow_week from private_wearable_context join private_wearable_source using (source_id)
+    where member_id = ${memberKey} and demo_day <= ${day} order by demo_day desc limit 1`;
+  if (!row) return { status: "unavailable" as const };
+  const evidence = topic === "slow_week" ? SlowWeek.parse(row.slow_week) : WearableMetrics.parse(row.metrics)[topic];
+  return { status: "available" as const, topic, snapshotDay: row.demo_day as string,
+    dataThrough: row.data_through as string, evidence };
+}
+
+export async function storeWearableContext(tx: postgres.TransactionSql, source: string, demoDay: string,
+  throughDay: string, entry: z.infer<typeof WearableEntry>, memberId?: string) {
+  const { metrics, slow_week, age_band, device } = entry;
+  await tx`insert into private_wearable_source (source_id) values (${source}) on conflict do nothing`;
+  await tx`insert into private_wearable_context (source_id, demo_day, data_through, metrics, slow_week, age_band, device)
+        values (${source}, ${demoDay}, ${throughDay}, ${tx.json(metrics)}, ${tx.json(slow_week)}, ${age_band}, ${device})
+        on conflict (source_id, demo_day) do update set data_through = excluded.data_through,
+        metrics = excluded.metrics, slow_week = excluded.slow_week, age_band = excluded.age_band, device = excluded.device`;
+  if (memberId) {
+    const assigned = await tx`update private_wearable_source set member_id = ${memberId}
+      where source_id = ${source} and (member_id is null or member_id = ${memberId}) returning 1`;
+    if (!assigned.length) throw new Error("Source already belongs to a different member");
+  }
 }
