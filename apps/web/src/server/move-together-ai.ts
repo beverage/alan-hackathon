@@ -61,7 +61,15 @@ export async function draftPlan(
 export type Candidate = SessionInstance & { friendsGoing: number };
 type Ranked = RankSessionsOutput["items"];
 
-/** Candidates arrive already filtered by plain code (plan, budget, free slots) and in the fixed order.
+/** The only fields of a candidate the model reads. A field added to SessionInstance stays out until listed here. */
+export const forModel = (c: Candidate) => ({
+  id: c.id, activity: c.activity, name: c.name, area: c.area, date: c.date, start: c.start,
+  durationMin: c.durationMin, priceEur: c.priceEur, spotsLeft: c.spotsLeft, friendsGoing: c.friendsGoing,
+});
+
+/** Candidates arrive already filtered by plain code (move-together-sessions.ts: plan, care level, calendar, memory,
+ *  spots left) and in the fixed order. The model reads only the timetable fields listed in `forModel` and how many
+ *  friends go: never a name, a member id (`createdBy`) or a memory weight (companion.md, section 13, check 4).
  *  Guard: only candidates, no duplicates, and no health word in any shared reason; otherwise the fixed order. */
 export async function rankSessions(
   model: Provider,
@@ -76,7 +84,7 @@ export async function rankSessions(
     task: "move-together.rankSessions",
     instructions:
       "Rank these sessions for the member. Give each a private reason, which may mention their plan, and a shared reason that friends may read: never a health word, never their plan.",
-    input: `Plan:\n${input.plan}\n\nCandidates:\n${JSON.stringify(input.candidates)}`,
+    input: `Plan:\n${input.plan}\n\nCandidates:\n${JSON.stringify(input.candidates.map(forModel))}`,
     schema: RankSessionsOutput,
     fallback: { items: fixedOrder },
   });
