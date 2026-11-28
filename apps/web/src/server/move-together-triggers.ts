@@ -2,6 +2,7 @@
 import type { Sql } from "@base/db";
 import type { Moment } from "@base/shared";
 import { companionMember, isNight, moments } from "./move-together-companion.ts";
+import { dueMorningAgendas } from "./morning-agenda.ts";
 import { weekOf } from "./move-together-game.ts";
 import { trendQuestion, wearableCheckId } from "./wearable-check-in.ts";
 import { checkInObservations, easeOffEvents, latestCare, mandateLevel, repeatedYes, recall, slowStartMembers, writeMoment } from "./move-together-private.ts";
@@ -245,4 +246,5 @@ export async function dueEvents(sql: Sql, from: string, to: string) {
   await friends(sql, currentDayFrom, to);
   await tomorrow(sql, currentDayFrom, to);
   await gentler(sql, from, to);
+  await dueMorningAgendas(sql, from, to);
 }
