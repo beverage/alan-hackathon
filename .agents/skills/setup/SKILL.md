@@ -22,7 +22,8 @@ description: Get a person's machine from a fresh clone to ready for the hackatho
 ## What only the person does
 
 - **Their hackathon account:** sign up at hackathon2026.qovery.com with the email they used on Luma, then join the team with the team password, which they already have. The same account is their Qovery login.
-- **`qovery auth` and `gh auth login`:** each opens a browser. Both work any time.
+- **`qovery auth` and `gh auth login`:** each opens a browser. Both work any time. In `gh auth login`, they choose HTTPS: venue Wi-Fi can block SSH to GitHub.
+- **Their gear:** if the doctor notes less than 16 GB, or they can't run the app on their iPhone (iOS 16.4 or newer), they tell Alex. They get a lane that needs no build.
 - **`qovery context set`:** after the Qovery invite arrives on Saturday at 9:00, they pick the team's project.
 - **`.env`:** `cp .env.example .env`, then fill it in. Agents don't write `.env`, and the guard refuses it.
 - **Trust prompts:** trusting this project in Claude Code, and the guard hooks in Codex (`/hooks`).

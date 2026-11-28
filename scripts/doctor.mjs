@@ -11,7 +11,7 @@
 // It prints the names of settings, never their values. Exit code 1 if anything is "todo".
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, totalmem } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -57,6 +57,25 @@ export function envRows(text, now = Date.now()) {
   return rows;
 }
 
+/** git@github.com:owner/repo.git (or ssh://git@github.com/owner/repo) → https://github.com/owner/repo.git */
+export function httpsUrl(url) {
+  const m = /^(?:ssh:\/\/)?git@([^:/]+)[:/](.+?)(?:\.git)?$/.exec(url);
+  return m ? `https://${m[1]}/${m[2]}.git` : url;
+}
+
+/** The laptop: a Unix shell, and enough memory to run what a lane needs. */
+export function gearRows(memoryBytes, platform) {
+  const gb = Math.round(memoryBytes / 2 ** 30);
+  const rows = [];
+  if (platform === "win32") rows.push({ status: "todo", name: "Windows", fix: "work in WSL: the guard hooks and the scripts expect a Unix shell" });
+  rows.push(
+    gb >= 16
+      ? { status: "ok", name: `Memory: ${gb} GB` }
+      : { status: "note", name: `Memory: ${gb} GB`, fix: "under 16 GB, run only what your lane needs (the web app or the phone's Metro, not both) and point the rest at the deployed API" },
+  );
+  return rows;
+}
+
 /**
  * The repo, the tools and the sign-ins, from what main() found on this machine.
  * Signing in works any time; the GitHub repo and the team's Qovery project open on Saturday at 9:00.
@@ -66,13 +85,15 @@ export function toolRows(found, now = Date.now()) {
   const rows = [];
   const add = (ok, name, fix, otherwise = "todo") => rows.push(ok ? { status: "ok", name } : { status: otherwise, name, fix });
   add(
-    found.remote,
+    Boolean(found.remote),
     "Git remote",
     early
       ? "the repo goes on GitHub on Saturday at 9:00: clone it then, from the address in the team chat"
       : "no remote: clone from the team's GitHub address, with your own GitHub account invited to it",
     early ? "wait" : "todo",
   );
+  if (/^(ssh:\/\/|git@)/.test(found.remote || ""))
+    rows.push({ status: "note", name: "Git remote uses SSH", fix: `venue Wi-Fi can block SSH: git remote set-url origin ${httpsUrl(found.remote)}` });
   add(
     found.agents.length > 0,
     `Coding agent: ${found.agents.join(", ") || "no claude or codex command"}`,
@@ -141,6 +162,7 @@ function main() {
 
   // The machine
   add(nodeOk(process.versions.node), `Node ${process.versions.node}`, "needs 22.18 or newer: brew install node@22");
+  rows.push(...gearRows(totalmem(), process.platform));
   const installed = existsSync("node_modules/.bin/vitest");
   add(installed, "Packages installed", "npm install");
   add(sh("git", ["config", "core.hooksPath"]).stdout.trim() === ".githooks", "Pre-commit guard is on", "npm install (it turns the guard on)");
@@ -152,7 +174,7 @@ function main() {
   rows.push(
     ...toolRows(
       {
-        remote: Boolean(sh("git", ["remote", "get-url", "origin"]).stdout.trim()),
+        remote: sh("git", ["remote", "get-url", "origin"]).stdout.trim(),
         agents: ["claude", "codex"].filter(has),
         gh,
         ghAuth: gh && sh("gh", ["auth", "status"]).status === 0, // exits 0 only when signed in

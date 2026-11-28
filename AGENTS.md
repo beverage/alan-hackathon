@@ -18,6 +18,8 @@ A hackathon base: an Expo phone app (iPhone), a Next.js web app that holds the A
 
 **Cutoffs on the day:** after 17:00 no change to API shapes and no mobile app change. A new native module (anything in `apps/mobile` that needs `expo install` of a native package) needs Alex: it means rebuilding and re-cabling three phones.
 
+**Decisions** that constrain someone else or reverse a direction get one short file each in `docs/decisions/` (its README has the format). Not every choice: details go in the code. Check the titles there when your work touches someone else's.
+
 ## Commands
 
 ```
@@ -45,6 +47,7 @@ Tests that need Postgres read `TEST_DATABASE_URL` and are skipped without it. CI
 | `packs/<idea>/` | The idea: specs, seed, design notes. Base code never imports a pack by name |
 | `.agents/skills/` | `setup`, `brief`, `decompose`, `scaffold` (Codex: `$brief`; Claude Code: `/brief`) |
 | `docs/cards/` | Setup per person, first-hour card, phone install card |
+| `docs/decisions/` | One file per decision, named by time. A file without a `Replaced by:` line still holds |
 
 ## Words and wording
 

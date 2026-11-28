@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain JS module, no types
-import { UNLOCK, envRows, exitCode, format, nodeOk, parseEnv, toolRows } from "../doctor.mjs";
+import { UNLOCK, envRows, exitCode, format, gearRows, httpsUrl, nodeOk, parseEnv, toolRows } from "../doctor.mjs";
 
 const before = UNLOCK - 1000;
 const after = UNLOCK + 1000;
@@ -41,7 +41,7 @@ describe("doctor: .env", () => {
 
 describe("doctor: repo, tools and sign-ins", () => {
   type Row = { status: string; name: string; fix?: string };
-  const ready = { remote: true, agents: ["claude"], gh: true, ghAuth: true, qovery: true, qoveryAuth: true, qoverySkill: true };
+  const ready = { remote: "https://github.com/team/repo.git", agents: ["claude"], gh: true, ghAuth: true, qovery: true, qoveryAuth: true, qoverySkill: true };
   const status = (rows: Row[], name: string) => rows.find((r) => r.name.startsWith(name))?.status;
 
   it("a ready machine has nothing to do; the team project waits for the invite, then is a note", () => {
@@ -51,8 +51,20 @@ describe("doctor: repo, tools and sign-ins", () => {
     expect(status(toolRows(ready, after), "Qovery team project")).toBe("note");
   });
   it("no remote waits until the repo goes on GitHub at 9:00, then is a todo", () => {
-    expect(status(toolRows({ ...ready, remote: false }, before), "Git remote")).toBe("wait");
-    expect(status(toolRows({ ...ready, remote: false }, after), "Git remote")).toBe("todo");
+    expect(status(toolRows({ ...ready, remote: "" }, before), "Git remote")).toBe("wait");
+    expect(status(toolRows({ ...ready, remote: "" }, after), "Git remote")).toBe("todo");
+  });
+  it("an SSH remote is a note with the HTTPS address, since venue Wi-Fi can block SSH", () => {
+    expect(status(toolRows(ready, after), "Git remote uses SSH")).toBeUndefined();
+    const rows = toolRows({ ...ready, remote: "git@github.com:team/repo.git" }, after);
+    expect(status(rows, "Git remote uses SSH")).toBe("note");
+    expect(rows.find((r: Row) => r.name === "Git remote uses SSH")?.fix).toContain("git remote set-url origin https://github.com/team/repo.git");
+    expect(exitCode(rows)).toBe(0);
+  });
+  it("turns SSH addresses into HTTPS ones", () => {
+    expect(httpsUrl("git@github.com:team/repo.git")).toBe("https://github.com/team/repo.git");
+    expect(httpsUrl("git@github.com:team/repo")).toBe("https://github.com/team/repo.git");
+    expect(httpsUrl("ssh://git@github.com/team/repo.git")).toBe("https://github.com/team/repo.git");
   });
   it("signing in to Qovery and GitHub is a todo tonight already", () => {
     const rows = toolRows({ ...ready, qoveryAuth: false, ghAuth: false }, before);
@@ -70,6 +82,21 @@ describe("doctor: repo, tools and sign-ins", () => {
     const rows = toolRows({ ...ready, agents: [] }, before);
     expect(status(rows, "Coding agent")).toBe("note");
     expect(exitCode(rows)).toBe(0);
+  });
+});
+
+describe("doctor: the laptop", () => {
+  const GB = 2 ** 30;
+  it("16 GB or more is ok; less is only a note", () => {
+    expect(gearRows(16 * GB, "darwin")).toEqual([{ status: "ok", name: "Memory: 16 GB" }]);
+    const small = gearRows(8 * GB, "linux");
+    expect(small[0].status).toBe("note");
+    expect(exitCode(small)).toBe(0);
+  });
+  it("native Windows is a todo: work in WSL", () => {
+    const rows = gearRows(32 * GB, "win32");
+    expect(rows[0]).toMatchObject({ status: "todo", name: "Windows" });
+    expect(rows[0].fix).toContain("WSL");
   });
 });
 

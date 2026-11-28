@@ -8,6 +8,8 @@ The short way, from 9:00: clone, `npm install`, open your coding agent in the cl
 
 The repo stays off GitHub until 9:00 on Saturday, so tonight is everything that doesn't need it. You need a coding agent (Claude Code or Codex) installed and signed in with your own subscription, and a GitHub account. The Qovery commands are the ones on the hackathon page, hackathon2026.qovery.com (on Windows, use WSL).
 
+**Check your gear first:** macOS or Linux (on Windows, WSL), 16 GB of memory or more, and for iPhone owners, iOS 16.4 or newer (Settings → General → About). If anything falls short, tell Alex tonight: you get a lane that needs no build.
+
 ```
 node -v                                                 # 22.18 or newer (brew install node@22 if not)
 brew install gh && gh auth login                        # GitHub: the account Alex invites to the repo
@@ -16,7 +18,7 @@ curl -fsSL https://skill.qovery.com/install.sh | bash   # the Qovery skill for y
 qovery auth                                             # opens a browser: the same login as the hackathon page
 ```
 
-Use the plain skill command, without `--project`: in a clone, that flag would write Qovery's skills into this repo's tracked skills folder.
+In `gh auth login`, choose **HTTPS** and let it set up git: venue Wi-Fi can block SSH to GitHub. Use the plain skill command, without `--project`: in a clone, that flag would write Qovery's skills into this repo's tracked skills folder.
 
 Your hackathon account: sign up at hackathon2026.qovery.com with the email you used on Luma, and join our team with the team password. The same account is your Qovery login.
 

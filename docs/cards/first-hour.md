@@ -6,6 +6,7 @@ Qovery is mandatory, and the model is Claude on Amazon Bedrock through the hacka
 
 1. **The repo goes on GitHub first** (it stays local until now), so the other three can clone while you do the rest. On `main`, check that nothing private is tracked: `git ls-files HANDOFF.md docs/handoff` prints nothing, `git ls-files packs` prints only `packs/README.md`, and `npm run guard` passes. Then:
    ```
+   gh config set git_protocol https -h github.com   # venue Wi-Fi can block SSH to GitHub
    gh repo create <owner>/<name> --public --source . --remote origin --push
    gh api -X PUT repos/<owner>/<name>/collaborators/<their GitHub username>   # once per teammate
    ```
@@ -50,6 +51,10 @@ Check the idea against the challenges and criteria. One person writes them into 
 | 10:35 to 10:50 | `decompose` → `specs.md`; `scaffold` → stubs and cards. The team reads the demo script meanwhile |
 | 10:50 to 11:00 | Lanes picked, PR merged, deployed |
 | 11:00 | **Fan out** onto a base that has been live since 10:30 |
+
+## Before the fan-out: everyone runs it
+
+Each person has run `npm run doctor -- --full` in their clone and opened the deployed app, on their phone if they have the app. Anyone who can't by then takes a lane that needs no build: the pitch and the demo script, acceptance runs on the deployed address and the phones, or the data.
 
 ## The three Qovery challenges (we take all three)
 
