@@ -126,8 +126,8 @@ There is no background job: moving the clock is the whole simulation. The phones
 | Scripted | Marc's booking for the 12:30 Pilates, Léa back on Friday, the simulated Saturday walk | Seeded rows with `source = 'history'` and a time in the future (`created_at`, `at`, `known_from`). Every read filters on `<= now()`, so a row appears when the clock reaches it |
 | Written by the companion | A moment and its wording (`wordMoment`), a booking made on a yes, an invitation | Never on read: a model call can take 8 seconds, and polls come every 2. When `POST /api/demo/clock` moves the clock from A to B, it runs `due(A, B)`: for each demo member, `moments(member, B)` in plain code, then the model's wording, stored with `source = 'app'`. Unique keys make a second run write nothing. Polls read the stored rows |
 
-- **The clock is one row in Postgres,** so a redeploy or a restart mid-rehearsal keeps it. With no row, `now()` falls back to `DEMO_NOW`. Each request reads the row before anything calls `now()`. The route's shape stays `{ now }`.
-- **The clock only moves forward.** Going back is `POST /api/demo/reset`: it deletes the `source = 'app'` rows, the private store included, and removes the clock row. Scripted rows hide again on their own, since reads filter them by time.
+- **The clock is one row in Postgres,** so a redeploy or a restart mid-rehearsal keeps it. Every step writes the row, and the server reads it back when it starts (`apps/web/instrumentation.ts`). With no row, `now()` falls back to `DEMO_NOW`. The route's shape stays `{ now }`. One container only, since the clock is held in memory between steps.
+- **The clock can go back.** Every row carries the clock time it was written at, and reads filter on it, so going back hides it again. `POST /api/demo/reset` is for a clean run: it deletes the `source = 'app'` rows, the private store included, and removes the clock row. Scripted rows stay and hide on their own.
 - **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
 - **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
 - **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
@@ -144,7 +144,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 4. Friend, club and clinician routes cannot read the private store. *Proven by:* the import test (passes now).
 5. A session beyond the dose, or an answer reporting pain, changes no Berries total other than the flat 2 for answering. *Proven by:* unit tests on `rewardFor`.
 6. Nothing a friend receives contains a reason or a health word. *Proven by:* a test over every friend-facing template and the feed fixture (passes now; extend it as templates are added).
-7. Stepping the clock to the same time twice writes nothing new, the clock survives a restart, a scripted row stays hidden until its time, and a reset removes every `source = 'app'` row and puts the clock back at `DEMO_NOW`. *Proven by:* a route test against Postgres.
+7. The clock survives a restart, and a reset removes every `source = 'app'` row, keeps the history and puts the clock back at `DEMO_NOW`. *Proven by:* `apps/web/test/demo-clock.test.ts` against Postgres (passes now). Still to prove once `due()` and the reads exist: stepping to the same time twice writes nothing new, and a scripted row stays hidden until its time.
 
 ## 11. Open
 

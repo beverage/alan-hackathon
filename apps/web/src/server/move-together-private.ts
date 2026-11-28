@@ -4,6 +4,7 @@
 // screen or a clinician page reaches may import it, directly or through another module: test/move-together.test.ts
 // walks the imports to check. Today it lives on the server, beside the rest, because the data is made up.
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
+import type { Sql } from "@base/db";
 
 export const PRIVATE_TABLES = [
   "private_profile",
@@ -13,3 +14,8 @@ export const PRIVATE_TABLES = [
   "private_answer",
   "private_memory",
 ] as const;
+
+/** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
+export async function clearPrivate(sql: Sql): Promise<void> {
+  for (const t of ["private_moment", "private_answer", "private_memory"]) await sql`delete from ${sql(t)} where source = 'app'`;
+}
