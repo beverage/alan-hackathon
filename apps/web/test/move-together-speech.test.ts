@@ -199,7 +199,8 @@ describe.skipIf(!url)("member speech service", () => {
       expect(reply).toMatchObject({ message: "Would a short break fit between your meetings?", actions: [] });
     }
     expect(JSON.parse(prompts[1]!).message).toBe("Marc and I have back-to-back meetings.");
-    expect(prompts.join(" ")).not.toMatch(/sophie/i);
+    expect(JSON.parse(prompts[1]!).memberName).toBe("Sophie");
+    expect(JSON.parse(prompts[1]!).preferences).toContain("You like Pilates");
     expect(prompts[0]).not.toEqual(prompts[1]);
     expect(await listActions(sql, "sophie", at)).toEqual([]);
   });

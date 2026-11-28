@@ -21,6 +21,7 @@ import { wordedText, type WordingStore } from "./move-together-wording.ts";
 export const PRIVATE_TABLES = [
   "private_profile",
   "private_conversation_topic",
+  "private_chat_turn",
   "private_wellbeing_goal",
   "private_goal_report",
   "private_morning_agenda",
@@ -170,6 +171,19 @@ async function momentRows(
     (p.member_id === memberId || p.member_id === r.friend_id || p.member_id === r.replaces_friend_id)
     && (p.week === currentWeek || p.week === weekOf(r.s_date!).monday))).map(r => r.id));
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose, socialPaused: blocked.has(r.id) }));
+}
+
+export type ChatTurn = { question: string; reply: string; local_readings: boolean; offered_ids: string[] | null };
+
+export async function chatHistory(sql: Sql, member: string, at: string): Promise<ChatTurn[]> {
+  return sql<ChatTurn[]>`
+    select question, reply, local_readings, offered_ids from private_chat_turn
+    where member_id = ${member} and at <= ${at} order by at, id`;
+}
+
+export async function saveChatTurn(sql: Sql, member: string, at: string, question: string, reply: string, offers: string[] | null, localReadings = false) {
+  await sql`insert into private_chat_turn (member_id, at, question, reply, offered_ids, local_readings)
+    values (${member}, ${at}, ${question}, ${reply}, ${offers}::text[], ${localReadings})`;
 }
 
 export type CoachingDomain = "mental" | "social" | "physical" | "sessions";
@@ -651,6 +665,7 @@ export async function setPauseReason(sql: Sql, memberId: string, monday: string,
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
   await sql`delete from private_conversation_topic`;
+  await sql`delete from private_chat_turn`;
   await sql`delete from private_wellbeing_goal`;
   await sql`delete from private_morning_agenda`;
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;

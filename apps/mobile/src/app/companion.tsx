@@ -1,7 +1,7 @@
 // The companion as a chat (companion.md, sections 4, 5 and 9): what it says on the left, what she answers on the right,
 // and one message box at the foot of the page. A card that asks gets one tap to answer and a 1 to 10 feeling when it
 // asks; when it offers words, what is in the message box goes with her answer (the keyboard's dictation works;
-// hold-to-talk is in record.tsx). The thread is what was said on this phone since the page opened: nothing more is stored.
+// hold-to-talk is in record.tsx). The screen shows this visit; the member’s conversation history is kept on the server for follow-ups.
 // The toy itself, its dot and its voice line are the screens lane's. Owner: screens.
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router, useFocusEffect } from "expo-router";

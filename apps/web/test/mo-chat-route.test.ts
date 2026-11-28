@@ -43,6 +43,7 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
   });
   beforeEach(async () => {
     setNow(at);
+    await sql`delete from private_chat_turn`;
     await sql`delete from booking where member_id in ('sophie','marc','lea')`;
   });
   afterEach(() => setProvider(null));
@@ -53,7 +54,7 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     await db().end();
   });
 
-  it("lets Claude select a read, hides the member's facts, and fills the final answer from real booking rows", async () => {
+  it("lets Claude select a read, uses the member’s own history and fills the final answer from real booking rows", async () => {
     const calls = recording(req => req.task === "mo.chat.plan" ? selected : composed);
     await sql`update session_instance set area = 'Cobalt Yard', name = 'Cobalt Studio' where id = 'c08-s2@2026-12-02'`;
     await sql`insert into booking (id, member_id, session_id, created_at)
@@ -75,13 +76,15 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect(calls.map(c => c.task)).toEqual(["mo.chat.plan", "mo.chat.compose", "mo.chat.plan", "mo.chat.compose"]);
     for (const { system, prompt, images } of calls) {
       expect(JSON.parse(prompt).message).toBe(q);
-      expect(system + prompt).not.toMatch(/sophie|marc|Cobalt|private-slot-id|c08-s2|12:30/i);
+      expect(system + prompt).not.toMatch(/others-private-slot|private-slot-id|c08-s2/i);
       expect(images).toBeUndefined();
     }
+    expect(JSON.parse(calls[0]!.prompt).history).toEqual([]);
+    expect(JSON.parse(calls[2]!.prompt).history).toEqual([{question: q, reply: booked.message}]);
     expect(calls[1]!.prompt).toContain("F1");
   });
 
-  it("shares a supported activity category only for requested personalization, keeping memory text local", async () => {
+  it("shares a supported activity category only for requested personalization, and includes current preferences on ordinary turns", async () => {
     recording(() => ({ reply: "{F1}" }));
     await ask("I like Pilates");
     const calls = recording(req => req.task === "mo.chat.plan" ? { tools: ["memory"] } : { reply: "{F1}" });
@@ -93,7 +96,7 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect(compositions).toHaveLength(2);
     expect(compositions[0].results[0]).not.toHaveProperty("activityPreferences");
     expect(compositions[1].results[0].activityPreferences).toContain("pilates");
-    expect(calls.map(c => c.prompt).join(" ")).not.toMatch(/You like Pilates|Sophie|12:30/i);
+    expect(JSON.parse(calls[0]!.prompt).preferences).toContain("You like Pilates");
   });
 
   it("offers only matching swim slots and books a selected time on explicit follow-up", async () => {
@@ -108,6 +111,41 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect(confirmation.actions).toMatchObject([{ action: "book", outcome: "done" }]);
     recording(req => req.task === "mo.chat.plan" ? { tools: ["bookings"] } : { reply: "{F1}" });
     expect((await ask("Tell me about the booking I have.")).message).toContain("Swimming");
+  });
+  it("books the second offered session by its original id, reads listed prices and isolates other members", async () => {
+    recording(req => req.task === "mo.chat.plan" ? {tools: ["booking_options"]} : {reply: "{F1}"});
+    const offered = await ask("I wanted to book swimming.");
+    const [turn] = await sql`select offered_ids from private_chat_turn where member_id='sophie' order by id desc limit 1`;
+    expect(turn!.offered_ids.length).toBeGreaterThanOrEqual(2);
+    const id = turn!.offered_ids[1];
+    const [slot] = await sql`select date, start, price_eur from session_instance where id=${id}`;
+    expect(offered.message).toContain(slot!.start);
+    recording(req => req.task === "mo.chat.plan" ? {tools:["prices","goals","bookings"]} : {reply:"{F1}\n{F2}\n{F3}"});
+    const cost = await ask("How much is the second one? Compare it with my bookings and weekly goal.");
+    expect(cost.message).toContain("weekly target");
+    expect(cost.message).toContain(`€${slot!.price_eur}`);
+    const price = await ask("How much is the second one?");
+    expect(price.message).toContain(`€${slot!.price_eur}`);
+    const other = await POST(new Request("http://test/say", {method:"POST", body:JSON.stringify({text:"Book the second one"})}), {params:Promise.resolve({id:"lea"})});
+    expect(SayResult.parse(await other.json()).actions).toEqual([]);
+    const booked = await ask("Book the second one");
+    expect(booked.actions).toMatchObject([{action:"book", outcome:"done", sessionId:id}]);
+  });
+
+  it("rechecks availability and never substitutes an unoffered session", async () => {
+    recording(req => req.task === "mo.chat.plan" ? {tools:["booking_options"]} : {reply:"{F1}"});
+    await ask("I wanted to book swimming.");
+    const [turn] = await sql`select offered_ids from private_chat_turn where member_id='sophie' order by id desc limit 1`;
+    const second = turn!.offered_ids[1];
+    expect(second).toBeTruthy();
+    const [original] = await sql`select spots_left from session_instance where id=${second}`;
+    await sql`update session_instance set spots_left=0 where id=${second}`;
+    try {
+      expect((await ask("Book the second one")).actions).toEqual([]);
+      expect(await sql`select id from booking where member_id='sophie'`).toEqual([]);
+    } finally {
+      await sql`update session_instance set spots_left=${original!.spots_left} where id=${second}`;
+    }
   });
   it("looks up a named friend's shared booking and respects incognito", async () => {
     recording(req => req.task === "mo.chat.plan" ? { tools: ["friend_bookings"], friendName: "Léa" } : { reply: "{F1}" });
@@ -155,4 +193,13 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect((await ask("Book Pilates today at 12:30")).actions).toMatchObject([{ outcome: "refused", reason: "see_doctor" }]);
     expect(await sql`select id from booking where member_id = 'lea'`).toEqual([]);
   });
+});
+
+it("keeps a relevant older exchange and the latest turns within a long-history prompt budget", async () => {
+  const { historyForPrompt } = await import("../src/server/mo-chat.ts");
+  const turns = Array.from({length: 70}, (_, i) => ({question: i === 0 ? "lantern hour" : "ordinary turn", reply: String(i)}));
+  const compact = historyForPrompt(turns, "What was my lantern hour?", 1600);
+  expect(compact.length).toBeLessThan(turns.length);
+  expect(compact[0]).toEqual(turns[0]);
+  expect(compact.at(-1)).toEqual(turns.at(-1));
 });
