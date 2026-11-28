@@ -22,7 +22,9 @@ export async function book(sql: Sql, memberId: string, sessionId: string): Promi
   return { booking: toBooking(had!), created: false };
 }
 
-/** Frees her spot. Only a booking made in the app: history rows stay. */
-export async function unbook(sql: Sql, memberId: string, sessionId: string): Promise<void> {
-  await sql`delete from booking where member_id = ${memberId} and session_id = ${sessionId} and source = 'app'`;
+/** Frees her spot; false when there was none. Only a booking made in the app: history rows stay, so the demo reset
+ *  (which deletes app rows only) never loses one. */
+export async function unbook(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
+  const r = await sql`delete from booking where member_id = ${memberId} and session_id = ${sessionId} and source = 'app'`;
+  return r.count > 0;
 }
