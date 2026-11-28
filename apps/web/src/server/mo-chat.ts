@@ -106,7 +106,7 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
   let requested: MoReadTool[] = ["receipt"];
   if (!receipt) {
     const planned = await extract(model, { task: "mo.chat.plan", instructions: system +
-      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. For a tailored activity idea based on what the member likes, use memory alongside physical or sessions when useful. For a personal fact choose the relevant tool.",
+      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. Distinguish recalling a preference from finding a recommendation. For pure recall such as asking which class they remember enjoying, select memory ALONE: the word class does not request a session lookup. Only combine memory with physical or sessions when they also explicitly request a new idea, availability, or a recommendation. For a personal fact choose the relevant tool.",
       input: JSON.stringify({signals: meaning, words, tools: menu.map(name => ({name, use: tools[name]}))}),
       schema: planSchema, fallback: { tools: [] } });
     if (planned.source !== "model" || planned.value.tools.includes("receipt")) return null;
