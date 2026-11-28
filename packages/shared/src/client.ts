@@ -2,6 +2,32 @@
 // so a server that drifts from the contract fails loudly on the client instead of rendering nonsense.
 import { z } from "zod";
 import { AudioUploaded, CreateNote, Health, Note, User } from "./schemas.ts";
+import {
+  ApprovePlan,
+  BookingCreated,
+  CheckInResult,
+  CheckupResult,
+  ClinicianView,
+  CreateBooking,
+  CreateCheckIn,
+  CreateCheckup,
+  CreateFriendship,
+  CreatePause,
+  DemoClock,
+  FairPlay,
+  Friendship,
+  Member,
+  MemberHome,
+  MemberSignals,
+  Pause,
+  Plan,
+  Profile,
+  ProjectorCurrent,
+  SessionList,
+  SetDemoClock,
+  UpdatePlan,
+  UpdateSharing,
+} from "./move-together.ts";
 
 export class ApiCallError extends Error {
   readonly status: number;
@@ -24,6 +50,8 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     return schema.parse(body);
   }
 
+  const enc = encodeURIComponent;
+
   const json = (method: string, data: unknown): RequestInit => ({
     method,
     headers: { "content-type": "application/json" },
@@ -37,6 +65,30 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     latestNote: () => call(Note.nullable(), "/api/notes/latest"),
     createNote: async (input: CreateNote) => call(Note, "/api/notes", json("POST", CreateNote.parse(input))),
     uploadAudio: (form: FormData) => call(AudioUploaded, "/api/audio", { method: "POST", body: form }),
+
+    // Move Together (packages/shared/src/move-together.ts)
+    memberHome: (id: string) => call(MemberHome, `/api/members/${enc(id)}/home`),
+    sessions: (id: string, date?: string) =>
+      call(SessionList, `/api/members/${enc(id)}/sessions${date ? `?date=${enc(date)}` : ""}`),
+    profile: (id: string) => call(Profile, `/api/members/${enc(id)}/profile`),
+    updateSharing: (id: string, input: UpdateSharing) =>
+      call(Member, `/api/members/${enc(id)}/sharing`, json("PATCH", UpdateSharing.parse(input))),
+    memberSignals: (id: string) => call(MemberSignals, `/api/members/${enc(id)}/signals`),
+    createBooking: (input: CreateBooking) => call(BookingCreated, "/api/bookings", json("POST", CreateBooking.parse(input))),
+    checkIn: (input: CreateCheckIn) => call(CheckInResult, "/api/check-ins", json("POST", CreateCheckIn.parse(input))),
+    createCheckup: (input: CreateCheckup) => call(CheckupResult, "/api/checkups", json("POST", CreateCheckup.parse(input))),
+    createPause: (input: CreatePause) => call(Pause, "/api/pauses", json("POST", CreatePause.parse(input))),
+    createFriendship: (input: CreateFriendship) =>
+      call(Friendship, "/api/friendships", json("POST", CreateFriendship.parse(input))),
+    clinicianView: (memberId: string) => call(ClinicianView, `/api/clinician/members/${enc(memberId)}`),
+    updatePlan: (id: string, input: UpdatePlan) => call(Plan, `/api/plans/${enc(id)}`, json("PATCH", UpdatePlan.parse(input))),
+    approvePlan: (id: string, input: ApprovePlan) =>
+      call(Plan, `/api/plans/${enc(id)}/approve`, json("POST", ApprovePlan.parse(input))),
+    projector: () => call(ProjectorCurrent, "/api/projector/current"),
+    demoClock: () => call(DemoClock, "/api/demo/clock"),
+    setDemoClock: (input: SetDemoClock) => call(DemoClock, "/api/demo/clock", json("POST", SetDemoClock.parse(input))),
+    resetDemo: () => call(DemoClock, "/api/demo/reset", { method: "POST" }),
+    fairPlay: () => call(FairPlay, "/api/fairplay"),
   };
 }
 

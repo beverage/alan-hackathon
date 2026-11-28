@@ -1,0 +1,64 @@
+{
+  "source": "Thryve hackathon dataset, synthetic: totals over all 1,000 users",
+  "users": 1000,
+  "clusters": [
+    {
+      "name": "Very active, steady activity",
+      "users": 300,
+      "shareOfUsers": 0.3,
+      "shareOfTop100": 0.62,
+      "shareOfBottom100": 0.01,
+      "winsGroupOfTen": 0.61,
+      "winningWeekRate": 0.71
+    },
+    {
+      "name": "Fit, low resting HR, weekend active",
+      "users": 248,
+      "shareOfUsers": 0.248,
+      "shareOfTop100": 0.2,
+      "shareOfBottom100": 0.14,
+      "winsGroupOfTen": 0.2,
+      "winningWeekRate": 0.64
+    },
+    {
+      "name": "Night owl, irregular sleep times",
+      "users": 200,
+      "shareOfUsers": 0.2,
+      "shareOfTop100": 0.17,
+      "shareOfBottom100": 0.31,
+      "winsGroupOfTen": 0.16,
+      "winningWeekRate": 0.63
+    },
+    {
+      "name": "High resting HR, weekend couch",
+      "users": 252,
+      "shareOfUsers": 0.252,
+      "shareOfTop100": 0.01,
+      "shareOfBottom100": 0.54,
+      "winsGroupOfTen": 0.04,
+      "winningWeekRate": 0.63
+    }
+  ],
+  "slowWeekMonTue": {
+    "weeks": 35000,
+    "lowRate": 0.09,
+    "flagRate": 0.17,
+    "caught": 0.62,
+    "right": 0.32
+  },
+  "slowWeekMonWed": {
+    "weeks": 35000,
+    "lowRate": 0.09,
+    "flagRate": 0.14,
+    "caught": 0.66,
+    "right": 0.43
+  },
+  "strain": {
+    "episodes": 1715,
+    "users": 663
+  },
+  "drift": {
+    "rising": 149,
+    "measured": 786
+  }
+}

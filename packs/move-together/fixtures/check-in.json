@@ -1,0 +1,28 @@
+{
+  "checkIn": {
+    "id": "ci-sophie-pilates",
+    "memberId": "sophie",
+    "sessionId": "c08-s2@2026-12-02",
+    "at": "2026-12-02T12:27:00",
+    "method": "qr"
+  },
+  "together": [
+    "Marc"
+  ],
+  "berries": {
+    "base": 10,
+    "multiplier": 1.2,
+    "amount": 12,
+    "formula": "10 × 1.2 with Marc"
+  },
+  "pairs": [
+    {
+      "friendName": "Marc",
+      "multiplierNextWeek": 1.3
+    }
+  ],
+  "planProgress": {
+    "done": 1,
+    "dose": 3
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-02",
+  "rankedBy": "model",
+  "items": [
+    {
+      "session": {
+        "id": "c08-s2@2026-12-02",
+        "patternId": "c08-s2",
+        "clubId": "c08",
+        "activity": "pilates",
+        "name": "Pilates Collective Republique",
+        "area": "Republique, 3e",
+        "date": "2026-12-02",
+        "start": "12:30",
+        "durationMin": 45,
+        "priceEur": 12,
+        "spotsLeft": 7,
+        "createdBy": null
+      },
+      "friendsGoing": 1,
+      "friendNames": [
+        "Marc"
+      ],
+      "privateReason": "In your approved plan, and gentle on the lower back",
+      "sharedReason": "Marc is going"
+    },
+    {
+      "session": {
+        "id": "c10-s2@2026-12-02",
+        "patternId": "c10-s2",
+        "clubId": "c10",
+        "activity": "yoga",
+        "name": "Studio Yoga Oberkampf",
+        "area": "Oberkampf, 11e",
+        "date": "2026-12-02",
+        "start": "14:00",
+        "durationMin": 60,
+        "priceEur": 20,
+        "spotsLeft": 3,
+        "createdBy": null
+      },
+      "friendsGoing": 0,
+      "friendNames": [],
+      "privateReason": "In your approved plan; a quieter class",
+      "sharedReason": "A calm class this afternoon"
+    },
+    {
+      "session": {
+        "id": "c02-s1@2026-12-02",
+        "patternId": "c02-s1",
+        "clubId": "c02",
+        "activity": "running_moderate",
+        "name": "Canal Easy Run Club",
+        "area": "Canal Saint-Martin, 10e",
+        "date": "2026-12-02",
+        "start": "17:00",
+        "durationMin": 45,
+        "priceEur": 0,
+        "spotsLeft": 25,
+        "createdBy": null
+      },
+      "friendsGoing": 0,
+      "friendNames": [],
+      "privateReason": "An easy pace, inside your plan's limits",
+      "sharedReason": "Free and outdoors"
+    }
+  ]
+}

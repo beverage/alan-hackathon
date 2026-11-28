@@ -1,0 +1,54 @@
+{
+  "member": {
+    "id": "sophie",
+    "name": "Sophie",
+    "role": "member",
+    "sharing": true
+  },
+  "now": "2026-12-02T12:25:00",
+  "plan": {
+    "status": "approved",
+    "weeklyDose": 3,
+    "doneThisWeek": 0,
+    "personalised": true
+  },
+  "berries": 180,
+  "invitations": [
+    {
+      "id": "inv-marc-sophie",
+      "forMember": "sophie",
+      "aboutMember": "marc",
+      "sessionId": "c08-s2@2026-12-02",
+      "state": "shown",
+      "text": "Marc is going to Pilates today at 12:30. Join if you're up for it",
+      "friendName": "Marc",
+      "activity": "Pilates",
+      "start": "12:30"
+    }
+  ],
+  "friends": [
+    {
+      "id": "marc",
+      "name": "Marc",
+      "streakWeeks": 2,
+      "multiplier": 1.2,
+      "paused": false
+    },
+    {
+      "id": "lea",
+      "name": "Léa",
+      "streakWeeks": 3,
+      "multiplier": 1.3,
+      "paused": true
+    }
+  ],
+  "cards": [
+    {
+      "signalId": "sig-sophie-slow-week",
+      "audience": "member",
+      "text": "A slow start to the week. Marc is going to Pilates at 12:30.",
+      "sessionId": "c08-s2@2026-12-02",
+      "friendId": "marc"
+    }
+  ]
+}
