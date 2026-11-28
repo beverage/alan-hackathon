@@ -16,7 +16,7 @@ export const steps = [
   ["2026-12-08T09:00:00", "Standing offer", "Sophie: say Yes to Wednesday Pilates with Marc every week."],
   ["2026-12-08T12:30:00", "Standing booking", "Nobody acts. The companion books Wednesday's Pilates on its own."],
   ["2026-12-09T12:30:00", "Check in with Marc", "Sophie: Check in, scan Marc's QR. Marc: nothing, keep the QR up."],
-  ["2026-12-14T09:00:00", "Welcome back", "Sophie: say Yes to Friday's Pilates with Léa. Léa: tap Join on her card."],
+  ["2026-12-14T09:00:00", "Welcome back", "Sophie: say Yes to Friday's Pilates with Léa. Léa: open Home, it says Sophie is joining."],
 ].map(([at, title, hint]) => ({ at, title, hint, label: `${at.slice(5, 16).replace("T", " ")} · ${title}` }));
 
 export const plus = (wall: string, minutes: number) => new Date(Date.parse(`${wall}Z`) + minutes * 60_000).toISOString().slice(0, 19);
