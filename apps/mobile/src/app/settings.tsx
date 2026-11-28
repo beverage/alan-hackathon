@@ -62,10 +62,10 @@ export default function Settings() {
         <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 10 }} />
       </Card>
       <Button title="Save and test the API" onPress={testApi} />
-      {me && <Button title={`Stop acting as ${me.name}`} onPress={() => {
+      {me && <Button title={`Switch profile (${me.name})`} onPress={() => {
             setUser(null);
             // Home has no back button any more: return to the picker.
-            if (router.canDismiss()) router.dismissAll();
+            router.dismissTo("/");
           }}
         />}
       {status && <Muted>{status}</Muted>}
