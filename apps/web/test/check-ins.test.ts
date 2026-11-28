@@ -110,4 +110,28 @@ describe.skipIf(!url)("POST /api/check-ins", () => {
     expect((await byCode("nobody")).status).toBe(404);
     expect((await byQr("sophie", "nope@2026-12-02")).status).toBe(404);
   });
+
+  it("scanning a friend's code checks both in to the session they both booked, together", async () => {
+    const byFriend = (memberId: string, code: string) => checkIn({ memberId, method: "friend", code });
+    expect(await byFriend("marc", "000000")).toMatchObject({ status: 404, body: { error: "No one has that code. Check the six digits." } });
+    expect(await byFriend("marc", "315770")).toMatchObject({ status: 400, body: { error: "That's your own code." } });
+    await booked("marc");
+    expect(await byFriend("marc", "482193")).toMatchObject({
+      status: 409, body: { error: "You two haven't both booked a session that is open for check-in right now." },
+    });
+    await booked("sophie");
+    const r = await byFriend("marc", "482193"); // Marc scans Sophie's Profile QR
+    expect(r.status).toBe(201);
+    const body = CheckInResult.parse(r.body);
+    expect(body.checkIn).toMatchObject({ memberId: "marc", sessionId: PILATES, method: "friend" });
+    expect(body.together).toEqual(["Sophie"]);
+    expect(await sql`select member_id, method from check_in order by member_id`).toEqual([
+      { member_id: "marc", method: "friend" }, { member_id: "sophie", method: "friend" },
+    ]);
+    expect(await ledger()).toEqual([
+      { member_id: "marc", kind: "together", amount: 15 }, { member_id: "sophie", kind: "together", amount: 15 },
+    ]);
+    // Sophie scanning Marc back changes nothing.
+    expect((await byFriend("sophie", "315770")).status).toBe(200);
+  });
 });
