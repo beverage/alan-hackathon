@@ -75,7 +75,7 @@ On top of the main competition. Each is a prompt from the hackathon page or the 
 | --- | --- | --- |
 | 01 Live on Qovery | A successful deployment in the team's project, and the URL answering at 18:00 | The 10:00 bootstrap. Keep production deployed and healthy through 18:00 |
 | 02 Claude in production | Requests from the running app showing on the gateway; shown in the demo | `HACKATHON_AI_*` on the service and no `MODEL_PROVIDER`. One AI feature in the demo goes through it. `MODEL_PROVIDER=bedrock` bypasses the gateway and doesn't count |
-| 03 Ship like a team | A preview environment from a pull request | Turn on preview environments once, then any PR gets its own URL. A preview's Qovery database is an empty copy, set up by the container at start. If the app uses Supabase instead, every preview shares the production database: keep table changes additive |
+| 03 Ship like a team | A preview environment from a pull request | Preview environments are on in Qovery (environment `production`, service `web`): any PR against `main` gets its own URL. A preview's Qovery database is an empty copy, set up by the container at start. If the app uses Supabase instead, every preview shares the production database: keep table changes additive |
 
 ## The Thryve dataset
 
