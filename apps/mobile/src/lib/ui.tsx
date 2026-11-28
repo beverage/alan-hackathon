@@ -2,8 +2,10 @@
 // Screens never write a literal colour, size of radius or shadow: they take them from `theme` or use a component
 // below. Changing the look is a change to `theme` only. Current values: the original Move Together design
 // (indigo on soft lilac), see ~/alan-hack/design/design-digest.md. The system font is used on purpose (no font files).
+import { portraitFor } from "./social-art.ts";
 import type { ReactNode } from "react";
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -275,6 +277,11 @@ export const PauseIcon = ({ color = c.textSecondary }: { color?: string }) => (
 
 /** A coloured disc with an initial. */
 export function Avatar({ name, size = 40, ring = false }: { name: string; size?: number; ring?: boolean }) {
+  const portrait = portraitFor(name);
+  if (portrait) return (
+    <Image source={portrait} accessible={false} style={{ width: size, height: size, borderRadius: size / 2,
+      borderWidth: ring ? 2 : 0, borderColor: c.surface }} />
+  );
   const tone = c.avatars[hash(name) % c.avatars.length]!;
   return (
     <View
