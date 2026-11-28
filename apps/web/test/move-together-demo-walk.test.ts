@@ -26,6 +26,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     memory: await import("../app/api/members/[id]/memory/route.ts"),
     sharing: await import("../app/api/members/[id]/sharing/route.ts"),
     say: await import("../app/api/members/[id]/say/route.ts"),
+    sessions: await import("../app/api/members/[id]/sessions/route.ts"),
     checkIns: await import("../app/api/check-ins/route.ts"),
   });
 
@@ -71,6 +72,8 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     const m1 = await moment();
     log("1 card", m1.moment?.kind, m1.moment?.id, m1.level);
     expect(await booked("marc")).toContain("c08-s2@2026-12-02");
+    const list = S.SessionList.parse(await (await r.sessions.GET(new Request("http://t/x?date=2026-12-02"), id("sophie"))).json());
+    log("1 sessions", list.rankedBy, list.items.slice(0, 2).map((i) => `${i.session.id}: ${i.friendNames.join(", ") || "no friend"}`));
     await step("2026-12-02T12:26:00");
     const a1 = await answer({ momentId: "mo-sophie-1", choice: "yes" });
     log("1 yes", a1.message, a1.actions.map(brief));
@@ -142,6 +145,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     const first = await walk();
     expect(first).toEqual([
       "1 card | slow_start | mo-sophie-1 | carry_on",
+      "1 sessions | fallback | [c08-s2@2026-12-02: Marc; c21-s2@2026-12-02: no friend]", // the stub model: plain order
       "1 yes | Booked. See you at 12:30. | [book/proposal/done: Booked Pilates, Wednesday 12:30.; tell_friend/proposal/done: Told Marc: Sophie is joining you at Pilates, Wednesday 12:30.]",
       "1 check-in | 201 | 201 | [Sophie] | 10 × 1.0 with Sophie | [Sophie ×1.1 next week]",
       "2 card | afterwards | mo-sophie-2 | carry_on",
