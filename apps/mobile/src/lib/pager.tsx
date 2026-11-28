@@ -9,14 +9,14 @@ import { Mascot } from "./mascot.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "./ui.tsx";
 
-/** `mascot`: the companion's figure floats in this page's lower left corner (a page with a pinned bar places its own). */
-export type Page = { label: string; dot?: boolean; mascot?: boolean; render: (visible: boolean) => ReactNode };
+/** Pages with a pinned footer can raise the floating mascot by the footer height. */
+export type Page = { label: string; dot?: boolean; mascot?: boolean; mascotBottomOffset?: number; render: (visible: boolean) => ReactNode };
 
 const GoTo = createContext<((page: number) => void) | null>(null);
 /** Inside the pager: a function that turns to a page. Null on a screen opened on its own. */
 export const usePager = () => useContext(GoTo);
 
-/** `companion`: the companion is not a page. Its figure stands at the lower left and a tap opens it as a sheet. */
+/** `companion`: the companion is not a page. Its figure stands at the lower right and a tap opens it as a sheet. */
 export function Pager({ pages, start = 0, companion }: { pages: Page[]; start?: number; companion?: { hasSomething: boolean } }) {
   const ref = useRef<ScrollViewInstance>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -57,7 +57,7 @@ export function Pager({ pages, start = 0, companion }: { pages: Page[]; start?: 
           </ScrollView>
         )}
         {companion && pages[page]?.mascot && (
-          <View style={{ position: "absolute", right: 16, bottom: Math.max(bottom, 12) + 12 }}>
+          <View style={{ position: "absolute", right: 16, bottom: Math.max(bottom, 12) + 12 + (pages[page]?.mascotBottomOffset ?? 0) }}>
             <Mascot size={64} hasSomething={companion.hasSomething} onPress={() => router.push("/companion")} />
           </View>
         )}
