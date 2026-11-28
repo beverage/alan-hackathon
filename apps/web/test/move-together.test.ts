@@ -10,6 +10,7 @@ import { z } from "zod";
 import { setNow, stubProvider } from "@base/core";
 import * as S from "@base/shared";
 import { draftPlan, rankSessions, readFeedback, readIntent, wordMoment, writeNudge, type Candidate } from "../src/server/move-together-ai.ts";
+import { backOff, dropsToAsk, type Proposal } from "../src/server/move-together-backoff.ts";
 import { canSet, decide, type DecideInput } from "../src/server/move-together-delegate.ts";
 import { careLevel, hasHealthWord, momentLine, say } from "../src/server/move-together-words.ts";
 
@@ -227,6 +228,62 @@ describe("move-together delegate: decide() (checks 1 and 3 of companion.md, sect
   });
   it("canSet: only actions that may be raised go to auto", () => {
     expect([canSet("book", "auto"), canSet("pause_week", "auto"), canSet("spend_berries", "auto"), canSet("contact_doctor", "ask")]).toEqual([true, true, false, false]);
+  });
+});
+
+describe("move-together backing off (check 12 of companion.md, one test per row of section 12's table)", () => {
+  let n = 0;
+  const p = (at: string, over: Partial<Proposal> = {}): Proposal => ({
+    id: `p${++n}`, kind: "friend_going", at, activity: "pilates", start: "12:30", status: "accepted", choice: "yes",
+    feeling: null, answeredAt: at, ...over,
+  });
+  const no = (at: string, over: Partial<Proposal> = {}) => p(at, { status: "declined", choice: "not_this_one", ...over });
+
+  it("nothing in her history holds anything back", () => {
+    expect(backOff([p("2026-12-01T09:00:00")], "2026-12-02T09:00:00")).toEqual({ quietUntil: null, silent: false, lessOf: [], askWhy: null, again: null });
+  });
+
+  it("one \"not this one\": no question, that activity drops, nothing new before the next day", () => {
+    const b = backOff([no("2026-12-03T09:00:00", { activity: "walking" })], "2026-12-03T15:00:00");
+    expect([b.quietUntil, b.lessOf, b.askWhy]).toEqual(["2026-12-04T00:00:00", ["walking"], null]);
+    expect(backOff([no("2026-12-03T09:00:00")], "2026-12-04T00:00:00").quietUntil).toBeNull();
+  });
+
+  it("\"not now\": the same proposal may come back once, not before three hours", () => {
+    const later = p("2026-12-02T12:25:00", { id: "mo-1", status: "later", choice: "not_now" });
+    expect(backOff([later], "2026-12-02T13:00:00").again).toEqual({ id: "mo-1", from: "2026-12-02T15:25:00" });
+    expect(backOff([later, p("2026-12-02T15:30:00", { repeatOf: "mo-1", status: "later", choice: "not_now" })], "2026-12-02T16:00:00").again).toBeNull();
+  });
+
+  it("two declines of the same activity or the same hour: ask why once", () => {
+    const two = [no("2026-12-01T09:00:00", { start: "09:00" }), no("2026-12-03T09:00:00", { start: "18:00" })];
+    expect(backOff(two, "2026-12-05T09:00:00").askWhy).toEqual({ activity: "pilates", start: null });
+    const hours = [no("2026-12-01T09:00:00", { activity: "walking" }), no("2026-12-03T09:00:00", { activity: "swimming" })];
+    expect(backOff(hours, "2026-12-05T09:00:00").askWhy).toEqual({ activity: null, start: "12:30" });
+    const asked = [...two, p("2026-12-04T09:00:00", { kind: "two_declines", choice: "bad_time" })];
+    expect(backOff(asked, "2026-12-05T09:00:00").askWhy).toBeNull();
+  });
+
+  it("\"not feeling well\", or a feeling of 4 or lower: quiet for two days", () => {
+    const unwell = p("2026-12-02T13:45:00", { kind: "two_declines", choice: "not_feeling_well" });
+    expect(backOff([unwell], "2026-12-03T09:00:00").quietUntil).toBe("2026-12-04T13:45:00");
+    expect(backOff([p("2026-12-02T13:45:00", { kind: "afterwards", choice: "fine", feeling: 4 })], "2026-12-03T09:00:00").quietUntil).toBe("2026-12-04T13:45:00");
+    expect(backOff([p("2026-12-02T13:45:00", { kind: "afterwards", choice: "fine", feeling: 5 })], "2026-12-03T09:00:00").quietUntil).toBeNull();
+  });
+
+  it("two ignored proposals in a row: silent for seven days, and an answer in between resets it", () => {
+    const ignored = (at: string) => p(at, { status: "ignored", choice: null, answeredAt: null });
+    const b = backOff([ignored("2026-12-03T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00");
+    expect([b.silent, b.quietUntil]).toEqual([true, "2026-12-12T09:00:00"]);
+    expect(backOff([ignored("2026-12-03T09:00:00"), p("2026-12-04T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00").silent).toBe(false);
+    expect(backOff([ignored("2026-12-03T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-12T09:00:00").silent).toBe(false);
+  });
+
+  it("two undone automatic actions of the same kind drop that action back to ask first", () => {
+    const undone = { action: "book" as const, origin: "standing" as const, outcome: "undone" as const };
+    expect(dropsToAsk([undone])).toEqual([]);
+    expect(dropsToAsk([undone, { ...undone, origin: "proposal" }])).toEqual([]);
+    expect(dropsToAsk([undone, undone, { ...undone, action: "move_booking" }])).toEqual(["book"]);
   });
 });
 
