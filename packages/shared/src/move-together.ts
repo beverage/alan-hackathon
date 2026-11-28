@@ -273,6 +273,9 @@ export type MemoryLine = z.infer<typeof MemoryLine>;
 /** One line of the feed (companion.md, section 7). `audience` says who may see it; a route only returns what the
  *  reader may see. Nothing for friends, the pair or a club carries a reason or a health word. */
 export const FeedItem = z.object({
+  actorName: z.string().optional(),
+  activityId: Id.optional(),
+  clubName: z.string().optional(),
   id: Id,
   at: WallTime,
   kind: z.enum([

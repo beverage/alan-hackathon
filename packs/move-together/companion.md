@@ -19,7 +19,7 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00. A tick means mer
 - [x] 9. Outside the plan or beyond the dose is refused and logged (`move-together-act.test.ts`). Step 6 on the phone isn't run yet.
 - [x] 10. Undo restores the state before it (`move-together-act.test.ts`)
 - [x] 11. The agent's booking and a manual one write the same row (`move-together-act.test.ts`)
-- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). Live: `moments()` asks `backOff()` before each card (#56, `move-together-companion.test.ts`), so "not this one", "not now", not feeling well and two ignored proposals hold the cards back; "two undone automatic actions" is live through `act()`. Still unticked: nothing raises the `two_declines` card that `askWhy` asks for, and "says stop" isn't built.
+- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). Live: `moments()` asks `backOff()` before each card (#56, `move-together-companion.test.ts`), so "not this one", "not now", not feeling well and two ignored proposals hold the cards back (cards that came in incognito never count); two declines raise the `two_declines` card once, through `raiseWhy()` after her answer; "two undone automatic actions" is live through `act()`. Still unticked: "says stop" isn't built.
 - [ ] 13. The clock surviving a restart, and the reset, pass (`demo-clock.test.ts`). Still to prove: stepping to the same time twice writes nothing new.
 
 **Order of work of section 12**
