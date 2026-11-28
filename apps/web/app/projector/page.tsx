@@ -1,11 +1,12 @@
 "use client";
 // The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Right: one lane per
-// hero (Sophie, Marc, Léa) with their companion log and check-ins, newest first, and the clock controls; the right
-// arrow key is "Next step". The iOS Simulator runs as its own window beside this one. It shows the companions' logs,
-// so it is the presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
+// hero (Sophie, Marc, Léa) with the card open on their phone, their companion log and check-ins, newest first, and the
+// clock controls; the right arrow key is "Next step". The iOS Simulator runs as its own window beside this one. It
+// shows the companions' cards and logs, so it is the presenters' screen, not a shared club screen.
+// ?demo=empty|here|together shows sample data.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ActionLog, createClient, type ProjectorCurrent } from "@base/shared";
+import { ActionLog, createClient, type Moment, type ProjectorCurrent } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { renderSVG } from "uqr";
 import { dayTime, nextStep, plus, steps } from "@/demo-steps.ts";
@@ -27,7 +28,7 @@ const FONTS =
 const shortTime = (wall: string) =>
   `${new Date(`${wall}Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })} ${wall.slice(11, 16)}`;
 const TINTS = ["var(--avatar-1)", "var(--avatar-2)", "var(--avatar-3)"];
-const TAGS = { companion: "Companion", checkin: "Check-in", together: "Together" } as const;
+const TAGS = { moment: "Card on the phone", companion: "Companion", checkin: "Check-in", together: "Together" } as const;
 
 // The QR leads to the landing page at the root of wherever this screen is served.
 function Landing() {
@@ -93,22 +94,29 @@ function useChime() {
   return { on, enable, play };
 }
 
-// Next step, the time jumps and Reset move the demo clock; the phones and this screen follow within 2 seconds.
-function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnType<typeof useChime> }) {
+// Next step, the time jumps and Reset move the demo clock. The clock here shows a press's own answer at once (onClock),
+// so a press never looks lost; the lanes and the phones follow within 2 seconds.
+function Controls({ clock, onClock, sound }: { clock: string | undefined; onClock: (now: string) => void; sound: ReturnType<typeof useChime> }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const next = clock ? nextStep(clock) : null;
-  const run = useCallback((step: () => Promise<unknown>) => {
-    setBusy(true);
-    setFailed(false);
-    step().then(
-      () => setBusy(false),
-      () => {
-        setBusy(false);
-        setFailed(true);
-      },
-    );
-  }, []);
+  const run = useCallback(
+    (step: () => Promise<{ now: string }>) => {
+      setBusy(true);
+      setFailed(false);
+      step().then(
+        (c) => {
+          onClock(c.now);
+          setBusy(false);
+        },
+        () => {
+          setBusy(false);
+          setFailed(true);
+        },
+      );
+    },
+    [onClock],
+  );
   const goNext = useCallback(() => {
     if (next && !busy) run(() => api.setDemoClock({ now: next.at }));
   }, [next, busy, run]);
@@ -139,7 +147,15 @@ function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnTy
   );
 }
 
-function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (ActionLog | undefined)[]; clock: string | undefined }) {
+type StageProps = {
+  p: ProjectorCurrent | undefined;
+  logs: (ActionLog | undefined)[];
+  cards: (Moment | null | undefined)[];
+  clock: string | undefined;
+  onClock: (now: string) => void;
+};
+
+function Stage({ p, logs, cards, clock, onClock }: StageProps) {
   const sound = useChime();
   const together = p?.together && p.together.names.length >= 2 ? p.together.names.join("|") : null;
   const last = useRef<string | null>(null);
@@ -161,7 +177,7 @@ function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (Act
           <div className={`${s.h} ${s.clock}`}>{clock ? dayTime(clock) : "…"}</div>
           <div className={s.lanes}>
             {HEROES.map((h, i) => {
-              const rows = stream(only(p, h.name), logs[i], 5);
+              const rows = stream(only(p, h.name), logs[i], 5, cards[i]);
               return (
                 <section key={h.id} className={s.lane} aria-label={h.name}>
                   <div className={s.laneHead}>
@@ -183,7 +199,7 @@ function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (Act
               );
             })}
           </div>
-          <Controls clock={clock} sound={sound} />
+          <Controls clock={clock} onClock={onClock} sound={sound} />
           <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>
         </section>
       </div>
@@ -217,12 +233,25 @@ function Live() {
   const { data: sophie } = usePoll(() => api.actions(HEROES[0].id));
   const { data: marc } = usePoll(() => api.actions(HEROES[1].id));
   const { data: lea } = usePoll(() => api.actions(HEROES[2].id));
-  const { data: clock } = usePoll(api.demoClock);
+  // The card open on each hero's phone, so a step shows here too: null once answered, at night and in incognito.
+  const { data: sophieCard } = usePoll(() => api.moment(HEROES[0].id));
+  const { data: marcCard } = usePoll(() => api.moment(HEROES[1].id));
+  const { data: leaCard } = usePoll(() => api.moment(HEROES[2].id));
+  const { data: polled } = usePoll(api.demoClock);
+  // The time a press on this screen was answered with, shown until the polled clock next changes.
+  const [jumped, setJumped] = useState<string | null>(null);
+  useEffect(() => setJumped(null), [polled?.now]);
   const demo = useSearchParams().get("demo");
   const sample = demo === "empty" || demo === "here" || demo === "together" ? demoSamples[demo] : null;
   return (
     <Fitted>
-      <Stage p={sample ?? projector} logs={sample ? [ActionLog.parse(demoLog), undefined, undefined] : [sophie, marc, lea]} clock={clock?.now} />
+      <Stage
+        p={sample ?? projector}
+        logs={sample ? [ActionLog.parse(demoLog), undefined, undefined] : [sophie, marc, lea]}
+        cards={sample ? [] : [sophieCard?.moment, marcCard?.moment, leaCard?.moment]}
+        clock={jumped ?? polled?.now}
+        onClock={setJumped}
+      />
     </Fitted>
   );
 }

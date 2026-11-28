@@ -88,7 +88,7 @@ Checked against `main` after #72, and against the deployed database on 28 Novemb
 3. ~~**Merge PR 65.**~~ Done (see above).
 4. ~~**Phone-to-phone check-in** (beats 2, 4 and 8).~~ Done, and the only way to check in (decision 2026-11-28-1435): one of the pair shows the QR on their Check in screen, the other scans it, and both are checked in to the session they both booked (`method: "friend"`, `check-ins.test.ts`). On stage, Sophie's QR is on the big screen (the simulator) and Marc or Léa scans it. No sticker. The deployed database has the wider `check_in.method` check.
 5. **Make the clock's steps the script's steps.** `apps/web/src/demo-steps.ts` takes them from the moment times in `fixtures/moments.json`. It should list the clock times above, with 13:45 for beat 3. Once PR 65 is in, the moment times already cover beats 1, 3, 4, 6 and 9; the check-ins, the pause, the standing booking and the requests in beats 10 to 12 still need their own steps.
-6. **Check-ins and "together" on the projector** (beats 2, 4 and 8). `/projector` gets them from `GET /api/projector/current`, which still returns a fixture. Until that route is real, the stream shows the companion's lines but not the check-ins.
+6. ~~**Check-ins and "together" on the projector** (beats 2, 4 and 8).~~ Done: `GET /api/projector/current` works out the session open at the clock, who is in and who came together, from the tables. At beat 2 the stream reads "Marc and Sophie showed up together · week 3 · +24 Berries" (12 each, at ×1.2; `move-together-demo-walk.test.ts`).
 
 ## Open
 
