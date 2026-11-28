@@ -1,6 +1,6 @@
 # API route map
 
-Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 53 (32 routes). Shapes are in `packages/shared/src/move-together.ts`, client methods in `packages/shared/src/client.ts`. Update this page when a route changes from stub to real.
+Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 routes). Shapes are in `packages/shared/src/move-together.ts`, client methods in `packages/shared/src/client.ts`. Update this page when a route changes from stub to real.
 
 **Status.** *Real*: reads and writes Postgres. *Part real*: some of it is real, the rest is still a fixture (the note says which). *Stub*: returns a fixture from `packs/move-together/fixtures/`. Every route checks its input and its output against its schema, stubs included. Real routes that keep a fixture for when there is no database say so.
 
