@@ -168,8 +168,25 @@ describe.skipIf(!url)("member speech service", () => {
     expect(next.actions[0]!.sessionId).not.toBe("new-sat");
   });
 
+  it("grounds open conversation in the current message and this member’s activity preferences", async () => {
+    await ask("I like Pilates");
+    const prompts: string[] = [];
+    const model = () => ({ name: "recording", generate: async (req: import("@base/core").ModelRequest) => {
+      expect(req.task).toBe("companion.conversation");
+      prompts.push(req.prompt);
+      return "Would a short break fit between your meetings?";
+    } });
+    for (const text of ["Hello, Mo!", "Marc and I have back-to-back meetings."]) {
+      const reply = await answerSpeech(sql, "sophie", text, model);
+      expect(reply).toMatchObject({ message: "Would a short break fit between your meetings?", actions: [] });
+    }
+    expect(JSON.parse(prompts[1]!)).toMatchObject({ message: "[person] and I have back-to-back meetings.", likedActivities: expect.arrayContaining(["Pilates"]) });
+    expect(prompts[0]).not.toEqual(prompts[1]);
+    expect(await listActions(sql, "sophie", at)).toEqual([]);
+  });
+
   it("answers conversational requests and read-only follow-ups using member data", async () => {
-    // Refuse any model access: none of these member words, contacts or answers may leave the service.
+    // Structured requests stay local; greetings also work when the provider is unavailable.
     const turn = async (text: string, member = "sophie") => (await answerSpeech(sql, member, text, () => { throw new Error("Unexpected model access"); }))!;
     expect((await turn("Hello, Mo!")).message).toContain("I’m Mo");
     expect((await turn("Who are you?")).message).toContain("I’m Mo");
