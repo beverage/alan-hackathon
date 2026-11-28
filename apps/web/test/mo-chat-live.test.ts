@@ -53,6 +53,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
         assert(calls.includes("mo.chat.compose"), "Expected a successful Claude reply-composition call");
         assert.match(member.message, scenario.expect);
         if (scenario.ask === "When is my next session?") assert.doesNotMatch(member.message, /Swimming|18:30|14:30|17:00/);
+        if (scenario.ask === "Suggest something based on my preferences") assert.doesNotMatch(member.message, /Swimming|18:30/);
         assert.equal(member.actions.length, 0);
       } catch (error) {
         failures.push(scenario.ask + " — " + String(error));
