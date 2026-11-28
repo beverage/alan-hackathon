@@ -102,41 +102,9 @@ Delete `data/thryve/`, `data/move-together/` and every table that holds rows der
 
 Mo starts with the current member’s ID, finds the assigned wearable source, and reads its latest snapshot on or before the requested demo day. A source can be imported before it is assigned to a member.
 
-```mermaid
-erDiagram
-    app_user ||--o| member : "has member profile"
-    member |o..o| private_wearable_source : "has assigned source"
-    private_wearable_source ||--o{ private_wearable_context : "has dated snapshots"
+[![Mo’s member-to-wearable joins, columns and keys](../../docs/diagrams/companion-context.svg)](../../docs/diagrams/companion-context.svg)
 
-    app_user {
-        text id PK
-        text name
-        text role "member or staff"
-    }
-    member {
-        text id PK, FK "app_user.id"
-        text role "member or clinician"
-        boolean sharing
-        text code UK "six digits"
-        boolean nudge_friends
-        boolean incognito
-    }
-    private_wearable_source {
-        text source_id PK "uppercase U and four digits"
-        text member_id FK, UK "member.id, nullable"
-    }
-    private_wearable_context {
-        text source_id PK, FK "private_wearable_source.source_id"
-        date demo_day PK
-        date data_through "earlier than demo_day"
-        jsonb metrics "steps, sleep, resting heart rate"
-        jsonb slow_week "status and supporting measurements"
-        text device
-        text age_band
-    }
-```
-
-**PK** = primary key, **FK** = foreign key, **UK** = unique key. Only `private_wearable_source.member_id` is nullable. The two PK fields on the snapshot form **one composite key**: a source has at most one snapshot per demo day.
+[Open the full PostgreSQL diagram](../../docs/diagrams/database-schema.svg) to inspect all tables and foreign keys. Both diagrams are generated from the migrated schema. The pre-commit hook refreshes them when schema inputs change, and CI checks every PR. Run `npm run schema:diagrams` to regenerate them manually.
 
 Deleting an app user also deletes their member profile. Deleting the member clears the wearable assignment and preserves the source history. Deleting the wearable source also deletes its snapshots.
 
