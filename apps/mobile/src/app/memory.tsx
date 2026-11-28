@@ -1,4 +1,5 @@
-// What the companion remembers (companion.md, section 4): one line each, which she can edit and delete.
+// What the companion remembers (companion.md, sections 4 and 13): one line each, newest first, which she can edit
+// and delete.
 // Owner: screens.
 import { useEffect, useState } from "react";
 import type { MemoryLine, MemoryList } from "@base/shared";
@@ -48,7 +49,7 @@ export default function Memory() {
           <Body>Nothing remembered.</Body>
         </Card>
       )}
-      {list?.lines.map((l) =>
+      {[...(list?.lines ?? [])].sort((a, b) => b.at.localeCompare(a.at)).map((l) =>
         editing?.id === l.id ? (
           <Card key={l.id}>
             <Label>{KIND[l.kind]}</Label>

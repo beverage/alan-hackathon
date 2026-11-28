@@ -16,7 +16,7 @@ A hackathon base: an Expo phone app (iPhone), a Next.js web app that holds the A
 4. **The model suggests, plain code checks.** Every model call goes through `extract`, `rank` or `reply` in `@base/core` (timeout 8 s, fallback, schema check). Counts, checks, streaks, money and safety rules are plain code. Fixed sentences (safety lines, refusals) come from a `sentences()` table, never from the model.
 5. **Copy the working slice.** Schema in `packages/shared/src/schemas.ts` → logic in `apps/web/src/server/` → route in `apps/web/app/api/` → client method in `packages/shared/src/client.ts` → screen that polls with `usePoll`. One test per layer. Read `apps/web/src/server/notes.ts` once and imitate it.
 
-**Cutoffs on the day:** after 17:00 no change to API shapes and no mobile app change. A new native module (anything in `apps/mobile` that needs `expo install` of a native package) needs Alex: it means rebuilding and re-cabling three phones.
+**Cutoffs on the day:** at 15:30 the mobile app is locked and goes to Kyrylo for full testing; after that only fixes for what he finds. After 17:00 no change to API shapes and no mobile app change. A new native module (anything in `apps/mobile` that needs `expo install` of a native package) needs Alex: it means rebuilding and re-cabling three phones.
 
 **Decisions** that constrain someone else or reverse a direction get one short file each in `docs/decisions/` (its README has the format). Not every choice: details go in the code. Check the titles there when your work touches someone else's.
 
