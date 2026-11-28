@@ -78,7 +78,17 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       const response = await fetch(apiUrl().replace(/\/$/, "") + "/api/voice/session", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ memberId }), signal: controller.signal,
       });
-      if (!response.ok) throw new Error("Live voice is unavailable. Check your connection and retry.");
+      if (!response.ok) {
+        if (controller.signal.aborted) return;
+        if ((response.status === 404 || response.status >= 500) && mic.supportsOnDeviceRecognition()) {
+          clearTimeout(connecting);
+          listening.current = true;
+          setPhase("Listening");
+          mic.start({ lang: "en-US", continuous: false, interimResults: true, requiresOnDeviceRecognition: true });
+          return;
+        }
+        throw new Error(response.status === 429 ? "Voice is busy. Try again shortly." : "This server could not start live transcription. Check the API address in Settings and retry.");
+      }
       const { token } = await response.json();
       clearTimeout(connecting);
       if (typeof token !== "string" || !token) throw new Error("Couldn’t start live transcription.");

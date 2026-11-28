@@ -113,6 +113,7 @@ export const say = sentences({
   socialStep: "Think of someone you’d like to hear from. You could send a short “I was thinking of you. How’s your week?” If a shared activity sounds better, ask “When could I go with a friend?”",
   mentalAlternative: "If a break feels hard to start, write down one thing that can wait until later. What would you like to put aside for a moment?",
   socialAlternative: "If sending a message feels like a lot, you could start with someone you already see regularly. Would saying hello next time feel manageable?",
+  speechCapabilities: "I can find activities, help you book a session, or check your weekly progress. Try “Help me move more” or ask “How am I doing this week?”",
   introMo: "Hi, I’m Mo, your Alan companion. What’s on your mind today?",
   welcomeMo: "You’re welcome.",
   whichSessionDay: "Which day should I look up for that activity?",
