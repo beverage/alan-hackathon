@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Platform, View } from "react-native";
+import { AppState, Linking, Platform, View } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { setAudioModeAsync, useAudioPlayer, useAudioStream } from "expo-audio";
 import { File, Paths } from "expo-file-system";
@@ -193,7 +193,10 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       waitingForForeground = false;
       clearTimeout(resumeTimer);
       if (granted) listen();
-      else fail("Allow microphone and speech recognition in Settings to talk with Mo.");
+      else {
+        setPhase("Microphone permission needed");
+        setCaption("Allow microphone access in Settings, then open Live voice again.");
+      }
     }
     const app = AppState.addEventListener("change", state => {
       if (state === "active") finishPermission();
@@ -236,10 +239,11 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
       <Muted>{phase}</Muted>
       {phase === "Listening · Gradium" && <Button title="Finish speaking" variant="secondary" onPress={() => { finishRecording.current = true; }} />}
+      {phase === "Microphone permission needed" && <Button title="Open settings" onPress={() => void Linking.openSettings()} />}
       {phase === "Speaking" && <Button title="Interrupt" variant="secondary" onPress={listen} />}
       {phase === "Voice paused" && <Button title={offerGradium ? "Try Gradium" : "Retry"} variant="secondary" onPress={offerGradium ? () => void listenWithRecorder() : listen} />}
       <Button title="End voice" onPress={onClose} />
     </Row>
-    {!!caption && (phase === "Listening" || phase === "Voice paused") && <Muted>{caption}</Muted>}
+    {!!caption && (phase === "Listening" || phase === "Voice paused" || phase === "Microphone permission needed") && <Muted>{caption}</Muted>}
   </View>;
 }
