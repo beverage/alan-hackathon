@@ -7,7 +7,7 @@ import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Body, Button, Card, Muted, Notice, Pill, Problem, Row, Screen, theme } from "../lib/ui.tsx";
+import { Body, Button, Card, Muted, Notice, Problem, Row, Screen, theme } from "../lib/ui.tsx";
 
 export default function Actions() {
   const me = useUser();
@@ -35,8 +35,8 @@ export default function Actions() {
               {longDate(a.at)}, {clock(a.at)}
             </Muted>
             <View style={{ flex: 1 }} />
-            {a.origin === "standing" && <Pill tone="primary">standing booking</Pill>}
-            <Pill tone={a.outcome === "done" ? "good" : "neutral"}>{a.outcome}</Pill>
+            {a.origin === "standing" && <Muted style={{ fontWeight: theme.font.weight.bold, color: theme.color.primary }}>standing booking</Muted>}
+            <Muted style={{ fontWeight: theme.font.weight.bold, color: theme.color.text }}>{a.outcome}</Muted>
           </Row>
           {a.outcome === "done" && a.undoUntil && log.now <= a.undoUntil && (
             <Button title="Undo" variant="secondary" onPress={() => undo(a.id)} style={{ paddingVertical: 12 }} />

@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { Text } from "react-native";
 import { loadApiUrl } from "../lib/api.ts";
 import { loadUser } from "../lib/session.ts";
-import { colors, theme } from "../lib/ui.tsx";
+import { colors } from "../lib/ui.tsx";
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
@@ -37,15 +37,7 @@ export default function RootLayout() {
         <Stack.Screen name="sessions" options={{ title: "Today" }} />
         <Stack.Screen name="confirm" options={{ title: "Your session" }} />
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
-        <Stack.Screen
-          name="together"
-          options={{
-            title: "",
-            headerStyle: { backgroundColor: theme.color.primary },
-            headerTintColor: theme.color.onPrimary,
-            headerRight: () => null,
-          }}
-        />
+        <Stack.Screen name="together" options={{ title: "" }} />
         <Stack.Screen name="companion" options={{ title: "Companion" }} />
         <Stack.Screen name="memory" options={{ title: "What it remembers" }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />

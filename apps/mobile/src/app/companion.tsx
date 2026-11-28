@@ -56,7 +56,7 @@ export default function Companion() {
     return (
       <Screen>
         <Face />
-        <Card style={{ gap: 12 }}>
+        <Card style={[{ gap: 12 }, doctor && { borderColor: theme.color.lineStrong, borderWidth: 2 }]}>
           <Body style={{ fontSize: theme.font.size.lead, fontWeight: theme.font.weight.bold }}>{result.message}</Body>
           {result.help.map((h) => (
             <Body key={h} style={{ fontSize: theme.font.size.lead, fontWeight: theme.font.weight.bold }}>
@@ -118,7 +118,7 @@ export default function Companion() {
             </Pill>
           )}
           {moment.session && (
-            <Pill tone="primary" big>
+            <Pill tone="good" big>
               {`${moment.session.activity} · ${moment.session.start}${moment.friendName ? ` · with ${moment.friendName}` : ""}`}
             </Pill>
           )}
@@ -139,10 +139,12 @@ export default function Companion() {
                       style={({ pressed }) => ({
                         width: 48,
                         height: 48,
-                        borderRadius: 24,
+                        borderRadius: 12,
+                        borderWidth: theme.border.width,
+                        borderColor: on ? c.primary : c.line,
                         alignItems: "center",
                         justifyContent: "center",
-                        backgroundColor: on ? c.primary : c.neutral,
+                        backgroundColor: on ? c.primary : c.surface,
                         opacity: pressed ? 0.75 : 1,
                       })}
                     >
@@ -219,11 +221,12 @@ function Bubble({ children }: { children: ReactNode }) {
   return (
     <View
       style={{
-        backgroundColor: c.surface,
+        backgroundColor: c.good,
+        borderWidth: theme.border.width,
+        borderColor: c.goodLine,
         borderRadius: theme.radius.bubble,
         borderTopLeftRadius: theme.radius.bubbleTail,
         padding: 18,
-        ...theme.shadow.card,
       }}
     >
       <Text style={{ fontSize: theme.font.size.heading, lineHeight: 26, fontWeight: theme.font.weight.semibold, color: c.text }}>{children}</Text>

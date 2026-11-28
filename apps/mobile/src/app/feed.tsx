@@ -7,7 +7,7 @@ import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Body, Card, Heading, Muted, Notice, PauseIcon, Pill, Problem, Row, Screen, theme } from "../lib/ui.tsx";
+import { Body, Card, Heading, Muted, Notice, PauseIcon, Problem, Row, Screen, theme } from "../lib/ui.tsx";
 
 const WHO: Record<FeedItem["audience"], string> = {
   member: "Only you",
@@ -47,7 +47,7 @@ export default function FeedScreen() {
               </Row>
               <Row style={{ justifyContent: "space-between", gap: 8 }}>
                 <Muted>{clock(i.at)}</Muted>
-                <Pill tone={i.audience === "member" ? "primary" : "neutral"}>{WHO[i.audience]}</Pill>
+                <Muted style={{ fontWeight: theme.font.weight.bold, color: theme.color.text }}>{WHO[i.audience]}</Muted>
               </Row>
             </Card>
           </Fragment>
