@@ -1,3 +1,13 @@
 #!/bin/sh
 # Installed by `npm install` (prepare script sets core.hooksPath). Blocks secrets and .env files from commits.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+if ! git diff --cached --quiet -- '*.sql' pack.config.ts scripts/schema-diagrams.mjs package-lock.json; then
+  if ! git diff --quiet -- '*.sql' pack.config.ts scripts/schema-diagrams.mjs package-lock.json; then
+    echo "Stage the schema and generator inputs together before refreshing database diagrams." >&2
+    exit 1
+  fi
+  npm run schema:diagrams
+  git add -- docs/diagrams/companion-context.svg docs/diagrams/database-schema.svg
+fi
 exec node "$(git rev-parse --show-toplevel)/scripts/guard.mjs" --staged
