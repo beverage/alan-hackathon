@@ -32,7 +32,7 @@ const signals = {
 const everyday = new Set(("i me my you your we our not never no don't can't want like prefer would could should can is how what why " +
   "when if with without alone together someone friend neighbour neighbor morning mornings evening week today tomorrow before after " +
   "short gentle walk walking stroll movement exercise hectic rushed busy scattered frazzled calm quiet pause break breathe " +
-  "start ease into manage difficult hard easy try first another instead one more too little time routine help idea better " +
+  "back to meetings meeting work between tasks prefer early late lunch tired energy usually often start ease into manage difficult hard easy try first another instead one more too little time routine help idea better " +
   "next booked class session goals sleep slept steps progress remember enjoying liked enjoyed social mental physical many more times need show up by sunday monday tuesday wednesday thursday friday saturday remaining left").split(" "));
 export function moChatSignals(text: string): string[] {
   const concepts = Object.entries(signals).filter(([, pattern]) => pattern.test(text)).map(([key]) => key);
@@ -83,7 +83,7 @@ const coaching = {
   social: "Offer one low-pressure way the member could connect themselves. Accept that they may prefer to go alone.",
   physical: "Suggest a comfortable small movement the member chooses. No exercise prescription, predicted health effect or obligation.",
 };
-const system = "You are Mo, a private activity and everyday wellbeing companion. Answer the member directly, specifically and warmly. The signals and ordered words are intentionally incomplete: ask if their meaning is unclear. Never reconstruct missing names or private details. You cannot book, change, invite, contact, diagnose, prescribe or promise a health outcome. Local code owns all actions and clinical escalation.";
+const system = "You are Mo, a private activity and everyday wellbeing companion. Answer the member directly, specifically and warmly in one or two short sentences. Introduce yourself naturally for a greeting, acknowledge thanks briefly, and ask at most one useful follow-up. Avoid stock menus and forced encouragement. The signals and ordered words are intentionally incomplete: ask if their meaning is unclear. Never reconstruct missing names or private details. You cannot book, change, invite, contact, diagnose, prescribe or promise a health outcome. Local code owns all actions and clinical escalation.";
 
 // Every nonpublic fact must be a local reference. Reject model-authored claims about actions or medical treatment.
 function renderReply(template: string, facts: string[]) {
