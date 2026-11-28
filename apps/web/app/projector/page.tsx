@@ -136,7 +136,7 @@ function Controls({ clock, onClock, onReset, sound }: ControlsProps) {
   return (
     <div className={s.controls}>
       <button type="button" className={s.control} onClick={goNext} disabled={busy || !next}>
-        {n ? `Next step (${n} of ${steps.length}) →` : "Last step done"}
+        {n ? `Next: step ${n} →` : "Last step done"}
       </button>
       {JUMPS.map((j) => (
         <button key={j.label} type="button" className={s.control} disabled={busy || !clock} onClick={() => clock && run(() => api.setDemoClock({ now: plus(clock, j.minutes) }))}>
