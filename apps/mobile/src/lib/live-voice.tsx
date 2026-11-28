@@ -16,9 +16,12 @@ type Props = {
   onWords: (text: string) => void;
   onReply: (reply: SayResult) => void;
   onClose: () => void;
+  /** Takes what she said before it goes to Mo. True means the screen kept the words (as her answer to an open card),
+   *  so nothing is sent and voice closes. */
+  capture?: (text: string) => boolean;
 };
 
-export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
+export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Props) {
   // Keep the shared iOS audio session alive as playback hands the microphone back to recognition.
   const player = useRef<AudioPlayer | null>(null);
   const playback = useRef<{ remove(): void } | null>(null);
@@ -134,6 +137,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   }
 
   async function turn(text: string) {
+    if (capture?.(text)) return close();
     const owner = new AbortController();
     current.current = owner;
     setPhase("Thinking");

@@ -104,6 +104,14 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     }
   }
 
+  // A card that takes words is open: what she says by voice goes into the message box, as the words of her answer, and
+  // voice closes so she can tap a choice. Without this her spoken words went to Mo as a new message and the card stayed.
+  function wordsForCard(text: string): boolean {
+    if (!moment?.words) return false;
+    setDraft(text);
+    return true;
+  }
+
   // From the keyboard's send key, `typed` is what the field holds: the state can be a keystroke behind.
   async function speak(typed = draft) {
     const text = typed.trim();
@@ -128,7 +136,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
       header={<Face mood={companionMood(moment?.kind, lastReply?.level ?? data?.level)} caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />}
       footer={
         <>
-          {voice && me ? <LiveVoice memberId={me.id} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
+          {voice && me ? <LiveVoice memberId={me.id} capture={wordsForCard} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
             <Input
               value={draft}
               onChangeText={setDraft}
