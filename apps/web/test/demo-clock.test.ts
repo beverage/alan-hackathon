@@ -43,7 +43,7 @@ describe.skipIf(!url)("demo clock and reset (check 7 of companion.md)", () => {
     const [m, m2] = await admin<{ id: string }[]>`select id from member order by id limit 2`;
     const [s] = await admin<{ id: string }[]>`select id from session_instance order by id limit 1`;
     await admin`insert into booking (id, member_id, session_id, created_at, source)
-      values ('b-history', ${m2!.id}, ${s!.id}, '2026-11-25T12:00:00', 'history')`;
+      values ('b-history', ${m2!.id}, ${s!.id}, '2026-11-25T12:00:00', 'history') on conflict (member_id, session_id) do nothing`;
     const before = (await admin`select count(*)::int as n from booking where source = 'history'`)[0]!.n;
     await admin`insert into booking (id, member_id, session_id, created_at) values ('b-app', ${m!.id}, ${s!.id}, '2026-12-04T09:00:00')`;
     await admin`insert into invitation (id, for_member, about_member, session_id, text, at)
@@ -51,7 +51,8 @@ describe.skipIf(!url)("demo clock and reset (check 7 of companion.md)", () => {
 
     const { POST } = await import("../app/api/demo/reset/route.ts");
     expect(await (await POST()).json()).toEqual({ now: "2026-12-02T12:25:00" });
-    expect((await admin`select count(*)::int as n from booking where source = 'app'`)[0]!.n).toBe(0);
+    // The only app booking left is the scripted one the reset puts back: her Thursday swim, which the swap frees.
+    expect(await admin`select member_id, session_id from booking where source = 'app'`).toEqual([{ member_id: "sophie", session_id: "c06-s1@2026-12-03" }]);
     expect((await admin`select count(*)::int as n from invitation`)[0]!.n).toBe(0);
     expect((await admin`select count(*)::int as n from booking where source = 'history'`)[0]!.n).toBe(before);
     expect(before).toBeGreaterThan(0);

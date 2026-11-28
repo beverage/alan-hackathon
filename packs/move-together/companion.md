@@ -163,7 +163,7 @@ No shop, no partner offers, and no placement a club can buy: the ranker uses the
 
 ## 8. The demo, stepped with the clock
 
-The stubs already give these cards and log lines in this order (`fixtures/moments.json`, `fixtures/actions.json`); tests check steps 1, 2, 6 and 7.
+The stubs already give these cards and log lines in this order (`fixtures/moments.json`, `fixtures/actions.json`). `move-together-demo-walk.test.ts` walks steps 1 to 8 through the real routes, stepped with the clock route, then resets and walks them again: the two walks must read the same. **Not yet true:** step 1's "third week". The seed has no check-ins before the demo week, so the pair's streak starts at week 1 (×1.0, ×1.1 next week). The history from the data (T2) would give it.
 
 | Step | Clock | What happens |
 | --- | --- | --- |
@@ -193,6 +193,7 @@ There is no background job: moving the clock is the whole simulation. The phones
 - **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
 - **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
 - **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
+- **The demo's bookings are scripted** in `fixtures/demo-bookings.json`: Marc at Wednesday's 12:30 Pilates and Thursday's swim, Léa at Friday's 17:00 Pilates and her Saturday walk, Marc at the next Wednesday's Pilates (history rows). Sophie's own Thursday swim is an app row, because the swap frees it and `unbook()` frees app rows only. The demo reset puts it back, and turns her incognito and sharing back to the seed's.
 - **The demo's moments are scripted for now:** the seed puts the cards of `fixtures/moments.json` into `private_moment` as history rows, until the triggers and the step's `due()` write them. Answered or not is read from `private_answer` up to `now()`, so stepping back reopens a card and the reset keeps the scripted ones.
 
 ## 9. The toy

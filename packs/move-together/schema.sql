@@ -279,6 +279,9 @@ create table if not exists private_action (
   undo_until text,
   source text not null default 'app' check (source in ('app', 'history'))
 );
+-- The order lines were written in: act() writes several in the same second (booked, then told Marc), and the log
+-- lists them newest first in that order, every time.
+alter table private_action add column if not exists seq bigserial;
 
 -- Her answers, kept as she gave them, with the model's reading of them.
 create table if not exists private_answer (

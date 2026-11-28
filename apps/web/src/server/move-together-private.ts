@@ -250,7 +250,7 @@ export async function findAction(sql: Sql, memberId: string, actionId: string): 
 /** Her log up to `until`, newest first. */
 export async function listActions(sql: Sql, memberId: string, until: string): Promise<LoggedAction[]> {
   const rows = await sql<ActionRow[]>`
-    select * from private_action where member_id = ${memberId} and at <= ${until} order by at desc, id desc`;
+    select * from private_action where member_id = ${memberId} and at <= ${until} order by at desc, seq desc`;
   return rows.map(toAction);
 }
 

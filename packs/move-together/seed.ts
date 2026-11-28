@@ -26,6 +26,8 @@ type Timetable = {
   }[];
 };
 
+type ScriptedBooking = { memberId: string; sessionId: string; createdAt: string; source: "app" | "history" };
+
 type ScriptedMoment = {
   id: string; memberId: string; kind: string; at: string; text: string; session: { id: string } | null;
   friendName: string | null; action: string | null; replaces: { id: string; friendName: string | null } | null;
@@ -155,6 +157,15 @@ export async function seed(sql: Sql): Promise<void> {
       ${sql.json(plan.activityTypes as never)}, ${sql.json(plan.restDays)}, ${plan.approvedBy}, ${plan.approvedAt})
     on conflict (id) do nothing`;
 
+  // The demo's bookings, scripted (companion.md, section 8): Marc at Wednesday's Pilates, Thursday's swim, Léa back on
+  // Friday, her Saturday walk, Marc at the next Wednesday's. Sophie's own Thursday swim is an app row, since the
+  // companion may free it (unbook frees app rows only); the demo reset puts it back from the same file.
+  const bookings = JSON.parse(await readFile(join(here, "fixtures/demo-bookings.json"), "utf8")) as ScriptedBooking[];
+  for (const b of bookings)
+    await sql`insert into booking (id, member_id, session_id, created_at, source)
+      values (${`bk-${b.memberId}-${b.sessionId}`}, ${b.memberId}, ${b.sessionId}, ${b.createdAt}, ${b.source})
+      on conflict (member_id, session_id) do nothing`;
+
   // Her calendar, in the private store. History, so the demo reset keeps it.
   for (const b of busyWeek)
     for (const week of [demoWeek, nextWeek])
@@ -198,11 +209,6 @@ export async function seed(sql: Sql): Promise<void> {
       replaces_session_id = excluded.replaces_session_id, replaces_friend_id = excluded.replaces_friend_id,
       choices = excluded.choices, feeling = excluded.feeling, words = excluded.words`;
   }
-
-  // Marc is booked on Wednesday's 12:30 Pilates (data/move-together/cast.md: his data shows effort there), so the
-  // slow-start pick finds him for Sophie's demo step 1 (slowStartPick in the private module).
-  await sql`insert into booking (id, member_id, session_id, created_at, source)
-    values ('bk-marc-c08-s2', 'marc', 'c08-s2@2026-12-02', '2026-11-30T19:00:00', 'history') on conflict (id) do nothing`;
 
   // T2: history goes here. Server data: bookings, check-ins, pauses, ledger, fair play. The private store (private_*):
   // her profile, wearable days, signals, the companion's moments, her answers and memory.
