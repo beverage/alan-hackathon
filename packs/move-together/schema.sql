@@ -213,6 +213,24 @@ create table if not exists private_morning_agenda (
   enabled_at text not null
 );
 
+-- Chosen by the member. A report is one explicit completion per calendar day.
+create table if not exists private_wellbeing_goal (
+  member_id text not null references member(id) on delete cascade,
+  kind text not null check (kind in ('mental', 'social')),
+  action text not null check (length(action) between 1 and 100),
+  target integer not null check (target between 1 and 7),
+  set_at text not null,
+  primary key (member_id, kind)
+);
+create table if not exists private_goal_report (
+  member_id text not null,
+  kind text not null,
+  day text not null,
+  reported_at text not null,
+  primary key (member_id, kind, day),
+  foreign key (member_id, kind) references private_wellbeing_goal(member_id, kind) on delete cascade
+);
+
 -- Wearable days. Dates already shifted by 364 days; rows after the demo clock exist, so filter by now().
 create table if not exists private_wearable_day (
   member_id text not null references member(id) on delete cascade,
