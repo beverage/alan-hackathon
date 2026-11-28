@@ -1,0 +1,35 @@
+/* The landing page. Colours and fonts follow the club screen (projector.module.css) and the phone's theme. */
+.page {
+  --bg: #f6f5fb;
+  --surface: #ffffff;
+  --primary: #4b4ded;
+  --on-primary: #ffffff;
+  --on-primary-soft: #dcd9ff;
+  --text: #1b1a3a;
+  --text-secondary: #5d5b78;
+  --line: #e4e2f0;
+  --tint: #ecebff;
+  --font-display: "Plus Jakarta Sans", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  max-width: 1120px;
+  padding: clamp(20px, 4vw, 56px);
+  font-family: var(--font-body);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(24px, 4vw, 48px);
+}
+.h { font-family: var(--font-display); }
+.band { background: var(--primary); color: var(--on-primary); border-radius: 24px; padding: 20px 28px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+.wordmark { font-size: clamp(24px, 3vw, 34px); font-weight: 800; }
+.tag { color: var(--on-primary-soft); font-size: 16px; }
+.headline { margin: 0; font-size: clamp(30px, 4.4vw, 56px); font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; max-width: 22ch; }
+.lede { margin: -12px 0 0; font-size: clamp(18px, 2vw, 24px); line-height: 1.45; color: var(--text-secondary); max-width: 40ch; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+.num { width: 40px; height: 40px; border-radius: 50%; background: var(--tint); color: var(--primary); display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+.stepTitle { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.2; }
+.stepBody { margin: 0; color: var(--text-secondary); font-size: 17px; line-height: 1.5; }
+.team { margin: 0; font-size: 16px; color: var(--text-secondary); }
+.disclaimer { margin: 0; background: var(--tint); border-radius: 14px; padding: 16px 20px; font-size: 16px; color: var(--text); }
