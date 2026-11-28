@@ -9,6 +9,7 @@ import { Text, View } from "react-native";
 import { meetFriend } from "../lib/friends.ts";
 import { NOTICE, friendCode } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { playScanSound } from "../lib/sound.ts";
 import { Button, Card, Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
 export default function Scan() {
@@ -46,6 +47,7 @@ export default function Scan() {
             if (scanned !== null) return;
             setScanned(data);
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            playScanSound();
             const code = friendCode(data);
             if (code) void friendScanned(code);
           }}
