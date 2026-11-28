@@ -46,6 +46,9 @@ export const say = sentences({
   logTold: "Told {friend}: {message}",
   logStanding: "Booked {activity}, {day} {start}, as your standing booking.",
   logUndone: "Undone: {line}",
+  // "What I may do for you": a standing booking (companion.md, section 12).
+  standingLabel: "Every {day}: {activity} at {start} with {friend}",
+  standingLabelAlone: "Every {day}: {activity} at {start}",
   // Lines of "What I remember" (companion.md, section 13). Only she reads them.
   memoryLikesActivity: "You like {activity}",
   memoryNotActivity: "{activity} isn't for you",
