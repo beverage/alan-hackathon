@@ -109,17 +109,24 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     }
   }
 
-  // The choice her words answer the open card with: the one she names; on a card that takes words, else the neutral
-  // one ("It was fine"), else the first, so what she says or types is always kept with the card.
-  function choiceFor(text: string) {
-    if (!moment) return null;
-    return spokenChoice(text, moment.choices, moment.words) ?? (moment.words ? moment.choices.find(c => c.id === "fine") ?? moment.choices[0] ?? null : null);
+  // The choice her words answer the open card with. A choice she names outright is taken at once; otherwise the server
+  // reads what she meant (one model call, checked in plain code). On a card that takes words her words are always kept:
+  // if neither finds a choice, under the neutral one ("It was fine"), else the first. A server without the route, or
+  // one that fails, counts as no choice found.
+  async function choiceFor(text: string) {
+    if (!me || !moment) return null;
+    const { choices, words } = moment;
+    const named = spokenChoice(text, choices);
+    if (named) return named;
+    const read = await api().pickChoice(me.id, { text, choices: choices.map(({ id, label }) => ({ id, label })) }).catch(() => null);
+    return choices.find(c => c.id === read?.choice) ?? spokenChoice(text, choices, words)
+      ?? (words ? choices.find(c => c.id === "fine") ?? choices[0] ?? null : null);
   }
 
   // A card is open and she answers by voice: her words answer it, as a tap would. On a card with choices only, words
-  // that name none go to Mo as a message, and the card stays.
-  function wordsForCard(text: string): boolean {
-    const choice = choiceFor(text);
+  // that mean none of them go to Mo as a message, and the card stays.
+  async function wordsForCard(text: string): Promise<boolean> {
+    const choice = await choiceFor(text);
     if (choice) void answer(choice, text);
     return !!choice;
   }
@@ -130,8 +137,12 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     if (!me || !text || busy) return;
     // A card that takes words is open: Send answers it with her words, so they are kept ("back stiff" sent to Mo got a
     // reply but no gentler session).
-    const choice = moment?.words ? choiceFor(text) : null;
-    if (choice) return answer(choice, text);
+    if (moment?.words) {
+      setBusy("say");
+      const choice = await choiceFor(text);
+      setBusy(null);
+      if (choice) return answer(choice, text);
+    }
     setDraft("");
     add({ mine: true, text });
     setBusy("say");

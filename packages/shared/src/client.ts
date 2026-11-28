@@ -41,6 +41,8 @@ import {
   SetPauseReason,
   PauseReasonSet,
   WeekPause,
+  PickChoice,
+  PickedChoice,
 } from "./move-together.ts";
 
 export class ApiCallError extends Error {
@@ -93,6 +95,8 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     moment: (id: string) => call(CurrentMoment, `/api/members/${enc(id)}/moment`),
     answerMoment: (id: string, input: AnswerMoment) =>
       call(AnswerResult, `/api/members/${enc(id)}/answers`, json("POST", AnswerMoment.parse(input))),
+    pickChoice: (id: string, input: PickChoice) =>
+      call(PickedChoice, `/api/members/${enc(id)}/choice`, json("POST", PickChoice.parse(input))),
     memory: (id: string) => call(MemoryList, `/api/members/${enc(id)}/memory`),
     updateMemoryLine: (id: string, lineId: string, input: UpdateMemoryLine) =>
       call(MemoryList, `/api/members/${enc(id)}/memory/${enc(lineId)}`, json("PATCH", UpdateMemoryLine.parse(input))),

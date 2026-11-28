@@ -18,7 +18,7 @@ type Props = {
   onClose: () => void;
   /** Takes what she said before it goes to Mo. True means the screen kept the words (as her answer to an open card),
    *  so nothing is sent and voice closes. */
-  capture?: (text: string) => boolean;
+  capture?: (text: string) => boolean | Promise<boolean>;
 };
 
 export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Props) {
@@ -156,7 +156,9 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
   }
 
   async function turn(text: string) {
-    if (capture?.(text)) return close();
+    setPhase("Thinking");
+    if (await capture?.(text)) return close();
+    if (!active.current) return;
     const owner = new AbortController();
     current.current = owner;
     setPhase("Thinking");
