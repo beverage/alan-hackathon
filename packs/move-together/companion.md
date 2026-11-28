@@ -4,11 +4,11 @@ Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45
 
 ## Where it stands
 
-Checked against `main` at 331293f, 28 Nov at 13:35. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
+Checked against `main` at 0d80d63 (after #53), 28 Nov at 14:00. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
 
 **Checks of section 10**
 
-- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). The triggers in section 4's table aren't plain code yet: the due moments still come from `fixtures/moments.json`.
+- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). Her moments come from the private store and stop once answered (#52), but they are scripted in the seed: the triggers in section 4's table aren't plain code yet.
 - [ ] 2. Stepping the clock gives the cards in order: this passes on the stubs (`move-together.test.ts`). It's left unticked because `due(A, B)` writes only standing bookings so far, not moments.
 - [x] 3. A red flag gives the doctor line and no proposal (`move-together.test.ts`, `move-together-act.test.ts` step 7)
 - [x] 4. No friend, club or clinician route reaches the private store (`move-together.test.ts`)
@@ -41,7 +41,7 @@ Checked against `main` at 331293f, 28 Nov at 13:35. A tick means merged with a t
 - [ ] (2) `remember` runs on a yes, a decline and a check-in (#38). Still to do: `memoryAllows()` isn't called before ranking.
 - [x] (3) `GET memory` from the store, and delete (#38)
 - [x] (4) The "bad time" and "not for me" answers move the weights (`move-together-memory.test.ts`). The weights only reach proposals with (2).
-- [ ] (5) The Thryve days and `slow_week` from the store (open: #44, #51)
+- [ ] (5) Her wearable snapshots are in the store, and `say` answers her questions from them (#51, decision 2026-11-28-1331). Still to do: `moments()` raising `slow_start` from the snapshot's `slow_week`.
 
 **Checks of section 13**
 
@@ -61,7 +61,6 @@ Checked against `main` at 331293f, 28 Nov at 13:35. A tick means merged with a t
 - [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
 - [ ] Section 14: not started
 
-Not merged yet: pause reasons (#49), and Mo's wearable context (#44, #51).
 
 ## 1. What changed
 
