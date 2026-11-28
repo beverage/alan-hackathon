@@ -6,10 +6,6 @@ export const last: { booking: BookingCreated | null; checkIn: CheckInResult | nu
 
 export const NOTICE = "A hackathon prototype with made-up data. Not a product, not medical advice.";
 
-/** The same words as say("companionLimits") on the server, shown on the companion card. */
-export const COMPANION_LIMITS =
-  "The companion never names a condition, never interprets a symptom, never mentions medication and never changes your plan.";
-
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -38,8 +34,9 @@ export function names(list: string[]): string {
 /** 0 → "Free", 12 → "12 €". */
 export const price = (eur: number) => (eur === 0 ? "Free" : `${eur} €`);
 
-/** The link a member's QR carries: <web address>/f/<their 6-digit code>. */
-export const friendLink = (base: string, code: string) => `${base.replace(/\/+$/, "")}/f/${code}`;
+/** The link a member's QR carries: <the app's scheme>://f/<their 6-digit code>. It is a link into the app, not a web
+ *  address, so the iPhone camera opens the app on the f/[code] screen; the in-app scanner reads the code from it. */
+export const friendLink = (scheme: string, code: string) => `${scheme}://f/${code}`;
 
 /** A friend's QR carries a link ending in /f/<6 digits>. Returns the code, or null for any other code. */
 export function friendCode(scanned: string): string | null {

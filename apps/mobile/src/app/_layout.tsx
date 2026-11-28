@@ -48,6 +48,7 @@ export default function RootLayout() {
         <Stack.Screen name="notes/index" options={{ title: "Notes" }} />
         <Stack.Screen name="notes/[id]" options={{ title: "Note" }} />
         <Stack.Screen name="scan" options={{ title: "Scan" }} />
+        <Stack.Screen name="f/[code]" options={{ title: "A friend's code" }} />
         <Stack.Screen name="record" options={{ title: "Hold to talk" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="home" options={{ title: "Move Together" }} />
@@ -57,10 +58,10 @@ export default function RootLayout() {
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
         <Stack.Screen name="together" options={{ title: "" }} />
         <Stack.Screen name="companion" options={{ title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1], sheetGrabberVisible: true, sheetExpandsWhenScrolledToEdge: true }} />
-        <Stack.Screen name="memory" options={{ title: "What it remembers", ...sheet }} />
+        <Stack.Screen name="memory" options={{ title: "Memory", ...sheet }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />
-        <Stack.Screen name="actions" options={{ title: "What I did for you", ...sheet }} />
-        <Stack.Screen name="mandate" options={{ title: "What I may do for you", ...sheet }} />
+        <Stack.Screen name="actions" options={{ title: "Actions", ...sheet }} />
+        <Stack.Screen name="mandate" options={{ title: "Permissions", ...sheet }} />
         <Stack.Screen name="profile" options={{ title: "Profile" }} />
       </Stack>
     </PrivateStepsProvider>

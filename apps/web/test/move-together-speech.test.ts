@@ -4,7 +4,7 @@ import { SayResult } from "@base/shared";
 import { POST } from "../app/api/members/[id]/say/route.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, seed } from "../../../db/run.ts";
-import { bookingCommand } from "../src/server/move-together-speech.ts";
+import { answerSpeech, bookingCommand } from "../src/server/move-together-speech.ts";
 import { listActions, recall, setMandate } from "../src/server/move-together-private.ts";
 
 import { openInvitations } from "../src/server/move-together-invitations.ts";
@@ -137,6 +137,35 @@ describe.skipIf(!url)("member speech service", () => {
     expect(next.actions[0]!.sessionId).not.toBe("new-sat");
   });
 
+  it("answers conversational requests and read-only follow-ups using member data", async () => {
+    // Refuse any model access: none of these member words, contacts or answers may leave the service.
+    const turn = async (text: string, member = "sophie") => (await answerSpeech(sql, member, text, () => { throw new Error("Unexpected model access"); }))!;
+    expect((await turn("Hello, Mo!")).message).toContain("I’m Mo");
+    expect((await turn("Who are you?")).message).toContain("I’m Mo");
+    expect((await turn("When is my next session?")).message).toContain("no matching upcoming booking");
+    await sql`insert into booking (id, member_id, session_id, created_at) values
+      ('future', 'sophie', 'c08-s2@2026-12-09', '2026-12-01T09:00:00'),
+      ('closer', 'sophie', 'c08-s2@2026-12-02', '2026-12-01T09:00:00')`;
+    const next = await turn("What's my next class?");
+    expect(next.message).toMatch(/2026-12-02 at 12:30.*Pilates/);
+    expect(next.message).not.toContain("2026-12-09");
+    expect((await turn("What should I do if I feel lonely?")).message).toContain("hear from");
+    expect((await turn("Another idea?", "lea")).message).toContain("What would you like");
+    expect((await turn("Another idea?")).message).toContain("saying hello");
+    expect((await turn("I’m feeling overwhelmed")).message).toContain("one minute");
+    setNow("2026-12-02T13:00:00");
+    expect((await turn("Tell me more")).message).toContain("What would you like");
+    expect((await turn("Can you help me get some exercise today?")).message).toContain("weekly target");
+    expect((await turn("Why did you suggest Pilates?")).message).toMatch(/Pilates.*space.*approved plan/s);
+    expect((await turn("Why did you suggest it?")).message).toContain("Which activity");
+    expect((await turn("Book pilots on Friday at five")).message).toMatch(/Did you mean Pilates on friday.*five AM or PM/i);
+    const lookedUp = await turn("Friday");
+    expect(lookedUp.message).toMatch(/2026-12-04.*Pilates/);
+    expect(lookedUp.actions).toEqual([]);
+    expect((await turn("And what about tomorrow?")).message).not.toMatch(/2026-12-04|Book Pilates/);
+    expect(await listActions(sql, "sophie", "2026-12-02T13:00:00")).toEqual([]);
+  });
+
   it("gives everyday guidance without acting or storing a goal, and honors a doctor hold", async () => {
     expect((await ask("What can you do?")).message).toContain("Help me move more");
     expect((await ask("How can I improve my mental health today?")).message).toContain("one minute");
@@ -146,6 +175,14 @@ describe.skipIf(!url)("member speech service", () => {
     await ask("My leg is weaker");
     expect((await ask("Help me unwind")).level).toBe("see_doctor");
     expect((await ask("Help me move more")).message).not.toContain("available to book");
+  });
+
+  it("answers preference questions using this member’s current memory", async () => {
+    await ask("I like Pilates");
+    const read = await ask("What preferences have you remembered?");
+    expect(read.message).toContain("You like Pilates");
+    expect(read.actions).toEqual([]);
+    expect((await ask("Tell me your preference")).message).toContain("you enjoy");
   });
 
   it("offers only available sessions, and resolves simultaneous sessions by venue", async () => {

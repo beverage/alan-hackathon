@@ -1,15 +1,13 @@
-// QR scanner. QR codes carry a link, so a phone without the app lands on the landing page; in the app, the link's
-// path is shown. Move Together: a friend's /f/<code> link (the QR on their Check in screen or Profile) checks you both
-// in when you both booked a session open now, and otherwise adds them as a friend. There is no venue sticker.
+// QR scanner. What was scanned is shown. Move Together: a friend's f/<code> link (the QR on their Check in screen or
+// Profile) checks you both in when you both booked a session open now, and otherwise adds them as a friend. The same
+// link opens the app from the iPhone camera, on the f/[code] screen. There is no venue sticker.
 import { useState } from "react";
 import { router } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { Text, View } from "react-native";
-import { ApiCallError } from "@base/shared";
-import { api } from "../lib/api.ts";
-import { addFriendByCode } from "../lib/friends.ts";
-import { NOTICE, friendCode, last } from "../lib/move-together.ts";
+import { meetFriend } from "../lib/friends.ts";
+import { NOTICE, friendCode } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Button, Card, Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
@@ -21,14 +19,9 @@ export default function Scan() {
 
   async function friendScanned(code: string) {
     if (!me) return setFriendSaid("Choose who this phone is first, then scan again.");
-    try {
-      last.checkIn = await api().checkIn({ memberId: me.id, method: "friend", code });
-      return router.replace("/together");
-    } catch (e) {
-      // 409: no session you both booked is open now, so the scan adds a friend instead.
-      if (!(e instanceof ApiCallError && e.status === 409)) return setFriendSaid((e as Error).message);
-    }
-    setFriendSaid((await addFriendByCode(me.id, code)).said);
+    const said = await meetFriend(me.id, code);
+    if (said === null) return router.replace("/together");
+    setFriendSaid(said);
   }
 
   if (!permission) return null;
