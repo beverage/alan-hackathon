@@ -118,6 +118,17 @@ describe.skipIf(!url)("member speech service", () => {
     await sql`update plan set status = 'draft' where member_id = 'sophie'`;
     expect((await ask("What's my goal?")).message).toContain("don’t have an approved");
   });
+  it("uses the selected profile for identity and keeps a booking capability question read-only", async () => {
+    for (const [id, name] of [["sophie", "Sophie"], ["marc", "Marc"]] as const) {
+      const identity = await answerSpeech(sql, id, "Hey Mo, do you know who I am?", () => { throw new Error("unexpected model call"); });
+      expect(identity?.message).toContain(name + "’s profile");
+      expect(identity?.actions).toEqual([]);
+    }
+    const help = await ask("Can you book me a class?");
+    expect(help.message).toContain("for you, Sophie");
+    expect(help.actions).toEqual([]);
+    expect(await listActions(sql, "sophie", at)).toEqual([]);
+  });
   it("reports her own schedule and visible friend options, and only books an unambiguous request", async () => {
     expect((await ask("What have I booked this week?"))?.message).toContain("no matching upcoming booking");
     const question = await ask("When is Pilates on Friday?");
@@ -126,7 +137,7 @@ describe.skipIf(!url)("member speech service", () => {
     const choose = await ask("Can you book me Pilates on Friday?");
     expect(choose?.message).toContain("Which session");
     expect(await listActions(sql, "sophie", at)).toEqual([]);
-    const booked = await ask("Book Pilates on Friday at 17:00");
+    const booked = await ask("Can you book me a Pilates class on Friday at 17:00?");
     expect(booked?.actions).toMatchObject([{ action: "book", outcome: "done", sessionId: "c08-s3@2026-12-04" }]);
     expect((await ask("Do I have Pilates Friday?"))?.message).toContain("17:00");
     await sql`update member set sharing = false where id = 'marc'`;
