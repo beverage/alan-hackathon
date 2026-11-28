@@ -504,7 +504,7 @@ export async function logAction(sql: QuerySql, a: LoggedAction): Promise<void> {
       ${a.sessionId}, ${a.at}, ${a.undoUntil})`;
 }
 
-export async function findAction(sql: Sql, memberId: string, actionId: string): Promise<LoggedAction | null> {
+export async function findAction(sql: QuerySql, memberId: string, actionId: string): Promise<LoggedAction | null> {
   const [row] = await sql<ActionRow[]>`select * from private_action where id = ${actionId} and member_id = ${memberId}`;
   return row ? toAction(row) : null;
 }
@@ -516,7 +516,7 @@ export async function listActions(sql: QuerySql, memberId: string, until: string
   return rows.map(toAction);
 }
 
-export async function markUndone(sql: Sql, actionId: string, text: string): Promise<void> {
+export async function markUndone(sql: QuerySql, actionId: string, text: string): Promise<void> {
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
 }
 
@@ -573,7 +573,7 @@ export async function sessionFacts(sql: Sql, sessionId: string): Promise<{ activ
 
 /** What the companion remembers about her at `now`: the lines for her screen, and the weights plain code reads.
  *  A check-in up to `now` counts too: her activity, and each friend who checked in to the same session. */
-export async function recall(sql: Sql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
+export async function recall(sql: QuerySql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
   const stored = await sql<{ kind: MemoryRow["kind"]; key: string; weight: string; text: string; at: string; forgets: boolean }[]>`
     select kind, key, weight, text, at, forgets from private_memory where member_id = ${memberId} and at <= ${now}`;
   const checkIns = await sql<{ at: string; activity: string; friends: string[] }[]>`
