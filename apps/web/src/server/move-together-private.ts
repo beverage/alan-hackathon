@@ -24,6 +24,8 @@ export const PRIVATE_TABLES = [
   "private_mandate",
   "private_action",
   "private_busy",
+  "private_wearable_source",
+  "private_wearable_context",
 ] as const;
 
 /** Her level for an action: her row in the mandate, else the default. A standing booking makes `book` auto for its

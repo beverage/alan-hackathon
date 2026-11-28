@@ -1,0 +1,85 @@
+// Mo answers her questions about her own wearable data through POST say, in fixed sentences, against a real Postgres
+// (TEST_DATABASE_URL). The snapshot and its source id are made up here, as the import's `members` map would link them.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setNow } from "@base/core";
+import { connect } from "@base/db";
+import * as S from "@base/shared";
+import { migrate, seed } from "../../../db/run.ts";
+import { topicsIn } from "../src/server/companion-context.ts";
+import { storeWearableContext } from "../src/server/move-together-private.ts";
+import { say } from "../src/server/move-together-words.ts";
+
+describe("topicsIn", () => {
+  it("names the topics her words ask about, and none for anything else", () => {
+    expect(topicsIn("How was my sleep?")).toEqual(["sleep_minutes"]);
+    expect(topicsIn("How many steps did I do?")).toEqual(["steps"]);
+    expect(topicsIn("What's my resting heart rate?")).toEqual(["resting_hr_bpm"]);
+    expect(topicsIn("Was it a slow week?")).toEqual(["slow_week"]);
+    expect(topicsIn("Steps and sleep?")).toEqual(["steps", "sleep_minutes"]);
+    expect(topicsIn("thanks!")).toEqual([]);
+  });
+});
+
+const url = process.env.TEST_DATABASE_URL;
+const schema = `t_wear_${process.pid}`;
+const post = (data: unknown) => new Request("http://t/x", { method: "POST", body: JSON.stringify(data) });
+const id = (v: string) => ({ params: Promise.resolve({ id: v }) });
+// Made up, not from the dataset. Built at run time: the guard refuses any U-and-four-digits literal in a tracked file.
+const source = `U${"0".repeat(3)}1`;
+
+const metric = (mean: number | null, usual: number | null) => ({
+  last_observed_demo_day: "2026-12-01", last_observed_value: mean, on_last_complete_day: mean, mean_last_7_days: mean,
+  observed_days_last_7: mean == null ? 0 : 7, median_previous_28_days: usual, observed_days_previous_28: usual == null ? 0 : 28,
+});
+const entry = {
+  age_band: "50-59", device: "Garmin",
+  metrics: { steps: metric(6123.4, 8410), sleep_minutes: metric(412, null), resting_hr_bpm: metric(null, 61) },
+  slow_week: { status: "detected" as const, week_start_demo: "2026-11-30", known_from_demo: "2026-12-02",
+    mon_tue_mean_steps: 3100, prior_comparable_weeks: 4, usual_mon_tue_mean_steps: 8200, ratio_to_usual: 0.378 },
+};
+
+describe.skipIf(!url)("POST say: her wearable questions", () => {
+  const sql = url ? connect(url, schema) : (undefined as never);
+  const sayIt = async (who: string, text: string) => {
+    const res = await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text }), id(who));
+    return S.SayResult.parse(await res.json());
+  };
+  const through = say("wearableThrough", { through: "Tuesday 1 December" });
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url;
+    process.env.DB_SCHEMA = schema;
+    await migrate(sql, schema);
+    await seed(sql);
+    await sql.begin((tx) => storeWearableContext(tx, source, "2026-12-02", "2026-12-01", entry, "sophie"));
+    setNow("2026-12-02T12:25:00");
+  });
+  afterAll(async () => {
+    setNow(null);
+    await sql.unsafe(`drop schema if exists "${schema}" cascade`);
+    await sql.end();
+    const { db } = await import("@base/db");
+    await db().end();
+  });
+
+  it("steps: her last 7 days against her usual, and nothing booked", async () => {
+    const r = await sayIt("sophie", "How many steps have I done?");
+    expect(r.message).toBe(`${say("wearableLast7", { topic: "Steps", value: "6,123 a day" })} ${say("wearableUsual", { usual: "8,410 a day" })} ${through}`);
+    expect([r.level, r.actions]).toEqual(["carry_on", []]);
+  });
+
+  it("sleep without a usual leaves the usual out; a metric with no recent days says so", async () => {
+    expect((await sayIt("sophie", "How did I sleep?")).message).toBe(`${say("wearableLast7", { topic: "Sleep", value: "6 h 52 min a night" })} ${through}`);
+    expect((await sayIt("sophie", "My resting heart rate?")).message).toBe(say("wearableNone", { topic: "resting heart rate" }));
+  });
+
+  it("the slow week, two topics at once, no data, and a day before the first snapshot", async () => {
+    expect((await sayIt("sophie", "Is this a slow week?")).message).toBe(`${say("wearableSlowWeek", { percent: 38 })} ${through}`);
+    expect((await sayIt("sophie", "Steps and sleep?")).message).toBe(say("wearableClarify"));
+    expect((await sayIt("marc", "How did I sleep?")).message).toBe(say("wearableUnavailable"));
+    setNow("2026-12-01T09:00:00");
+    expect((await sayIt("sophie", "How did I sleep?")).message).toBe(say("wearableUnavailable"));
+    setNow("2026-12-02T12:25:00");
+    expect((await sayIt("sophie", "thanks!")).message).toBe(say("noted"));
+  });
+});

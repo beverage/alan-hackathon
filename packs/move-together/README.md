@@ -119,3 +119,5 @@ node --env-file-if-exists=.env scripts/companion-context.ts sophie 2026-12-02 "H
 ```
 
 A server-side companion can call `lookupForQuestion(sql, provider, memberKey, asOfDay, question)` in `apps/web/src/server/companion-context.ts`. Bind the member key to a trusted session and the day to the demo clock. An explicit tool call can use `readCompanionContext` with one of `steps`, `sleep_minutes`, `resting_hr_bpm`, or `slow_week`. The result includes the snapshot date, coverage and evidence when present. A missing member or future-only snapshot returns unavailable. Include this table in post-event data deletion.
+
+**In the app today:** `POST /api/members/[id]/say` answers a question that names steps, sleep, heart rate or a slow week with `wearableAnswer()`: plain code and the fixed `wearable*` sentences in `move-together-words.ts`, no model call. `db:reset` drops the snapshots and the links, so run the import again after a reset, with a `members` map in the snapshot (sophie, marc and lea to their sources in `data/move-together/cast.md`). Source ids stay out of tracked files: the guard refuses them.

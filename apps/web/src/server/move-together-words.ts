@@ -38,6 +38,16 @@ export const say = sentences({
   "moment.standing_offer": "Shall I just book {activity} with {friend} every week from now on? You can undo each one.",
   booked: "Booked. See you at {start}.",
   noted: "Thanks, noted.",
+  // Her own wearable numbers, only to her, never interpreted (companion-context.ts).
+  wearableLast7: "{topic}: {value} on average over your last 7 days.",
+  wearableUsual: "Your usual is {usual}.",
+  wearableThrough: "From your device, up to {through}. I don't interpret these numbers.",
+  wearableNone: "Your device has no {topic} from the last 7 days.",
+  wearableUnavailable: "I don't have any data from your device.",
+  wearableClarify: "Do you mean your steps, your sleep, your resting heart rate or a slow week?",
+  wearableSlowWeek: "Your steps on Monday and Tuesday were about {percent}% of your usual.",
+  wearableNoSlowWeek: "Your week started as usual.",
+  wearableSlowWeekUnknown: "There isn't enough data from your device to compare this week.",
   // What act() tells another person: fixed, no reason, never the model's words (companion.md, section 12).
   tellFriendJoining: "{member} is joining you at {activity}, {day} {start}.",
   tellFriendCantMake: "{member} can't make {activity} on {day}.",
