@@ -3,16 +3,21 @@
 // below. Changing the look is a change to `theme` only. Current values: the original Move Together design
 // (indigo on soft lilac), see ~/alan-hack/design/design-digest.md. The system font is used on purpose (no font files).
 import { portraitFor } from "./social-art.ts";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Image,
+  Keyboard,
+  LayoutAnimation,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type KeyboardEvent,
   type PressableProps,
+  type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
@@ -22,51 +27,59 @@ import {
 // ── Theme ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const color = {
-    // Style B from design/stylegallery.html ("Alan, friendlier"), on Alan's palette (design/alan-palette.md), with
+    // Colour Fields (28 Nov, chosen by Alex through impeccable's direction round; contract in
+    // .impeccable/surfaces/): flat colour with no outlines, a pale lilac ground, plum ink, each friend a field of the
+    // colour behind their portrait, one yellow for the action capsule. Indigo stays the companion's colour and the links'.
+    // Before it: style B from design/stylegallery.html ("Alan, friendlier"), on Alan's palette (design/alan-palette.md), with
     // Kyrylo's changes of 28 Nov: no pink or red fills, teal pastel where B had pink and yellow, orange pastel for
     // the pairs, an indigo celebration with a tilted Berries sticker, Alan indigo on Check in.
-    bg: "#FFFFFF", // screen background (Alan grey0)
+    bg: "#F6F3FC", // screen background: pale lilac ground
     surface: "#FFFFFF", // cards, sheets, inputs
-    surfaceAlt: "#F5F8FE", // faint panels (grey50)
+    surfaceAlt: "#ECE6F8", // faint panels
     primary: "#5C59F3", // Alan indigo500: main buttons, links, the celebration
     primaryPressed: "#2F33A8", // indigo700
     onPrimary: "#FFFFFF",
     onPrimarySoft: "#D6DBFF", // secondary text on primary (indigo100)
-    primaryTint: "#F0F3FF", // notes, chips (indigo50)
+    primaryTint: "#EAE4F7", // notes, chips
     primaryTintStrong: "#D6DBFF", // indigo100
-    text: "#282830", // grey900
-    textSecondary: "#464754", // grey800
-    textTertiary: "#656779", // grey700
-    chipText: "#282830",
-    neutral: "#F5F8FE", // the paused chip, segmented tracks
-    line: "#D6DBFF", // card and input borders (B: 1.5px indigo100)
-    lineStrong: "#282830", // the outline of secondary buttons and switches
+    text: "#2E2440", // plum ink
+    textSecondary: "#544A6B", // grey800
+    textTertiary: "#6F6689", // grey700
+    chipText: "#2E2440",
+    neutral: "#ECE6F8", // the paused chip, segmented tracks
+    line: "#DDD4F0", // input borders, hairlines
+    lineStrong: "#2E2440", // the outline of secondary buttons and switches
     good: "#D2F4F1", // teal100: "inside your plan", invitations, Berries
     goodLine: "#81DFD7", // teal300
     onGood: "#124548", // teal900
     streak: "#FFF3E5", // orange50: a pair's streak ("Going together")
     streakLine: "#FFE1C5", // orange100
     onStreak: "#282830",
-    berries: "#D2F4F1", // teal100 (B's yellow, swapped for teal)
-    onBerries: "#124548",
-    berry: "#2AA79C", // teal500: the berry drawing
-    berryLight: "#81DFD7", // teal300
-    berryStem: "#124548", // teal900
-    sticker: "#D2F4F1", // the tilted Berries sticker on "You showed up together"
-    stickerEdge: "#2AA79C",
+    berries: "#FFE14D", // the Berries capsule: the action yellow
+    onBerries: "#2E2440",
+    berry: "#7A4FD0", // the berry drawing
+    berryLight: "#A98BEA", // teal300
+    berryStem: "#2E7D5B", // teal900
+    sticker: "#FFE14D", // the tilted Berries sticker on "You showed up together"
+    stickerEdge: "#2E2440",
     dark: "#5C59F3", // the camera panel on Check in (indigo500, chosen over a pale variant)
     darkRaised: "#8C99FA", // indigo300
     onDark: "#FFFFFF",
     onDarkSoft: "#D6DBFF",
     dot: "#FF9D00", // "the companion has something to say" (Alan yellow700: warm, never red)
     recording: "#FF9D00", // the hold-to-talk button while it records
-    shadow: "#282830",
+    shadow: "#2E2440",
     primaryShadow: "#5C59F3",
-    /** Avatar discs, picked by name so a person keeps the same colour everywhere. No pink. */
+    action: "#FFE14D", // the one action capsule on a page
+    actionPressed: "#F0CC1F",
+    onAction: "#2E2440",
+    /** A person's field: the colour behind their portrait. Sophie sage, Marc peach, Léa lilac. */
+    fields: { sophie: "#BFD9C4", marc: "#F6B98A", lea: "#C9B8EE" } as Record<string, string | undefined>,
+    /** Avatar discs and fields for everyone else, picked by name so a person keeps the same colour everywhere. */
     avatars: [
-      { bg: "#8C99FA", fg: "#0C0A66" },
-      { bg: "#81DFD7", fg: "#124548" },
-      { bg: "#FFBD7A", fg: "#282830" },
+      { bg: "#C9B8EE", fg: "#2E2440" },
+      { bg: "#BFD9C4", fg: "#2E2440" },
+      { bg: "#F6B98A", fg: "#2E2440" },
     ],
 } as const;
 
@@ -78,9 +91,9 @@ export const theme = {
     size: { display: 30, hero: 26, title: 24, lead: 17, heading: 18, body: 16, small: 14, meta: 13, tiny: 12, big: 22, number: 44 },
     weight: { regular: "400", medium: "500", semibold: "600", bold: "700", heavy: "800" } as const,
   },
-  radius: { bubble: 22, bubbleTail: 6, hero: 24, card: 24, button: 20, buttonSmall: 20, tile: 24, note: 18, input: 16, pill: 999 },
+  radius: { bubble: 24, bubbleTail: 8, hero: 28, card: 28, button: 999, buttonSmall: 999, tile: 28, note: 22, input: 27, pill: 999 },
   space: { screen: 20, section: 18, card: 16, gap: 10, tight: 6 },
-  /** B draws with borders, not shadows. */
+  /** Outlines are for controls only (inputs, the quiet button); fields and cards are flat colour with none. */
   border: { width: 1.5 },
   shadow: {
     card: {},
@@ -97,16 +110,57 @@ export const colors = { bg: c.bg, fg: c.text, muted: c.textSecondary, accent: c.
 
 // ── Layout ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function Screen({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "primary" }) {
-  return (
+/** `footer` stays at the foot of the screen and rides above the keyboard: the companion's message box, Home's check-in. */
+export function Screen({
+  children,
+  tone = "plain",
+  footer,
+  follow = false,
+}: {
+  children: ReactNode;
+  tone?: "plain" | "primary";
+  footer?: ReactNode;
+  /** A chat: keep the newest line in view, and a drag puts the keyboard away. */
+  follow?: boolean;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const body = (
     <ScrollView
+      ref={scroll}
       style={[s.screen, tone === "primary" && { backgroundColor: c.primary }]}
       contentContainerStyle={s.content}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode={follow ? "interactive" : "none"}
+      onContentSizeChange={follow ? () => scroll.current?.scrollToEnd() : undefined}
     >
       {children}
     </ScrollView>
   );
+  if (!footer) return body;
+  return (
+    <View style={s.screen}>
+      {body}
+      <Footer>{footer}</Footer>
+    </View>
+  );
+}
+
+function Footer({ children }: { children: ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    // Move with the keyboard, on its own curve, instead of jumping.
+    const follow = (e: KeyboardEvent, height: number) => {
+      if (e.duration) LayoutAnimation.configureNext(LayoutAnimation.create(e.duration, LayoutAnimation.Types.keyboard, LayoutAnimation.Properties.opacity));
+      setKeyboard(height);
+    };
+    const subs = [
+      Keyboard.addListener("keyboardWillShow", (e) => follow(e, e.endCoordinates.height)),
+      Keyboard.addListener("keyboardWillHide", (e) => follow(e, 0)),
+    ];
+    return () => subs.forEach((x) => x.remove());
+  }, []);
+  return <View style={[s.footer, { paddingBottom: keyboard ? keyboard + 8 : Math.max(bottom, 12) }]}>{children}</View>;
 }
 
 export function Card({
@@ -182,7 +236,14 @@ export const Problem = ({ children }: { children: ReactNode }) => (
 
 type ButtonVariant = "primary" | "secondary" | "text" | "onPrimary";
 
-export function Button({ title, variant = "primary", style, ...rest }: PressableProps & { title: string; variant?: ButtonVariant; style?: StyleProp<ViewStyle> }) {
+/** A `title`, or an icon as its child (then give it an `accessibilityLabel`). */
+export function Button({
+  title,
+  children,
+  variant = "primary",
+  style,
+  ...rest
+}: PressableProps & { title?: string; children?: ReactNode; variant?: ButtonVariant; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -190,13 +251,13 @@ export function Button({ title, variant = "primary", style, ...rest }: Pressable
       style={({ pressed }) => [
         s.button,
         buttonTone[variant],
-        pressed && variant === "primary" && { backgroundColor: c.primaryPressed },
+        pressed && variant === "primary" && { backgroundColor: c.actionPressed },
         pressed && variant !== "primary" && { opacity: 0.7 },
         rest.disabled && { opacity: 0.45 },
         style,
       ]}
     >
-      <Text style={[s.buttonText, buttonTextTone[variant]]}>{title}</Text>
+      {children ?? <Text style={[s.buttonText, buttonTextTone[variant]]}>{title}</Text>}
     </Pressable>
   );
 }
@@ -267,6 +328,15 @@ export function Berries({ amount, plus = false, big = false, caption }: { amount
   );
 }
 
+/** "More": three discs in a row. */
+export const MoreIcon = ({ color = c.text }: { color?: string }) => (
+  <View style={{ flexDirection: "row", gap: 4 }}>
+    {[0, 1, 2].map((i) => (
+      <View key={i} style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: color }} />
+    ))}
+  </View>
+);
+
 /** Paused: two bars, never a broken flame. */
 export const PauseIcon = ({ color = c.textSecondary }: { color?: string }) => (
   <View style={{ flexDirection: "row", gap: 3 }}>
@@ -275,7 +345,18 @@ export const PauseIcon = ({ color = c.textSecondary }: { color?: string }) => (
   </View>
 );
 
-/** A coloured disc with an initial. */
+/** The colour of a person's field: the ground of their portrait, or one picked by name. */
+export function fieldFor(name: string): string {
+  const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return c.fields[key] ?? c.avatars[hash(name) % c.avatars.length]!.bg;
+}
+
+/** "Go on": a chevron drawn from two borders. */
+export const ChevronIcon = ({ color = c.text }: { color?: string }) => (
+  <View style={{ width: 11, height: 11, borderTopWidth: 3, borderRightWidth: 3, borderColor: color, borderRadius: 1, transform: [{ rotate: "45deg" }], marginRight: 4 }} />
+);
+
+/** A portrait, or a coloured disc with an initial. */
 export function Avatar({ name, size = 40, ring = false }: { name: string; size?: number; ring?: boolean }) {
   const portrait = portraitFor(name);
   if (portrait) return (
@@ -405,11 +486,10 @@ function hash(t: string) {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   content: { padding: theme.space.screen, paddingBottom: 40, gap: theme.space.section },
+  footer: { paddingHorizontal: theme.space.screen, paddingTop: 8, backgroundColor: c.bg },
   card: {
     backgroundColor: c.surface,
     borderRadius: theme.radius.card,
-    borderWidth: theme.border.width,
-    borderColor: c.line,
     padding: theme.space.card,
     gap: theme.space.gap,
     ...theme.shadow.card,
@@ -433,6 +513,8 @@ const s = StyleSheet.create({
     paddingVertical: 14,
     fontSize: f.size.body,
     color: c.text,
+    // Beside a button in a Row, the input is as tall as the button.
+    alignSelf: "stretch",
   },
   pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", borderRadius: theme.radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
   pillText: { fontFamily: f.family, fontSize: f.size.meta, fontWeight: f.weight.bold, flexShrink: 1 },
@@ -452,14 +534,14 @@ const cardTone = StyleSheet.create({
 });
 
 const buttonTone = StyleSheet.create({
-  primary: { backgroundColor: c.primary, ...theme.shadow.button },
+  primary: { backgroundColor: c.action, ...theme.shadow.button },
   secondary: { backgroundColor: c.surface, borderRadius: theme.radius.buttonSmall, borderWidth: theme.border.width, borderColor: c.lineStrong },
   text: { backgroundColor: "transparent", paddingVertical: 10 },
   onPrimary: { backgroundColor: c.onPrimary },
 });
 
 const buttonTextTone = StyleSheet.create({
-  primary: { color: c.onPrimary },
+  primary: { color: c.onAction },
   secondary: { color: c.text, fontWeight: f.weight.bold },
   text: { color: c.primary, fontWeight: f.weight.bold },
   onPrimary: { color: c.primary },

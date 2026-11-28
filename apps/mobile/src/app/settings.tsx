@@ -1,6 +1,7 @@
 // Settings: the build label, "check for update now", and the API address (for a tunnel or a hotspot).
 import { useState } from "react";
 import Constants from "expo-constants";
+import { router } from "expo-router";
 import * as Updates from "expo-updates";
 import { Text, TextInput } from "react-native";
 import { api, apiUrl, setApiUrl } from "../lib/api.ts";
@@ -61,7 +62,12 @@ export default function Settings() {
         <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 10 }} />
       </Card>
       <Button title="Save and test the API" onPress={testApi} />
-      {me && <Button title={`Stop acting as ${me.name}`} onPress={() => setUser(null)} />}
+      {me && <Button title={`Stop acting as ${me.name}`} onPress={() => {
+            setUser(null);
+            // Home has no back button any more: return to the picker.
+            if (router.canDismiss()) router.dismissAll();
+          }}
+        />}
       {status && <Muted>{status}</Muted>}
       <Notice>{NOTICE}</Notice>
     </Screen>
