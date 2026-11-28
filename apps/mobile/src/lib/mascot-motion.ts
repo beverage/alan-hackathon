@@ -11,11 +11,11 @@ const REST: Pose = { bob: 0, tilt: 0, sx: 1, sy: 1 };
 const squash = (k: number): Pose => ({ sx: 1 + k, sy: 1 - k });
 
 export const MOOD_MOTION: Record<MascotMood, MotionStep[] | null> = {
-  // breathes with a squash and a stretch, then tilts its head to one side now and then
+  // a breath you barely see, then tilts its head to one side now and then
   idle: [
-    { to: { sx: 0.96, sy: 1.06 }, ms: 1100, ease: "sine" },
-    { to: { sx: 1.03, sy: 0.97 }, ms: 1100, ease: "sine" },
-    { to: { sx: 0.96, sy: 1.06 }, ms: 1100, ease: "sine" },
+    { to: { sx: 0.99, sy: 1.015 }, ms: 1100, ease: "sine" },
+    { to: { sx: 1.005, sy: 0.995 }, ms: 1100, ease: "sine" },
+    { to: { sx: 0.99, sy: 1.015 }, ms: 1100, ease: "sine" },
     { to: { sx: 1, sy: 1 }, ms: 900, ease: "sine" },
     { to: { tilt: 8 }, ms: 450, ease: "sine" },
     { pause: 700 },
@@ -31,12 +31,12 @@ export const MOOD_MOTION: Record<MascotMood, MotionStep[] | null> = {
     { to: { sx: 0.94, sy: 1.08, bob: -0.14, tilt: 3 }, ms: 150, ease: "up" },
     { to: { sx: 1, sy: 1, bob: 0, tilt: 0 }, ms: 130, ease: "down" },
   ],
-  // breathes heavily, rocks from side to side and sinks a little
+  // breathes heavily with a slight squash, rocks from side to side and sinks a little
   tired: [
-    { to: { ...squash(0.08), bob: 0.04, tilt: 7 }, ms: 950, ease: "sine" },
-    { to: { sx: 0.98, sy: 1.04, bob: 0, tilt: 0 }, ms: 800, ease: "sine" },
-    { to: { ...squash(0.08), bob: 0.04, tilt: -7 }, ms: 950, ease: "sine" },
-    { to: { sx: 0.98, sy: 1.04, bob: 0, tilt: 0 }, ms: 800, ease: "sine" },
+    { to: { ...squash(0.02), bob: 0.04, tilt: 7 }, ms: 950, ease: "sine" },
+    { to: { sx: 0.995, sy: 1.01, bob: 0, tilt: 0 }, ms: 800, ease: "sine" },
+    { to: { ...squash(0.02), bob: 0.04, tilt: -7 }, ms: 950, ease: "sine" },
+    { to: { sx: 0.995, sy: 1.01, bob: 0, tilt: 0 }, ms: 800, ease: "sine" },
     { to: REST, ms: 300, ease: "sine" },
   ],
   // a slow, deep breath; the "z"s above its head are drawn by mascot.tsx
