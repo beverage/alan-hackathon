@@ -23,6 +23,10 @@ const SPORTY: Pictures = {
   card: require("../../assets/images/mascot/mascot-sporty.png"),
   corner: require("../../assets/images/mascot/mascot-sporty-small.png"),
 };
+const TIRED: Pictures = {
+  card: require("../../assets/images/mascot/mascot-tired.png"),
+  corner: require("../../assets/images/mascot/mascot-tired-small.png"),
+};
 const CALM: Pictures = {
   card: require("../../assets/images/mascot/mascot-calm.png"),
   corner: require("../../assets/images/mascot/mascot-calm-small.png"),
@@ -30,7 +34,7 @@ const CALM: Pictures = {
 export const MASCOT_PICTURES: Record<MascotMood, Pictures> = {
   idle: IDLE,
   sporty: SPORTY,
-  tired: IDLE,
+  tired: TIRED,
   resting: IDLE,
   happy: HAPPY,
   calm: CALM,
