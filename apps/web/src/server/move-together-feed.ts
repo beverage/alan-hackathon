@@ -50,9 +50,13 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
       from check_in x join check_in theirs on theirs.session_id = x.session_id
       join (${friends}) fr on fr.id = theirs.member_id ${session}
       where x.member_id = ${me} and x.shared and theirs.shared and greatest(x.at, theirs.at) <= ${now}`,
-    // A pause shows from its Monday. Hers is one line; a friend's is a line for the pair.
-    sql<{ member_id: string; week: string; friend: string | null }[]>`
-      select p.member_id, p.week, fr.name as friend from pause p left join (${friends}) fr on fr.id = p.member_id
+    // A pause shows from its Monday, and it's over the next Monday unless that week is paused too. Hers is one line;
+    // a friend's is a line for the pair.
+    sql<{ member_id: string; week: string; next: string; next_paused: boolean; friend: string | null }[]>`
+      select p.member_id, p.week, n.next, fr.name as friend,
+        exists (select 1 from pause q where q.member_id = p.member_id and q.week = n.next) as next_paused
+      from pause p cross join lateral (select to_char(p.week::date + 7, 'YYYY-MM-DD') as next) n
+      left join (${friends}) fr on fr.id = p.member_id
       where (p.member_id = ${me} or fr.id is not null) and p.week || 'T00:00:00' <= ${now}`,
     sql<Ledger[]>`select id, at, kind, multiplier, amount from ledger_entry where member_id = ${me} and at <= ${now}`,
     sql<{ id: string; at: string; text: string }[]>`
@@ -78,6 +82,13 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
         ? { id: `fd-ps-${r.member_id}-${r.week}`, at: `${r.week}T00:00:00`, kind: "streak_paused", audience: "friends", text: say("feedYouPaused") }
         : { id: `fd-ps-${r.member_id}-${r.week}`, at: `${r.week}T00:00:00`, kind: "streak_paused", audience: "pair", text: say("feedPaused", { friend: r.friend! }) },
     ),
+    ...paused
+      .filter((r) => !r.next_paused && `${r.next}T00:00:00` <= now)
+      .map((r): FeedItem =>
+        r.member_id === me
+          ? { id: `fd-rs-${r.member_id}-${r.next}`, at: `${r.next}T00:00:00`, kind: "streak_resumed", audience: "friends", text: say("feedYouResumed") }
+          : { id: `fd-rs-${r.member_id}-${r.next}`, at: `${r.next}T00:00:00`, kind: "streak_resumed", audience: "pair", text: say("feedResumed", { friend: r.friend! }) },
+      ),
     ...ledger.map(berries).filter((i): i is FeedItem => i !== null),
     ...invited.map((r): FeedItem => ({ id: `fd-in-${r.id}`, at: r.at, kind: "invitation", audience: "involved", text: r.text })),
     ...spoken.map((r): FeedItem => ({ id: `fd-co-${r.id}`, at: r.at, kind: "companion", audience: "member", text: r.text })),

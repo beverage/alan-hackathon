@@ -86,6 +86,21 @@ describe.skipIf(!url)("move-together feed", () => {
     ]);
   });
 
+  it("a streak is on again the Monday after a pause, not while the next week is paused too", async () => {
+    const resumed = async () => (await lines("sophie")).filter(([k]) => k === "streak_resumed");
+    expect(await resumed()).toEqual([]); // Léa's week isn't over
+    setNow("2026-12-07T09:00:00");
+    expect(await resumed()).toEqual([["streak_resumed", "pair", "Your streak with Léa is on again"]]);
+
+    await sql`insert into pause (member_id, week, set_by) values ('lea', '2026-12-07', 'member'), ('sophie', '2026-12-07', 'member')`;
+    expect(await resumed()).toEqual([]);
+    setNow("2026-12-14T08:00:00");
+    expect(await resumed()).toEqual([
+      ["streak_resumed", "pair", "Your streak with Léa is on again"],
+      ["streak_resumed", "friends", "Your streaks are on again"],
+    ]);
+  });
+
   it("nothing for friends or the pair carries a health word; an unknown member is a 404", async () => {
     for (const m of ["sophie", "marc", "lea"])
       for (const i of (await feedOf(m)).items.filter((i) => i.audience !== "member")) expect([i.text, hasHealthWord(i.text)]).toEqual([i.text, false]);
