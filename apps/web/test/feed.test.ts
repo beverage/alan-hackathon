@@ -30,6 +30,7 @@ describe.skipIf(!url)("move-together feed", () => {
   beforeEach(async () => {
     setNow("2026-12-02T13:45:00");
     for (const t of ["booking", "check_in", "pause", "ledger_entry", "invitation", "private_moment"]) await sql`delete from ${sql(t)}`;
+    await sql`delete from friendship where source = 'app'`;
     await sql`update member set sharing = true, incognito = false`;
     // Marc books and both check in together; Léa checks in alone the day before; Sophie earns Berries.
     await sql`insert into booking (id, member_id, session_id, created_at) values
@@ -115,6 +116,20 @@ describe.skipIf(!url)("move-together feed", () => {
     } finally {
       await sql`update session_pattern set added_at = null where id = 'c08-s3'`;
     }
+  });
+
+  it("a newcomer: her welcome, and a line for her friends only, from the moment she joins", async () => {
+    const joined = async (m: string) => (await lines(m)).filter(([k]) => k === "newcomer");
+    await sql`insert into friendship (a, b, since, source) values ('nadia', 'sophie', '2026-12-03', 'app') on conflict do nothing`;
+    setNow("2026-12-03T17:59:00");
+    expect(await joined("sophie")).toEqual([]);
+    expect(await joined("nadia")).toEqual([]);
+    setNow("2026-12-03T18:00:00");
+    expect(await joined("sophie")).toEqual([["newcomer", "involved", "Nadia just joined Move Together"]]);
+    expect(await joined("nadia")).toEqual([["newcomer", "involved", "Welcome to Move Together"]]);
+    expect(await joined("marc")).toEqual([]); // not her friend
+    await sql`update member set incognito = true where id = 'nadia'`;
+    expect(await joined("sophie")).toEqual([]);
   });
 
   it("nothing for friends or the pair carries a health word; an unknown member is a 404", async () => {

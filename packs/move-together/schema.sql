@@ -24,6 +24,8 @@ create table if not exists member (
 );
 alter table member add column if not exists nudge_friends boolean not null default false;
 alter table member add column if not exists incognito boolean not null default false;
+-- When a newcomer joined (the feed, companion.md section 7). Null: a member from before the demo.
+alter table member add column if not exists joined_at text;
 alter table member drop column if exists source, drop column if exists gender, drop column if exists age_band,
   drop column if exists device, drop column if exists cluster, drop column if exists usual_steps,
   drop column if exists resting_hr, drop column if exists effort_low, drop column if exists effort_high;
