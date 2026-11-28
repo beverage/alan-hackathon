@@ -6,7 +6,7 @@
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Pressable, Text, View } from "react-native";
 import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
@@ -84,6 +84,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
   return (
     <Screen
       follow
+      header={<Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />}
       footer={
         <>
           {voice && me ? <LiveVoice memberId={me.id} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
@@ -108,7 +109,6 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
       }
     >
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
-      <Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
 
       {data && !moment && thread.length === 0 && <Bubble>Ask me about your week, or tell me which session to book.</Bubble>}
 
@@ -237,15 +237,25 @@ function Reply({ reply }: { reply: AnswerResult | SayResult }) {
 
 /** The companion's face: the toy, still (no dot, no button). */
 function Face({ caption }: { caption?: string }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <Row style={{ gap: 12 }}>
-      <Mascot hasSomething={false} size={64} />
-      <View style={{ flex: 1 }}>
-        <Body style={{ fontWeight: theme.font.weight.heavy }}>Mo</Body>
-        {caption && <Muted>{caption}</Muted>}
-      </View>
-      <Button title="Mo settings" variant="text" accessibilityHint="View Mo’s memory, actions and permissions" onPress={openMenu} />
-    </Row>
+    <View style={{ gap: 6, paddingHorizontal: theme.space.screen, paddingVertical: 6 }}>
+      <Row style={{ gap: 12 }}>
+        <Mascot hasSomething={false} size={64} />
+        <View style={{ flex: 1 }}>
+          <Body style={{ fontWeight: theme.font.weight.heavy }}>Mo</Body>
+          {caption && <Muted>{caption}</Muted>}
+        </View>
+        <Button title="Mo settings" variant="text" accessibilityState={{ expanded }} accessibilityHint="Shows or hides Memory, Actions and Permissions"
+          onPress={() => setExpanded(value => !value)} />
+      </Row>
+      {expanded && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {MENU.map(([title, href]) => <Button key={href} title={title} variant="secondary" onPress={() => {
+          setExpanded(false);
+          router.push(href);
+        }} />)}
+      </View>}
+    </View>
   );
 }
 
@@ -274,18 +284,3 @@ const MENU = [
   ["Actions", "/actions"],
   ["Permissions", "/mandate"],
 ] as const;
-
-function openMenu() {
-  // Android has no action sheet: its alert holds exactly these three choices, and a tap outside puts it away.
-  if (Platform.OS !== "ios") {
-    Alert.alert("Mo", undefined, MENU.map(([text, href]) => ({ text, onPress: () => router.push(href) })), { cancelable: true });
-    return;
-  }
-  ActionSheetIOS.showActionSheetWithOptions(
-    { title: "Mo", options: [...MENU.map(([label]) => label), "Cancel"], cancelButtonIndex: MENU.length },
-    (i) => {
-      const item = MENU[i];
-      if (item) router.push(item[1]);
-    },
-  );
-}
