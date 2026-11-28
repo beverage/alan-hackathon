@@ -4,7 +4,7 @@ import { candidatesFor } from "./move-together-sessions.ts";
 import { weekOf } from "./move-together-game.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { companionMember, moments } from "./move-together-companion.ts";
-import { dueAgendaPreferences, latestCare, mandateLevel, recall, saveDueAgenda } from "./move-together-private.ts";
+import { dueAgendaPreferences, latestCare, mandateLevel, recall, saveDueAgenda, wellbeingGoals } from "./move-together-private.ts";
 import { say } from "./move-together-words.ts";
 
 async function optionsToday(sql: Sql, memberId: string, at: string): Promise<string[]> {
@@ -23,7 +23,18 @@ async function optionsToday(sql: Sql, memberId: string, at: string): Promise<str
   return [say("agendaOptions"), ...options.map(s => say("agendaOption", { activity: s.label, start: s.start, area: s.area }))];
 }
 
-export async function morningSummary(sql: Sql, memberId: string, at: string) {
+/** Render one member-chosen action at read time so editing or removing it applies to an already delivered agenda. */
+export async function wellbeingStep(sql: Sql, memberId: string, at: string): Promise<string | null> {
+  const goals = await wellbeingGoals(sql, memberId, at);
+  if (!goals.length || goals.some(g => g.doneToday)) return null;
+  const open = goals.filter(g => g.completed < g.target);
+  if (!open.length || await latestCare(sql, memberId, at) === "see_doctor" || await mandateLevel(sql, memberId, "propose") === "never") return null;
+  const alternate = Math.floor(Date.parse(at.slice(0, 10)) / 86400000) % 2 === 0 ? "mental" : "social";
+  const chosen = open.find(g => g.kind === alternate) ?? open[0]!;
+  return say(chosen.kind === "mental" ? "agendaMentalGoal" : "agendaSocialGoal", { action: chosen.action });
+}
+
+export async function morningSummary(sql: Sql, memberId: string, at: string, scheduled = false) {
   const progress = await weeklyProgress(sql, memberId, at);
   const bookings = await sql<{ date: string; start: string; activity: string; area: string }[]>`
     select s.date, s.start, t.label as activity, s.area from booking b
@@ -35,7 +46,10 @@ export async function morningSummary(sql: Sql, memberId: string, at: string) {
   if (bookings.length > slots.length) slots.push(say("agendaMore", { count: bookings.length - slots.length }));
   const options = !slots.length && progress?.personalised && progress.doneThisWeek < progress.weeklyDose
     ? await optionsToday(sql, memberId, at) : [];
-  return { useful: !!progress?.personalised || bookings.length > 0, text: [goal, ...(slots.length ? slots : [say("speechNothingBookedToday")]), ...options].join("\n") };
+  const step = await wellbeingStep(sql, memberId, at);
+  const lines = [goal, ...(slots.length ? slots : [say("speechNothingBookedToday")]), ...options];
+  if (step && !scheduled) lines.push(step);
+  return { useful: !!progress?.personalised || bookings.length > 0 || !!step, text: lines.join("\n") };
 }
 
 /** A request to see the agenda once leaves its recurrence alone. Only explicit commands change it. */
@@ -52,7 +66,7 @@ export async function dueMorningAgendas(sql: Sql, from: string, to: string) {
     if (await latestCare(sql, member_id, to) === "see_doctor" || await mandateLevel(sql, member_id, "propose") === "never") continue;
     const member = await companionMember(sql, member_id, to);
     if (moments(member, to)) continue;
-    const summary = await morningSummary(sql, member_id, to);
+    const summary = await morningSummary(sql, member_id, to, true);
     if (!summary.useful) continue;
     const card: Moment = {
       id: `morning-agenda/${member_id}/${day}`, memberId: member_id, kind: "tomorrow", at, text: summary.text,

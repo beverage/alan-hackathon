@@ -78,6 +78,8 @@ export const say = sentences({
   agendaTimeRange: "Choose a morning time from 08:00 through 11:59.",
   agendaOptions: "Options you might enjoy today, available to book:",
   agendaOption: "• {activity} at {start} in {area}",
+  agendaMentalGoal: 'Your mental goal is “{action}”. One small start, if you’d like, is to set aside a quiet minute today. Afterward you can say “I completed my mental goal today”.',
+  agendaSocialGoal: 'Your social goal is “{action}”. If it helps, you could jot down something you’d like to say. Afterward you can say “I completed my social goal today”.',
   agendaMore: "You also have {count} more booked today.",
   speechGoal: "Your approved weekly target is {dose}. You have checked in to {done} so far this week.",
   speechNoGoal: "You don’t have an approved weekly activity target yet.",
