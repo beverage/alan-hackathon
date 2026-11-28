@@ -1,0 +1,71 @@
+{
+  "memberId": "sophie",
+  "entries": [
+    {
+      "action": "propose",
+      "level": "auto",
+      "canRaise": false,
+      "standing": null
+    },
+    {
+      "action": "book",
+      "level": "ask",
+      "canRaise": true,
+      "standing": null
+    },
+    {
+      "action": "tell_friend",
+      "level": "auto",
+      "canRaise": false,
+      "standing": null
+    },
+    {
+      "action": "invite_friend",
+      "level": "ask",
+      "canRaise": false,
+      "standing": null
+    },
+    {
+      "action": "move_booking",
+      "level": "ask",
+      "canRaise": true,
+      "standing": null
+    },
+    {
+      "action": "release_spot",
+      "level": "ask",
+      "canRaise": false,
+      "standing": null
+    },
+    {
+      "action": "swap_gentler",
+      "level": "ask",
+      "canRaise": false,
+      "standing": null
+    },
+    {
+      "action": "pause_week",
+      "level": "ask",
+      "canRaise": true,
+      "standing": null
+    },
+    {
+      "action": "spend_berries",
+      "level": "ask",
+      "canRaise": false,
+      "standing": null
+    },
+    {
+      "action": "share_with_clinician",
+      "level": "ask",
+      "canRaise": false,
+      "standing": null
+    },
+    {
+      "action": "contact_doctor",
+      "level": "never",
+      "canRaise": false,
+      "standing": null
+    }
+  ]
+}

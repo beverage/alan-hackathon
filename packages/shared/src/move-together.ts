@@ -155,8 +155,42 @@ export const MomentKind = z.enum([
   "dose_reached",
   "week_at_risk",
   "welcome_back",
+  "ease_off",
+  "standing_offer",
 ]);
 export type MomentKind = z.infer<typeof MomentKind>;
+
+/** What the companion may do for her (companion.md, section 12). The same names in the mandate and the log. */
+export const DelegateAction = z.enum([
+  "propose",
+  "book",
+  "tell_friend",
+  "invite_friend",
+  "move_booking",
+  "release_spot",
+  "swap_gentler",
+  "pause_week",
+  "spend_berries",
+  "share_with_clinician",
+  "contact_doctor",
+]);
+export type DelegateAction = z.infer<typeof DelegateAction>;
+
+/** auto: just do it and tell me. ask: ask me first. never. */
+export const MandateLevel = z.enum(["auto", "ask", "never"]);
+export type MandateLevel = z.infer<typeof MandateLevel>;
+
+/** Why plain code refused an action, whatever the mandate says. */
+export const RefusalReason = z.enum([
+  "outside_plan",
+  "beyond_dose",
+  "see_doctor",
+  "not_gentler",
+  "incognito",
+  "sharing_off",
+  "mandate_never",
+]);
+export type RefusalReason = z.infer<typeof RefusalReason>;
 
 /** The doctor boundary (companion.md, section 5). Plain code and fixed sentences, never the model. */
 export const CareLevel = z.enum(["carry_on", "ease_off", "see_doctor"]);
@@ -172,11 +206,43 @@ export const Moment = z.object({
   text: z.string(),
   session: z.object({ id: Id, name: z.string(), activity: z.string(), date: Day, start: ClockTime }).nullable(),
   friendName: z.string().nullable(),
+  /** What a yes does, through act(). Null for a question that acts on nothing. */
+  action: DelegateAction.nullable(),
+  /** For swap_gentler and move_booking: the booking a yes gives up. */
+  replaces: z
+    .object({ id: Id, name: z.string(), activity: z.string(), date: Day, start: ClockTime, friendName: z.string().nullable() })
+    .nullable(),
   choices: z.array(z.object({ id: z.string(), label: z.string() })).min(1).max(4),
   feeling: z.boolean(),
   words: z.boolean(),
 });
 export type Moment = z.infer<typeof Moment>;
+
+/** Private store. One line of "What I did for you". Every action the companion takes, asks or refuses gets one. */
+export const AgentAction = z.object({
+  id: Id,
+  memberId: Id,
+  action: DelegateAction,
+  origin: z.enum(["proposal", "said", "standing"]),
+  outcome: z.enum(["done", "asked", "refused", "undone"]),
+  reason: RefusalReason.nullable(),
+  text: z.string(),
+  sessionId: Id.nullable(),
+  at: WallTime,
+  /** Until when the undo works. Null when it cannot be undone (a message already sent, a refusal). */
+  undoUntil: WallTime.nullable(),
+});
+export type AgentAction = z.infer<typeof AgentAction>;
+
+/** Private store. One row of "What I may do for you". A standing booking is `book` at auto for one session pattern. */
+export const MandateEntry = z.object({
+  action: DelegateAction,
+  level: MandateLevel,
+  /** False for spend_berries, share_with_clinician and contact_doctor: they can never be raised to auto. */
+  canRaise: z.boolean(),
+  standing: z.object({ patternId: Id, friendId: Id.nullable(), label: z.string() }).nullable(),
+});
+export type MandateEntry = z.infer<typeof MandateEntry>;
 
 /** Private store. Her answer, kept as she gave it. Her words are used, never her tone of voice. */
 export const Answer = z.object({
@@ -278,6 +344,17 @@ export type AnswerMoment = z.infer<typeof AnswerMoment>;
 export const UpdateMemoryLine = z.object({ text: z.string().trim().min(1).max(200) });
 export type UpdateMemoryLine = z.infer<typeof UpdateMemoryLine>;
 
+export const UpdateMandate = z.object({
+  action: DelegateAction,
+  level: MandateLevel,
+  standing: z.object({ patternId: Id, friendId: Id.nullable() }).optional(),
+});
+export type UpdateMandate = z.infer<typeof UpdateMandate>;
+
+/** Her voice (as text) or typing. readIntent reads it; act() decides. */
+export const SayToCompanion = z.object({ text: z.string().trim().min(1).max(500) });
+export type SayToCompanion = z.infer<typeof SayToCompanion>;
+
 // ── Route responses ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What a friend sees of a pair: no reason, and no sign of which of the two paused. */
@@ -336,8 +413,20 @@ export const AnswerResult = z.object({
   help: z.array(z.string()),
   booking: Booking.nullable(),
   berries: z.number().int(),
+  /** What act() did, asked or refused because of this answer, in order. */
+  actions: z.array(AgentAction),
 });
 export type AnswerResult = z.infer<typeof AnswerResult>;
+
+/** For see_doctor, `message` and `help` are fixed sentences and nothing is booked. */
+export const SayResult = z.object({ level: CareLevel, message: z.string(), help: z.array(z.string()), actions: z.array(AgentAction) });
+export type SayResult = z.infer<typeof SayResult>;
+
+export const ActionLog = z.object({ memberId: Id, now: WallTime, items: z.array(AgentAction) });
+export type ActionLog = z.infer<typeof ActionLog>;
+
+export const Mandate = z.object({ memberId: Id, entries: z.array(MandateEntry) });
+export type Mandate = z.infer<typeof Mandate>;
 
 export const MemoryList = z.object({ memberId: Id, lines: z.array(MemoryLine) });
 export type MemoryList = z.infer<typeof MemoryList>;
@@ -443,3 +532,17 @@ export const ReadFeedbackOutput = z.object({
   timeConflict: z.boolean(),
 });
 export type ReadFeedbackOutput = z.infer<typeof ReadFeedbackOutput>;
+
+/** What she said, read by the model. A request then goes through act() like any other; the model never decides. */
+export const ReadIntentOutput = z.object({
+  kind: z.enum(["yes", "no", "later", "reason", "request", "none"]),
+  reason: z.enum(["not_for_me", "bad_time", "not_feeling_well"]).nullable(),
+  request: z
+    .object({
+      action: z.enum(["book", "move_booking", "release_spot", "pause_week", "stop"]),
+      activity: z.string().nullable(),
+      day: Weekday.nullable(),
+    })
+    .nullable(),
+});
+export type ReadIntentOutput = z.infer<typeof ReadIntentOutput>;

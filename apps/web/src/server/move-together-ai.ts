@@ -7,6 +7,7 @@ import {
   DraftPlanOutput,
   RankSessionsOutput,
   ReadFeedbackOutput,
+  ReadIntentOutput,
   type ActivityType,
   type MomentKind,
   type NudgeOutput,
@@ -16,6 +17,7 @@ import draftPlanFixture from "@packs/move-together/fixtures/draft-plan.json" wit
 import rankFixture from "@packs/move-together/fixtures/rank-sessions.json" with { type: "json" };
 import feedbackFixture from "@packs/move-together/fixtures/read-feedback.json" with { type: "json" };
 import nudgeFixture from "@packs/move-together/fixtures/nudge.json" with { type: "json" };
+import intentFixture from "@packs/move-together/fixtures/read-intent.json" with { type: "json" };
 import { hasCompanionNever, hasHealthWord, momentLine, say } from "./move-together-words.ts";
 
 addStubAnswers({
@@ -24,7 +26,7 @@ addStubAnswers({
   "move-together.readFeedback": JSON.stringify(feedbackFixture),
   "move-together.wordMoment": "{friend} is going to {activity} at {start}. Want to go together?",
   "move-together.writeNudge.member": nudgeFixture.forMember,
-  "move-together.writeNudge.friend": nudgeFixture.forFriend,
+  "move-together.readIntent": JSON.stringify(intentFixture),
 });
 
 // ── draftPlan (spec 1) — owner: ai ───────────────────────────────────────────────────────────────────────────────
@@ -131,33 +133,36 @@ export async function wordMoment(
   return answer.value.replace(/\{(\w+)\}/g, (_, b: string) => String(input.vars[b]));
 }
 
+// ── readIntent (companion.md, section 12) — owner: ai ────────────────────────────────────────────────────────────
+
+/** Reads what she said: yes, no, later, a reason, or a request. The caller checks careLevel() on her words first, so a
+ *  red flag never depends on this call, and sends any request through act(), which alone decides. */
+export async function readIntent(model: Provider, input: { text: string; moment: MomentKind | null }): Promise<Result<ReadIntentOutput>> {
+  return extract(model, {
+    task: "move-together.readIntent",
+    instructions:
+      "A member speaks to her activity companion. Say whether she answers yes, no or later; gives a reason (not for me, bad time, not feeling well); or asks for something (book, move a booking, free a spot, pause the week, stop), with the activity and weekday she named. Never diagnose.",
+    input: JSON.stringify(input),
+    schema: ReadIntentOutput,
+    fallback: { kind: "none", reason: null, request: null },
+  });
+}
+
 // ── writeNudge (thryve-plan.md, T3) — owner: ai ──────────────────────────────────────────────────────────────────
 
-/** Plain code has already decided that a nudge is sent and to whom. The model only words it.
- *  Guard: no health word in what the friend reads; otherwise the fixed sentence. */
+/** Plain code has already decided that a nudge is sent and to whom. The model words only the member's line; what the
+ *  friend reads is always the fixed sentence, because the model never writes what another person reads. */
 export async function writeNudge(
   model: Provider,
   input: { member: string; friend: string; activity: string; start: string },
 ): Promise<NudgeOutput> {
   const vars = { member: input.member, friend: input.friend, activity: input.activity, start: input.start };
-  const [forMember, forFriend] = await Promise.all([
-    reply(model, {
-      task: "move-together.writeNudge.member",
-      instructions: "One short, warm sentence inviting the member to a session a friend is going to. No guilt, no health advice.",
-      input: JSON.stringify(vars),
-      fallback: say("nudgeMember", vars),
-      maxLength: 160,
-    }),
-    reply(model, {
-      task: "move-together.writeNudge.friend",
-      instructions: "One short sentence asking a friend to invite the member along to a session. Never a health word, never why.",
-      input: JSON.stringify(vars),
-      fallback: say("nudgeFriend", vars),
-      maxLength: 160,
-    }),
-  ]);
-  return {
-    forMember: forMember.value,
-    forFriend: hasHealthWord(forFriend.value) ? say("nudgeFriend", vars) : forFriend.value,
-  };
+  const forMember = await reply(model, {
+    task: "move-together.writeNudge.member",
+    instructions: "One short, warm sentence inviting the member to a session a friend is going to. No guilt, no health advice.",
+    input: JSON.stringify(vars),
+    fallback: say("nudgeMember", vars),
+    maxLength: 160,
+  });
+  return { forMember: forMember.value, forFriend: say("nudgeFriend", vars) };
 }

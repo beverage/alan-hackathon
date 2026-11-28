@@ -49,6 +49,8 @@ export default function RootLayout() {
         <Stack.Screen name="companion" options={{ title: "Companion" }} />
         <Stack.Screen name="memory" options={{ title: "What it remembers" }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />
+        <Stack.Screen name="actions" options={{ title: "What I did for you" }} />
+        <Stack.Screen name="mandate" options={{ title: "What I may do for you" }} />
         <Stack.Screen name="profile" options={{ title: "Profile" }} />
       </Stack>
     </>
