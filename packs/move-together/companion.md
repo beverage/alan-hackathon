@@ -62,6 +62,8 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [ ] Section 14: not started
 
 
+Member speech now distinguishes schedule questions, explicit preferences and booking requests. A booking with multiple matches asks for a day and time. A request to stop offers incognito. The route checks are in `move-together-speech.test.ts`.
+
 ## 1. What changed
 
 - **Challenges 1 and 2.** Challenge 1 is a companion that remembers you, acts for you and speaks first at the right moment. Challenge 2 is the game. Challenge 3 (the wearable data as a challenge) is dropped, and nothing is sent to a practitioner automatically.

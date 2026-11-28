@@ -225,8 +225,8 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     expect([await logged(), await rows("booking")]).toEqual([[["propose", "refused", "see_doctor"]], []]);
   });
 
-  it("an activity in her plan, asked for by day, is booked on the next such session, and logged", async () => {
-    const pilates = await sayIt("Can you book me Pilates on Friday?");
+  it("an activity in her plan, asked for by day and time, is booked, and logged", async () => {
+    const pilates = await sayIt("Can you book me Pilates on Friday at 12:30?");
     expect(pilates.actions.map((a) => [a.action, a.outcome, a.sessionId])).toEqual([["book", "done", "c20-s2@2026-12-04"]]);
     expect(pilates.message).toBe(say("logBooked", { activity: "Pilates", day: "Friday", start: "12:30" }));
     expect((await rows("booking")).map((b) => b.session_id)).toEqual(["c20-s2@2026-12-04"]);

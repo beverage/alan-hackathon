@@ -275,7 +275,10 @@ export const stricter = (a: CareLevel, b: CareLevel): CareLevel => (STRICTNESS[a
  *  - otherwise carry_on. */
 export async function latestCare(sql: Sql, memberId: string, now: string): Promise<CareLevel> {
   const [row] = await sql<{ doctor: boolean; ease: boolean }[]>`
-    select bool_or(level = 'see_doctor') as doctor,
+    select bool_or(level = 'see_doctor') or exists (
+      select 1 from private_action where member_id = ${memberId} and at <= ${now}
+        and origin = 'said' and reason = 'see_doctor'
+    ) as doctor,
       bool_or(level = 'ease_off' and at > to_char(${now}::timestamp - make_interval(hours => ${EASE_OFF_HOURS}), 'YYYY-MM-DD"T"HH24:MI:SS')) as ease
     from private_answer where member_id = ${memberId} and at <= ${now}`;
   return row?.doctor ? "see_doctor" : row?.ease ? "ease_off" : "carry_on";

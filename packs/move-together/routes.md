@@ -17,7 +17,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | `PATCH sharing` | `UpdateSharing` → `Member` | Real: sharing, "Friends may nudge me" and incognito. A change of incognito is logged in `incognito_switch`, so `moments()` knows which cards came while it was on | game | `updateSharing` → phone `profile` |
 | `GET moment` | → `CurrentMoment` | Real: `moments()` over her due moments in the private store (scripted in the seed), at most one, none at night or in incognito, one unprompted a day. An answered card stops showing ("not now" comes back once after three hours), `backOff()` holds cards back after her answers, a card that came in incognito never counts as ignored, and memory keeps `friend_going` out for a friend below 0 or an hour at −0.5 or lower. The level is `latestCare()` over her answers. `moments.json` without a database | ai | `moment` → phone `companion`, `home`, web `/projector` |
 | `POST answers` | `AnswerMoment` → `AnswerResult` | Real: the moment from the store, `careLevel()` with her last two days of feelings, never gentler than before. A yes books through `act()` (book, tell the friend), or swaps through `swap()`, or sets the standing booking. Memory moves, and the answer is kept. After a second "not this one" on the same activity or hour, `raiseWhy()` writes the `two_declines` card, once | ai, game (`act()`) | `answerMoment` → phone `companion` |
-| `POST say` | `SayToCompanion` → `SayResult` | Real: `careLevel()`, then the next session she means through `act()`; every refusal is logged. The activity is matched by its words, not `readIntent`. A question about her steps, sleep, heart rate or a slow week gets `wearableAnswer()` from her latest snapshot, in fixed sentences | ai, game (`act()`) | `say` → phone `companion` |
+| `POST say` | `SayToCompanion` → `SayResult` | Real: own bookings, eligible sessions, wearable summaries, explicit preferences, incognito guidance, and unambiguous bookings through `act()`. A question never grants booking consent. `readIntent` can suggest a follow-up from action words only | ai, game (`act()`) | `say` → phone `companion` |
 | `GET actions` | → `ActionLog` | Real: her private log up to `now()`, newest first | game | `actions` → phone `actions`, web `/projector` |
 | `POST actions/[actionId]/undo` | → `ActionLog` | Real: `undo()`; 404 unknown line, 409 a message or past the window | game | `undoAction` → phone `actions` |
 | `GET mandate` | → `Mandate` | Real: her mandate in the private store | game | `mandate` → phone `mandate` |
@@ -78,7 +78,6 @@ Every real route. The ones that keep a fixture for a bare server (`home`, `profi
 - The clinician summary panels use simulated data. The plan itself persists.
 - `updatePlan` has no caller: the clinician's dose edit, whose review state the pivot removed.
 - `backOff()` and `memoryAllows()` are built and tested, but no route calls them yet.
-- `POST say` doesn't use `readIntent` yet, and nothing handles "stop".
 - There is no metrics route yet: see the stretch goal in `companion.md`, section 14.
 - Spending Berries has no route (`companion.md`, section 11, open question 6).
 - After 17:00, no route may change its shape.
