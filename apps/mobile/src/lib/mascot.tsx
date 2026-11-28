@@ -10,7 +10,6 @@ export type MascotMood = "idle" | "sporty" | "tired" | "resting" | "happy" | "ca
 
 type Pictures = { card: number; corner: number };
 
-// Looks not exported yet show `idle`; each new look is one line here once its PNGs are in assets/images/mascot/.
 const IDLE: Pictures = {
   card: require("../../assets/images/mascot/mascot-idle.png"),
   corner: require("../../assets/images/mascot/mascot-idle-small.png"),
@@ -27,6 +26,10 @@ const TIRED: Pictures = {
   card: require("../../assets/images/mascot/mascot-tired.png"),
   corner: require("../../assets/images/mascot/mascot-tired-small.png"),
 };
+const RESTING: Pictures = {
+  card: require("../../assets/images/mascot/mascot-resting.png"),
+  corner: require("../../assets/images/mascot/mascot-resting-small.png"),
+};
 const CALM: Pictures = {
   card: require("../../assets/images/mascot/mascot-calm.png"),
   corner: require("../../assets/images/mascot/mascot-calm-small.png"),
@@ -35,7 +38,7 @@ export const MASCOT_PICTURES: Record<MascotMood, Pictures> = {
   idle: IDLE,
   sporty: SPORTY,
   tired: TIRED,
-  resting: IDLE,
+  resting: RESTING,
   happy: HAPPY,
   calm: CALM,
 };
