@@ -63,7 +63,18 @@ export type MoReadResult = string | { text: string; status: "available" | "empty
 
 const toolNames = Object.keys(tools) as [MoReadTool, ...MoReadTool[]];
 const planSchema = z.object({ tools: z.array(z.enum(toolNames)).max(2) }).strict();
-const composeSchema = z.object({ reply: z.string().min(1).max(1100) });
+const receiptNext = {
+  booking: "Would you like to review your bookings?",
+  schedule: "Would you like to see your schedule?",
+  goal: "Would you like to review your goals?",
+  preference: "Would you like to review your preferences?",
+  sharing: "Would you like to check your sharing settings?",
+  clarify: "Would you like to look at another option?",
+};
+const composeSchema = z.object({
+  reply: z.string().min(1).max(1100),
+  receiptNext: z.enum(["booking", "schedule", "goal", "preference", "sharing", "clarify", "none"]).optional(),
+});
 const coaching = {
   mental: "Offer one optional everyday reset, e.g. pause before the first task, clear one distraction, or notice the surroundings.",
   social: "Offer one low-pressure way the member could connect themselves. Accept that they may prefer to go alone.",
@@ -114,9 +125,16 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
   });
   if (receipt && !facts.length) return null;
   const composed = await extract(model, {task:"mo.chat.compose", instructions: system +
-    " Write your own concise conversational answer, usually 1–3 sentences. Avoid a follow-up after a straightforward lookup unless it resolves a genuine ambiguity. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. If there is a receipt, include it and add an optional relevant next question without claiming any action. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals.",
+    " Write your own concise conversational answer, usually 1–3 sentences. Avoid a follow-up after a straightforward lookup unless it resolves a genuine ambiguity. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. For a receipt set reply to exactly {F1}, then choose a relevant receiptNext matching its topic, clarify for a limited or empty outcome, or none. The factual receipt is immutable. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals.",
     input:JSON.stringify({signals:meaning,words,results:hints}),schema:composeSchema,fallback:{reply:""}});
   if (composed.source === "model") {
+    if (receipt) {
+      // Even a grammatically harmless preface could negate a refusal. Only the local receipt can state what happened.
+      const next = composed.value.receiptNext;
+      const source = results[0]?.value;
+      const relevant = next === source?.topic || (next === "clarify" && source?.status !== "available");
+      return next && next !== "none" && relevant ? facts[0] + "\n" + receiptNext[next] : facts[0]!;
+    }
     const grounded = renderReply(composed.value.reply, facts);
     if (grounded) return grounded;
   }
