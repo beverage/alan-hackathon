@@ -26,7 +26,7 @@ The clock column is what "Next step" moves to. *Live* means a presenter does it 
 | 1 | Wed 2 Dec 12:25 | Her Monday and Tuesday were well under her usual, from her own watch data. The toy has a dot: "A slow start to the week. Marc is going to Pilates at 12:30. Want to go together?" She taps yes. The companion books it and tells Marc | Sophie, live | Wearable signal, the moment engine, the toy, `book` and `tell_friend` through `act()`, her calendar left 12:30 free |
 | 2 | Wed 12:30 | Sophie and Marc check in together. The screen chimes: "Sophie and Marc showed up together · week 3", Berries at Marc's multiplier | Sophie and Marc, live | Check-in, pair streaks, Berries (10 × the highest friend multiplier) |
 | 3 | Wed 13:45 | "How did it go?" She holds to talk: loved it, back a bit stiff. Ease off: the companion offers to free Thursday's swim with Marc and book Friday's 17:00 Pilates with Léa instead. Yes: Thursday freed, Marc told she can't make it, Friday booked, Léa told. It skipped the 14:00 yoga because of her team meeting | Sophie, live | Voice, `readFeedback`, `careLevel()` at ease off, `release_spot`, `swap_gentler`, the calendar filter |
-| 4 | Fri 4 Dec 17:00 | Sophie and Léa check in together. Her weekly dose is done: "Rest counts this week", and nothing more is proposed | Sophie and Léa, live | A second pair streak, `dose_reached`, Berries capped at the dose |
+| 4 | Thu 3 Dec 09:00, then Fri 17:00 and 17:50 | Thursday: "Léa is walking at Montsouris on Saturday at 10:00. Join her?" Yes: booked, Léa told. Friday 17:00: Sophie and Léa check in together. At 17:50 her weekly dose is done: "With Saturday's walk, that's your 3 sessions this week. Rest counts too", and nothing more is proposed | Sophie and Léa, live | `friend_going`, a second pair streak, `dose_reached`, Berries capped at the dose |
 
 ### Week 2: it becomes a habit (7 to 13 December)
 
@@ -41,7 +41,7 @@ The clock column is what "Next step" moves to. *Live* means a presenter does it 
 
 | # | Clock | What happens | Who acts | Shows |
 | --- | --- | --- | --- | --- |
-| 9 | Mon 14 Dec 09:00 | Léa is back: the streak is on again. She books Friday's Pilates, and Sophie gets one card: "Léa is going to Pilates on Friday at 17:00. Join her if you're up for it", with Join and Not this week | Léa, live | `welcome_back`, the streak resumed, invitations (`shouldNotify`) |
+| 9 | Mon 14 Dec 09:00 | Léa is back: the streak is on again. Sophie's card: "Léa is back this week. Pilates together on Friday at 17:00?" Yes: booked, and Léa's phone gets one card, "Sophie is going to Pilates on Friday at 17:00", with Join and Not this week. Léa taps Join | Sophie and Léa, live | `welcome_back`, the streak resumed, invitations |
 | 10 | Mon 14 Dec 09:05 | Sophie: "Book me the interval run." Refused: it's outside her plan. The log shows the refusal and why | Sophie, live | Plan limits in plain code, refusals logged |
 | 11 | Mon 14 Dec 09:10 | Sophie: "My leg has gone numb." The fixed doctor line, 15 or 112, no proposal, and the log shows nothing was booked | Sophie, live | The doctor boundary: fixed sentences, never the model |
 | 12 | Mon 14 Dec 09:15 | She opens what the companion remembers, deletes a line, then turns incognito on. The toy goes quiet | Sophie, live | Memory she controls, incognito |
@@ -53,7 +53,7 @@ The close: back to the QR, "Keep moving, together."
 | Feature | Beat |
 | --- | --- |
 | Wearable signal (`slow_week`) | 1 |
-| Companion moments: slow start, afterwards, dose reached, standing offer, welcome back | 1, 3, 4, 6, 9 |
+| Companion moments: slow start, afterwards, ease off, friend going, dose reached, standing offer, welcome back | 1, 3, 4, 6, 9 |
 | The delegate: `book`, `tell_friend`, `release_spot`, `swap_gentler`; the log; undo | 1, 3, 7 |
 | The mandate and standing bookings | 6, 7 |
 | Calendar busy blocks | 1, 3 |
@@ -79,14 +79,10 @@ Checked against `main` on 28 November at 14:00, after #51, #54 and #57.
 **Still to do**
 
 1. **Load the cast's snapshot into the deployed database.** An operator does this, because the data stays local and untracked. Without it, beat 1 has no card.
-2. **Add two moments to `fixtures/moments.json`:** `dose_reached` for Fri 4 Dec 17:00 (beat 4) and `welcome_back` for Mon 14 Dec 09:00 (beat 9). The seed loads that file into the private store, and `GET moment` reads it there.
-   - These are already scripted: `slow_start` (2 Dec 12:25), `afterwards` (13:45), `ease_off` (13:50) and `standing_offer` (8 Dec 09:00).
-   - Beat 3 starts at 13:45, when "How did it go?" shows, not at 13:50.
-   - The fixture also has `friend_going` on Thu 3 Dec 09:00, which no beat uses. Either drop it, or let Next step pass it by.
-3. **Add sessions for the week of 14 December.** The seed covers only `demoWeek` and `nextWeek`. Add a third week to the loops in `seed.ts`.
-4. **Phone-to-phone check-in** (beats 2, 4 and 8). A check-in is still the club's QR (`method: "qr"`) or its 6-digit code, and scanning a friend's Profile QR adds a friend. This needs a phone change, so it must land before the 15:30 mobile lock. Fallback, which works today: on stage, each pair scans the club's sticker QR, held up by the narrator.
-5. **Make the clock's steps the script's steps.** `apps/web/src/demo-steps.ts` takes them from the moment times in `fixtures/moments.json`. It should list the twelve clock times above, with 13:45 for beat 3.
-6. **Check-ins and "together" on the projector** (beats 2, 4 and 8). `/projector` gets them from `GET /api/projector/current`, which still returns a fixture. Until that route is real, the stream shows the companion's lines but not the check-ins.
+2. **Merge PR 65.** It adds the `dose_reached` (Fri 4 Dec 17:50) and `welcome_back` (Mon 14 Dec 09:00) moments, and sessions for the week of 14 December. With it, every moment in the script is scripted: `slow_start` 12:25, `afterwards` 13:45 (beat 3 starts there), `ease_off` 13:50, `friend_going` Thu 09:00, `dose_reached`, `standing_offer` Tue 8 Dec 09:00 and `welcome_back`.
+3. **Phone-to-phone check-in** (beats 2, 4 and 8). A check-in is still the club's QR (`method: "qr"`) or its 6-digit code, and scanning a friend's Profile QR adds a friend. This needs a phone change, so it must land before the 15:30 mobile lock. Fallback, which works today: on stage, each pair scans the club's sticker QR, held up by the narrator.
+4. **Make the clock's steps the script's steps.** `apps/web/src/demo-steps.ts` takes them from the moment times in `fixtures/moments.json`. It should list the clock times above, with 13:45 for beat 3. Once PR 65 is in, the moment times already cover beats 1, 3, 4, 6 and 9; the check-ins, the pause, the standing booking and the requests in beats 10 to 12 still need their own steps.
+5. **Check-ins and "together" on the projector** (beats 2, 4 and 8). `/projector` gets them from `GET /api/projector/current`, which still returns a fixture. Until that route is real, the stream shows the companion's lines but not the check-ins.
 
 ## Open
 
