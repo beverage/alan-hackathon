@@ -20,6 +20,7 @@ export const say = sentences({
   feedCheckedIn: "{friend} checked in to {activity} at {area}",
   feedTogether: "You and {friend} checked in together at {activity}",
   feedPaused: "Your streak with {friend} is paused this week",
+  askPause: "Would you like to pause this week?",
   feedYouPaused: "You paused this week. Your streaks are safe",
   feedResumed: "Your streak with {friend} is on again",
   feedYouResumed: "Your streaks are on again",

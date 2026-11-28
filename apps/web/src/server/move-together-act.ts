@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { now } from "@base/core";
 import type { Sql } from "@base/db";
 import type { AgentAction, Booking, CareLevel } from "@base/shared";
+import { pauseWeek } from "./move-together-pauses.ts";
 import { book, unbook } from "./move-together-bookings.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { decide, type Decision } from "./move-together-delegate.ts";
@@ -86,6 +87,26 @@ export async function refuse(
   await logAction(sql, line);
   const { params: _, ...shown } = line;
   return shown;
+}
+
+/** A pause requested by the member goes through her mandate and the same write as the manual pause route. */
+export async function actPauseWeek(sql: Sql, input: {
+  memberId: string; week: string; origin: "proposal" | "said"; herYes: boolean; care: CareLevel;
+}): Promise<{ line: AgentAction } | { status: 404 | 409; error: string }> {
+  const [m] = await sql<{ sharing: boolean; incognito: boolean }[]>`select sharing, incognito from member where id = ${input.memberId}`;
+  if (!m) return { status: 404, error: `no member ${input.memberId}` };
+  const d = decide({ ...input, ...m, action: "pause_week", level: await mandateLevel(sql, input.memberId, "pause_week") });
+  if (d.outcome === "done") {
+    const result = await pauseWeek(sql, { memberId: input.memberId, week: input.week });
+    if ("error" in result) return result;
+  }
+  const line: AgentAction = {
+    id: `ac-${randomUUID()}`, memberId: input.memberId, action: "pause_week", origin: input.origin, outcome: d.outcome,
+    reason: d.reason, text: d.reason ? refusalText(d.reason, "") : say(d.outcome === "asked" ? "askPause" : "feedYouPaused"),
+    sessionId: null, at: now(), undoUntil: null,
+  };
+  await logAction(sql, { ...line, params: { week: input.week } });
+  return { line };
 }
 
 /** One of her friends, by the name a moment shows. */
