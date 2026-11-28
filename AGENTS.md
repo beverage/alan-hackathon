@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Read this page, then your spec, then the code you touch. Claude Code and Codex both read this file.
+Read this page and the [hackathon brief and data rules](packs/move-together/kickoff.md) at the start of every Move Together session, then your spec and the code you touch. Claude Code and Codex both read this file.
 
 **New on this machine, or asked to set someone up?** Use the `setup` skill first (Claude Code: `/setup`; Codex: `$setup`). It runs `npm run doctor` and works through what that reports.
 
