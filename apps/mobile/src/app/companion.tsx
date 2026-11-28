@@ -30,7 +30,7 @@ export default function Companion() {
 }
 
 function AndroidChatSheet() {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const { top } = useSafeAreaInsets();
   useEffect(() => {
     const keyboard = Keyboard.addListener("keyboardDidShow", () => setExpanded(true));
