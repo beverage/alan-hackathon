@@ -151,7 +151,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     >
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
 
-      {data && !moment && thread.length === 0 && <Bubble>Ask me about your week, or tell me which session to book.</Bubble>}
+      {data && !moment && thread.length === 0 && <Bubble>Hi{me?.name ? ` ${me.name.split(" ")[0]}` : ""}, I’m Mo, your Alan companion. What’s on your mind today?</Bubble>}
 
       {moment && (
         <>
