@@ -19,13 +19,21 @@ const HAPPY: Pictures = {
   card: require("../../assets/images/mascot/mascot-happy.png"),
   corner: require("../../assets/images/mascot/mascot-happy-small.png"),
 };
+const SPORTY: Pictures = {
+  card: require("../../assets/images/mascot/mascot-sporty.png"),
+  corner: require("../../assets/images/mascot/mascot-sporty-small.png"),
+};
+const CALM: Pictures = {
+  card: require("../../assets/images/mascot/mascot-calm.png"),
+  corner: require("../../assets/images/mascot/mascot-calm-small.png"),
+};
 export const MASCOT_PICTURES: Record<MascotMood, Pictures> = {
   idle: IDLE,
-  sporty: IDLE,
+  sporty: SPORTY,
   tired: IDLE,
   resting: IDLE,
   happy: HAPPY,
-  calm: IDLE,
+  calm: CALM,
 };
 
 /** At this size and below the simpler corner drawing reads better than the card one. */
