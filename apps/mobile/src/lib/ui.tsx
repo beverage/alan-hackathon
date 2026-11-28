@@ -155,7 +155,7 @@ export function Screen({
 }
 
 /** Clear space kept between the message box and the keyboard. */
-const KEYBOARD_GAP = 16;
+const KEYBOARD_GAP = 32;
 
 function ChatFrame({ body, bottom, children }: { body: ReactNode; bottom: number; children: ReactNode }) {
   const root = useRef<ComponentRef<typeof View>>(null);
