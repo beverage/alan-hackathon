@@ -4,6 +4,9 @@
 // screen or a clinician page reaches may import it, directly or through another module: test/move-together.test.ts
 // walks the imports to check. Today it lives on the server, beside the rest, because the data is made up.
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
+import type { Sql } from "@base/db";
+import type { AgentAction, DelegateAction, MandateLevel } from "@base/shared";
+import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
@@ -15,3 +18,45 @@ export const PRIVATE_TABLES = [
   "private_mandate",
   "private_action",
 ] as const;
+
+/** Her level for an action: her row in the mandate, else the default. */
+export async function mandateLevel(sql: Sql, memberId: string, action: DelegateAction): Promise<MandateLevel> {
+  const [row] = await sql<{ level: MandateLevel }[]>`
+    select level from private_mandate where member_id = ${memberId} and action = ${action}`;
+  return row?.level ?? MANDATE_DEFAULTS.find((e) => e.action === action)!.level;
+}
+
+/** One line of "What I did for you", with what undo needs to restore the state before it. */
+export type LoggedAction = AgentAction & { params: Record<string, string> };
+
+type ActionRow = {
+  id: string; member_id: string; action: AgentAction["action"]; params: Record<string, string>; origin: AgentAction["origin"];
+  outcome: AgentAction["outcome"]; reason: AgentAction["reason"]; text: string; session_id: string | null; at: string;
+  undo_until: string | null;
+};
+const toAction = (r: ActionRow): LoggedAction => ({
+  id: r.id, memberId: r.member_id, action: r.action, origin: r.origin, outcome: r.outcome, reason: r.reason, text: r.text,
+  sessionId: r.session_id, at: r.at, undoUntil: r.undo_until, params: r.params,
+});
+
+export async function logAction(sql: Sql, a: LoggedAction): Promise<void> {
+  await sql`insert into private_action (id, member_id, action, params, origin, outcome, reason, text, session_id, at, undo_until)
+    values (${a.id}, ${a.memberId}, ${a.action}, ${sql.json(a.params)}, ${a.origin}, ${a.outcome}, ${a.reason}, ${a.text},
+      ${a.sessionId}, ${a.at}, ${a.undoUntil})`;
+}
+
+export async function findAction(sql: Sql, memberId: string, actionId: string): Promise<LoggedAction | null> {
+  const [row] = await sql<ActionRow[]>`select * from private_action where id = ${actionId} and member_id = ${memberId}`;
+  return row ? toAction(row) : null;
+}
+
+/** Her log up to `until`, newest first. */
+export async function listActions(sql: Sql, memberId: string, until: string): Promise<LoggedAction[]> {
+  const rows = await sql<ActionRow[]>`
+    select * from private_action where member_id = ${memberId} and at <= ${until} order by at desc, id desc`;
+  return rows.map(toAction);
+}
+
+export async function markUndone(sql: Sql, actionId: string, text: string): Promise<void> {
+  await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
+}

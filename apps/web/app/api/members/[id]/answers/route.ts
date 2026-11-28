@@ -1,11 +1,13 @@
-// STUB: answers a moment from fixtures/moments.json — owner: ai (reading the answer, the care level, the memory) and
-// Alex's lane (act(): the booking, the messages, the log). The checks are already the real plain code: careLevel()
-// puts the red-flag phrases first, and decide() checks the plan, the doctor boundary, incognito and sharing, then the
-// mandate, before each action. The real route then does each action through the same functions the manual routes use,
-// and writes the answer, the memory weights and one row per line of the private log to the private store.
+// Answers a moment. Owners: ai (reading the answer, the care level, the memory) and Alex's lane (act()).
+// Real: careLevel() puts the red-flag phrases first, and a yes to a booking goes through act() (decide(), then the
+// booking and the friend's card through the same functions the manual routes use, then her private log).
+// STUB still: the moment comes from fixtures/moments.json, the answer and memory weights aren't stored, and the
+// gentler swap only logs (stubAct). shortcut: replace stubAct with act() once release_spot is built (section 12, step 3).
 import { now } from "@base/core";
+import { db } from "@base/db";
 import { AnswerMoment, AnswerResult, type AgentAction, type Booking, type DelegateAction } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
+import { act, friendIdByName } from "@/server/move-together-act.ts";
 import { decide } from "@/server/move-together-delegate.ts";
 import { dayName, levelOf, planHasLabel, refusalText, stubMember, undoUntil } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
@@ -28,7 +30,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };
 
   /** One action through decide(), logged whatever the outcome. */
-  const act = (action: DelegateAction, text: string, s: Session | null, gentler?: boolean): boolean => {
+  const stubAct = (action: DelegateAction, text: string, s: Session | null, gentler?: boolean): boolean => {
     const d = decide({
       action, origin: "proposal", herYes: true, level: levelOf(action), care,
       incognito: stubMember.incognito, sharing: stubMember.sharing,
@@ -48,19 +50,27 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   };
   const vars = (s: Session) => ({ member: "Sophie", activity: s.activity, day: dayName(s.date), start: s.start });
   const tell = (friend: string | null, message: string, s: Session) =>
-    friend && act("tell_friend", say("logTold", { friend, message }), s);
+    friend && stubAct("tell_friend", say("logTold", { friend, message }), s);
 
   const s = moment.session;
   const standing = moment.kind === "standing_offer";
   if (input.choice === "yes" && s && !standing && moment.action === "book") {
-    if (act("book", say("logBooked", vars(s)), s)) tell(moment.friendName, say("tellFriendJoining", vars(s)), s);
+    const sql = db();
+    const made = await act(sql, { memberId: id, action: "book", sessionId: s.id, origin: "proposal", herYes: true, care });
+    if (!made) return fail(404, `no member ${id} or session ${s.id}`);
+    lines.push(made.line);
+    last.booking = made.booking;
+    last.start = s.start;
+    const friendId = made.booking && moment.friendName ? await friendIdByName(sql, id, moment.friendName) : null;
+    const told = friendId ? await act(sql, { memberId: id, action: "tell_friend", friendId, sessionId: s.id, origin: "proposal", herYes: true, care }) : null;
+    if (told) lines.push(told.line);
   }
   if (input.choice === "yes" && s && moment.action === "swap_gentler" && moment.replaces) {
     const r = moment.replaces;
     const gate = decide({ action: "swap_gentler", origin: "proposal", herYes: true, level: levelOf("swap_gentler"), care, incognito: stubMember.incognito, sharing: stubMember.sharing, inPlan: planHasLabel(s.activity), gentler: true });
-    if (gate.outcome === "done" && act("release_spot", say("logReleased", vars(r)), r)) {
+    if (gate.outcome === "done" && stubAct("release_spot", say("logReleased", vars(r)), r)) {
       tell(r.friendName, say("tellFriendCantMake", vars(r)), r);
-      if (act("book", say("logBooked", vars(s)), s, true)) tell(moment.friendName, say("tellFriendJoining", vars(s)), s);
+      if (stubAct("book", say("logBooked", vars(s)), s, true)) tell(moment.friendName, say("tellFriendJoining", vars(s)), s);
     }
   }
 
