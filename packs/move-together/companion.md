@@ -70,8 +70,8 @@ Berries reward showing up, never volume or intensity. Nothing is ever lost. An a
 
 | Earned for | Berries | Limit |
 | --- | --- | --- |
-| A session attended, inside the plan | 10 | Up to the weekly dose, nothing beyond it |
-| The same session with a friend | 10 times the pair multiplier | 1.0 in the first week together, plus 0.1 a week, up to 2.0 |
+| A session attended alone, inside the plan | 10 | Up to the weekly dose, nothing beyond it |
+| The same session with friends | 10 times the highest pair multiplier among her friends present, instead of the 10 above | 1.0 in the first week together, plus 0.1 a week, up to 2.0. Up to the dose too |
 | The week's plan completed | 10 | Once a week |
 | Answering the companion after a session | 2 | Once per session, the same for any answer |
 | A first session at a new club | 5 | Once per club, once a week |

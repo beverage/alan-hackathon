@@ -20,7 +20,7 @@ Alex holds this lane and hands parts of it out as people become free. Take a par
 - `shouldNotify` (spec 3, check 4) decides whether a friend's booking becomes an `invitation`: none to a member in rest days or with an open pain flag or `ease_off`; none from a booker in incognito or with sharing off; at most one open card and one invitation a day; none for an activity answered "Not this week" that week. One unit test per rule. A booking is the only trigger, never a timer.
 - Tables: `booking`, `check_in`, `pair_streak`, `pause` (no reason any more), `ledger_entry` (with a `kind`, and a negative amount for a spend), `invitation`, `fairplay_stat`.
 
-**First check to make pass:** `companion.md` check 5 and section 6, as unit tests on `rewardFor`. Sophie's check-in with Marc pays 22 (10 for showing up, plus 10 × 1.2 with Marc), nothing beyond the dose, and an answer pays a flat 2 whatever it says. A pair at ×1.5 shows "next week ×1.6". Then a route test with the demo clock: a check-in counts only from 15 minutes before the start until the end.
+**First check to make pass:** `companion.md` check 5 and section 6, as unit tests on `rewardFor`. Sophie's check-in with Marc pays 12 (10 × 1.2 with Marc; with friends it is 10 × the highest pair multiplier present, no extra 10, see `docs/decisions/2026-11-28-1212-berries-use-the-highest-friend-multiplier.md`), nothing beyond the dose, and an answer pays a flat 2 whatever it says. A pair at ×1.5 shows "next week ×1.6". Then a route test with the demo clock: a check-in counts only from 15 minutes before the start until the end.
 
 **Depends on:** the data lane calls `rewardFor` and `advanceStreaks` on the history, so publish them first (proposed: 13:00). The companion books through your bookings logic.
 
