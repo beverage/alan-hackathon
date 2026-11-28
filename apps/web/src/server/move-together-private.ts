@@ -4,12 +4,12 @@
 // screen or a clinician page reaches may import it, directly or through another module: test/move-together.test.ts
 // walks the imports to check. Today it lives on the server, beside the rest, because the data is made up.
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
-import type { Sql } from "@base/db";
-import type { AgentAction, DelegateAction, MandateLevel } from "@base/shared";
 import { randomUUID } from "node:crypto";
-import type { MemoryLine } from "@base/shared";
+import type { Sql } from "@base/db";
+import type { AgentAction, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine } from "@base/shared";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
+import { say } from "./move-together-words.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
@@ -23,11 +23,75 @@ export const PRIVATE_TABLES = [
   "private_busy",
 ] as const;
 
-/** Her level for an action: her row in the mandate, else the default. */
-export async function mandateLevel(sql: Sql, memberId: string, action: DelegateAction): Promise<MandateLevel> {
-  const [row] = await sql<{ level: MandateLevel }[]>`
-    select level from private_mandate where member_id = ${memberId} and action = ${action}`;
+/** Her level for an action: her row in the mandate, else the default. A standing booking makes `book` auto for its
+ *  session pattern only: any other session is still "ask first". */
+export async function mandateLevel(sql: Sql, memberId: string, action: DelegateAction, patternId?: string | null): Promise<MandateLevel> {
+  const [row] = await sql<{ level: MandateLevel; standing: string | null }[]>`
+    select level, standing_pattern_id as standing from private_mandate where member_id = ${memberId} and action = ${action}`;
+  if (row?.level === "auto" && row.standing && row.standing !== patternId) return "ask";
   return row?.level ?? MANDATE_DEFAULTS.find((e) => e.action === action)!.level;
+}
+
+/** A standing booking: one session pattern, optionally with one friend (companion.md, section 12). */
+export type Standing = { patternId: string; friendId: string | null };
+
+/** "What I may do for you": every action at her level, the default where she has no row, with the standing label. */
+export async function readMandate(sql: Sql, memberId: string): Promise<MandateEntry[]> {
+  const rows = await sql<{ action: DelegateAction; level: MandateLevel; pattern_id: string | null; friend_id: string | null;
+    weekday: string | null; start: string | null; label: string | null; friend: string | null }[]>`
+    select m.action, m.level, m.standing_pattern_id as pattern_id, m.standing_friend_id as friend_id, p.weekday, p.start,
+      t.label, u.name as friend
+    from private_mandate m
+    left join session_pattern p on p.id = m.standing_pattern_id
+    left join club c on c.id = p.club_id left join activity_type t on t.id = c.activity
+    left join app_user u on u.id = m.standing_friend_id
+    where m.member_id = ${memberId}`;
+  return MANDATE_DEFAULTS.map((d) => {
+    const r = rows.find((x) => x.action === d.action);
+    if (!r) return d;
+    const vars = { day: WEEKDAY[r.weekday ?? ""] ?? "", activity: r.label ?? "", start: r.start ?? "", friend: r.friend ?? "" };
+    const standing = r.pattern_id
+      ? { patternId: r.pattern_id, friendId: r.friend_id, label: say(r.friend ? "standingLabel" : "standingLabelAlone", vars) }
+      : null;
+    return { ...d, level: r.level, standing };
+  });
+}
+
+const WEEKDAY: Record<string, string> = {
+  mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday",
+};
+
+/** Sets her level for one action. Plain code has already checked canSet(); a standing booking is only `book` at auto. */
+export async function setMandate(sql: Sql, memberId: string, action: DelegateAction, level: MandateLevel, standing: Standing | null): Promise<void> {
+  const s = action === "book" && level === "auto" ? standing : null;
+  await sql`insert into private_mandate (member_id, action, level, standing_pattern_id, standing_friend_id)
+    values (${memberId}, ${action}, ${level}, ${s?.patternId ?? null}, ${s?.friendId ?? null})
+    on conflict (member_id, action) do update set level = excluded.level,
+      standing_pattern_id = excluded.standing_pattern_id, standing_friend_id = excluded.standing_friend_id`;
+}
+
+/** Every standing booking, for the clock's step. */
+export async function standingMandates(sql: Sql): Promise<({ memberId: string } & Standing)[]> {
+  const rows = await sql<{ member_id: string; pattern_id: string; friend_id: string | null }[]>`
+    select member_id, standing_pattern_id as pattern_id, standing_friend_id as friend_id from private_mandate
+    where action = 'book' and level = 'auto' and standing_pattern_id is not null`;
+  return rows.map((r) => ({ memberId: r.member_id, patternId: r.pattern_id, friendId: r.friend_id }));
+}
+
+/** Sessions the standing booking has already handled for her, whatever came of it: done, refused or undone. So a step
+ *  run twice books nothing more, and a booking she undid is never made again. */
+export async function standingHandled(sql: Sql, memberId: string): Promise<Set<string>> {
+  const rows = await sql<{ session_id: string }[]>`
+    select distinct session_id from private_action
+    where member_id = ${memberId} and action = 'book' and origin = 'standing' and session_id is not null`;
+  return new Set(rows.map((r) => r.session_id));
+}
+
+/** Her level of care from her latest answer up to `now`; carry_on when she hasn't answered. */
+export async function latestCare(sql: Sql, memberId: string, now: string): Promise<CareLevel> {
+  const [row] = await sql<{ level: CareLevel }[]>`
+    select level from private_answer where member_id = ${memberId} and at <= ${now} order by at desc limit 1`;
+  return row?.level ?? "carry_on";
 }
 
 /** One line of "What I did for you", with what undo needs to restore the state before it. */
@@ -154,5 +218,5 @@ export async function editLine(sql: Sql, memberId: string, lineId: string, text:
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
-  for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy"]) await sql`delete from ${sql(t)} where source = 'app'`;
+  for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate"]) await sql`delete from ${sql(t)} where source = 'app'`;
 }

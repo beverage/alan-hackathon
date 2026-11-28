@@ -2,6 +2,7 @@
 // Real: careLevel() puts the red-flag phrases first, and a yes to a booking goes through act() (decide(), then the
 // booking and the friend's card through the same functions the manual routes use, then her private log).
 // The gentler swap goes through swap(), one act() per step.
+// The standing offer is real: a yes sets the standing booking in her mandate (move-together-standing.ts).
 // Memory is real: each answer moves the weights through eventFor() and remember(), and her words are kept as a line.
 // STUB still: the moment comes from fixtures/moments.json, and the answer itself isn't stored.
 import { now } from "@base/core";
@@ -9,6 +10,7 @@ import { db } from "@base/db";
 import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
 import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
+import { setStanding } from "@/server/move-together-standing.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
 import { remember, rememberWords, sessionFacts } from "@/server/move-together-private.ts";
 import { dayName } from "@/server/move-together-stub.ts";
@@ -61,6 +63,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const friendId = moment.friendName ? await friendIdByName(sql, id, moment.friendName) : null;
   const event = eventFor({ kind: moment.kind, action: moment.action }, input.choice, facts, friendId);
   if (event) await remember(sql, id, event, at, moment.id);
+  // A yes to the standing offer: book becomes "just do it" for this session pattern, with this friend (section 12).
+  if (standing && input.choice === "yes" && s) await setStanding(sql, id, s.id, friendId);
   if (words)
     await rememberWords(sql, id, moment.id, facts && moment.kind === "afterwards"
       ? say("memoryAnswer", { words, day: dayName(facts.date), activity: facts.label })

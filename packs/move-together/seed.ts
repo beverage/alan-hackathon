@@ -43,7 +43,7 @@ export const friendships = [
 export const demoWeek = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
 const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
-/** The week after, for demo steps 4 and 5 (companion.md, section 8). Only the calendar uses it so far. */
+/** The week after, for demo steps 4 and 5 (companion.md, section 8): its sessions and the calendar. */
 export const nextWeek = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
 
 /** Made-up calendars (companion.md, section 13), the same each week. Nothing is read from a real calendar. They leave
@@ -116,7 +116,9 @@ export async function seed(sql: Sql): Promise<void> {
       const pattern = { id: s.id, club_id: c.id, weekday: s.weekday, start: s.start, duration_min: s.duration_min, spots_left: s.spots_left };
       await sql`insert into session_pattern ${sql(pattern)} on conflict (id) do update set
         weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left`;
-      const date = demoWeek[weekdays.indexOf(s.weekday)];
+      // The demo week and the week after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December).
+      for (const week of [demoWeek, nextWeek]) {
+      const date = week[weekdays.indexOf(s.weekday)];
       if (!date) continue;
       const instance = {
         id: `${s.id}@${date}`,
@@ -132,6 +134,7 @@ export async function seed(sql: Sql): Promise<void> {
         spots_left: s.spots_left,
       };
       await sql`insert into session_instance ${sql(instance)} on conflict (id) do nothing`;
+      }
     }
   }
 

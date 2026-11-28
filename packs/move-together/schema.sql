@@ -236,6 +236,7 @@ create table if not exists private_mandate (
   standing_friend_id text references member(id) on delete cascade,
   primary key (member_id, action)
 );
+alter table private_mandate add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- "What I did for you": every action act() took, asked or refused, with its undo window.
 create table if not exists private_action (
