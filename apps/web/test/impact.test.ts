@@ -21,8 +21,9 @@ describe("simulate", () => {
     const weeks = simulate(Impact.parse(impact));
     const [first, last] = [weeks[0]!, weeks[weeks.length - 1]!];
     expect(first.stepsWith).toBe(first.steps);
-    expect(last.stepsWith).toBe(Math.round(last.steps * 1.2));
-    expect(last.lowWeekShareWith).toBeCloseTo(last.lowWeekShare * (1 - 0.62 * 0.5));
+    // The two assumptions come from the event study (impact.md, section 5): a session week, and one added session.
+    expect(last.stepsWith).toBe(Math.round(last.steps * 1.1));
+    expect(last.lowWeekShareWith).toBeCloseTo(last.lowWeekShare * (1 - 0.62 * 0.08));
   });
 });
 
