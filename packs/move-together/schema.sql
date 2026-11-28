@@ -211,6 +211,15 @@ create table if not exists private_profile (
   effort_high integer
 );
 
+-- Ephemeral context for a coaching follow-up. Never stores an utterance or reply.
+create table if not exists private_conversation_topic (
+  member_id text primary key references member(id) on delete cascade,
+  topic text not null check (topic in ('mental', 'social', 'physical', 'sessions')),
+  at text not null,
+  expires_at timestamptz not null,
+  activity_id text references activity_type(id) on delete cascade
+);
+
 -- Present only while the member has explicitly opted into a recurring morning agenda.
 create table if not exists private_morning_agenda (
   member_id text primary key references member(id) on delete cascade,

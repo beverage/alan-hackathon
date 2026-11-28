@@ -11,7 +11,7 @@ import { wellbeingSpeech } from "./wellbeing-goals.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { weekOf } from "./move-together-game.ts";
-import { morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
+import { coachingContext, keepCoachingContext, morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
 import { candidatesFor, friendsLine } from "./move-together-sessions.ts";
 import { dayName, refusalText } from "./move-together-stub.ts";
 import { careLevel, say } from "./move-together-words.ts";
@@ -84,15 +84,13 @@ function chooseBooking(eligible: BookingOption[], matches: BookingOption[]) {
   return say("speechChoose", { options: commands.slice(0, 5).join("\n") });
 }
 
-/** Everyday coaching is read-only. An entire request must match before offering a step. */
+/** Only selects read-only help. Commands, negation and wearable questions keep their own routes. */
 function coachingTopic(words: string) {
-  const request = words.replace(/[?!.]+$/, "");
-  const health = request.match(/^(?:how (?:can|do) i (?:improve|support)|help me (?:improve|with)) my (?:(mental|physical|social) (?:health|wellbeing)|health|wellbeing)(?: today)?$/);
-  if (health) return health[1] ?? "choose";
-  if (["help me move more", "help me get moving"].includes(request)) return "physical";
-  if (["help me unwind", "help me relax", "help me take a quiet break"].includes(request)) return "mental";
-  if (["help me connect with someone", "i'd like to reconnect with a friend"].includes(request)) return "social";
-  if (["what can you do", "help me feel better", "what can i do for my health today"].includes(request)) return "choose";
+  if (/\b(?:book|reserve|invite|remove|cancel|reschedule|remember|goal|don't|do not|not feeling|not lonely)\b/.test(words) || topicsIn(words).length) return null;
+  if (/\b(?:lonely|lonesome|social (?:health|wellbeing)|(?:feel|feeling) (?:isolated|disconnected)|(?:connect|reconnect|catch up) with (?:a |my |an? old )?(?:someone|friends?|people))\b/.test(words)) return "social";
+  if (/\b(?:mental (?:health|wellbeing)|(?:feel|feeling|i'm) (?:really |a bit )?(?:stressed|overwhelmed)|(?:relax|unwind|quiet break|clear my head|take a breather))\b/.test(words)) return "mental";
+  if (/\b(?:physical (?:health|wellbeing)|(?:get|do|some|more) (?:some |more )?exercise|(?:get|be|stay) (?:more )?active|move more|get moving|fit in a workout)\b/.test(words)) return "physical";
+  if (/\b(?:what can you do|(?:help|improve|support) (?:me feel better|my (?:health|wellbeing))|what can i do for my health|what (?:can|should) i do today)\b/.test(words)) return "choose";
   return null;
 }
 
@@ -102,6 +100,10 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   const words = clean(text);
   const reading = careLevel({ words, feelings: [], read: null });
   if (sql && !(await sql`select 1 from member where id = ${memberId}`).length) return null;
+  const followDay = words.match(new RegExp(`^(?:(?:and )?what about |how about |and |on )?(${whenPattern})[?!.,]*$`))?.[1];
+  const followUp = !!followDay || /^(?:(?:and |okay,? )?(?:anything else|what else(?: can i (?:do|try))?|(?:can (?:you|i) (?:suggest|try) )?(?:another|a different) (?:one|idea|option)|tell me more))[?!.,]*$/.test(words);
+  const previous = sql ? await coachingContext(sql, memberId, at, followUp) : null;
+  const previousTopic = previous?.topic;
   const care = sql ? stricter(reading, await latestCare(sql, memberId, at)) : reading;
   const result = (message: string, actions: SayResult["actions"] = [], help: string[] = []): SayResult => ({ level: care, message, actions, help });
   const doctor = (actions: SayResult["actions"] = []) => result(say("seeDoctor"), actions, [say("doctorToday"), say("emergency")]);
@@ -111,7 +113,8 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   }
   if (/^(?:please )?(?:stop(?: the (?:nudges|reminders))?|stop nudging me|quiet this week|leave me alone)[.!]?$/.test(words))
     return result(say("speechQuiet"));
-  if (/^(?:hello|hi|thanks|thank you)[!.]?$/.test(words)) return result(say("noted"));
+  if (/^(?:hello|hi|hey|good (?:afternoon|evening))(?:[, ]+mo)?[!.?]*$/.test(words) || /^(?:who are you|what is your name|what's your name)[!?.]*$/.test(words)) return result(say("introMo"));
+  if (/^(?:thanks|thank you)[!.]?$/.test(words)) return result(say("welcomeMo"));
 
   if (!sql) return result(say("speechUnavailable"));
   if (/^(?:(?:can|could|would) you )?(?:please )?pause (?:my|this|the) week(?: please)?[.!?]?$/.test(words)) {
@@ -136,14 +139,18 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     const progress = await weeklyProgress(sql, memberId, at);
     return result(progress?.personalised ? say("speechGoal", { dose: progress.weeklyDose, done: progress.doneThisWeek }) : say("speechNoGoal"));
   }
-  const coaching = coachingTopic(words);
+  const coaching = previousTopic ?? coachingTopic(words);
   if (coaching) {
     if (care === "see_doctor") return doctor();
-    if (coaching === "physical") return result((await morningSummary(sql, memberId, at)).text);
-    return result(say(coaching === "mental" ? "mentalStep" : coaching === "social" ? "socialStep" : "wellbeingHelp"));
+    if (!previousTopic && coaching !== "choose") await keepCoachingContext(sql, memberId, coaching, at);
+    if (previousTopic === "mental") return result(say("mentalAlternative"));
+    if (previousTopic === "social") return result(say("socialAlternative"));
+    if (coaching === "physical" && !previousTopic && reading !== "ease_off") return result((await morningSummary(sql, memberId, at)).text);
+    if (coaching !== "physical" && coaching !== "sessions") return result(say(coaching === "mental" ? "mentalStep" : coaching === "social" ? "socialStep" : "wellbeingHelp"));
   }
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
+  if (followUp && !previousTopic) return result(say("pickTopic"));
   const activities = await sql<Activity[]>`select id, label from activity_type`;
   if (/^(?:please )?(?:move|reschedule) my /.test(words)) {
     const cmd = words.match(new RegExp(`^(?:please )?(?:move|reschedule) my (.+?) from (${whenPattern}) at (${timePattern}) to (?:(?:the )?next available slot|(${whenPattern}) at (${timePattern}))(?: with ([\\p{L}'-]+))?[.!]?$`, "u"));
@@ -179,8 +186,13 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       return made ? result(made.line.text, [made.line]) : result(say("inviteUnavailable"));
     });
   }
+  if (/^(?:(?:can|could|would) you )?(?:please )?(?:book|reserve) (?:me )?(?:the |a )?(?:pilots|pie lattes)\b/.test(words)) {
+    const pilates = activities.find(a => a.id === "pilates");
+    if (pilates) await keepCoachingContext(sql, memberId, "sessions", at, pilates.id);
+    return result(say("heardPilates"));
+  }
   const book = bookingCommand(words, activities);
-  const activity = namedActivity(words, activities);
+  const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
   const day = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
   const range = dateRange(at.slice(0, 10), book ? book.day : day, book ? "" : words);
   if (book) {
@@ -218,18 +230,24 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     const made = await act(sql, { memberId, action: "book", sessionId: slots[0]!.id, origin: "said", herYes: true, care });
     return made && result(made.line.text, [made.line]);
   }
-  const ownBookings = /\b(my bookings|my schedule|my week|i (?:have )?booked|am i booked)\b/.test(words)
+  const nextBooking = /\b(?:my next (?:booked )?(?:session|class|booking|activity)|next (?:session|class) (?:i have|i'm booked (?:into|for)))\b/.test(words);
+  const ownBookings = nextBooking || /\b(my bookings|my schedule|my week|i (?:have )?booked|am i booked)\b/.test(words)
     || (activity && /\bdo i have\b/.test(words) && !/\boptions?\b/.test(words));
   if (ownBookings) {
     const rows = await sql<Slot[]>`select si.date, si.start, t.label, si.area from booking b
       join session_instance si on si.id = b.session_id join activity_type t on t.id = si.activity
-      where b.member_id = ${memberId} and b.created_at <= ${at} and si.date between ${range.from} and ${range.to}
+      where b.member_id = ${memberId} and b.created_at <= ${at} and si.date >= ${range.from} ${nextBooking && !day && !words.includes("this week") ? sql`` : sql`and si.date <= ${range.to}`}
       and si.date || 'T' || si.start >= ${at.slice(0, 16)} ${activity ? sql`and si.activity = ${activity.id}` : sql``}
-      order by si.date, si.start, si.id`;
+      order by si.date, si.start, si.id limit ${nextBooking ? 1 : 5}`;
     return result(rows.length ? list(rows) : say("speechNoBookings"));
   }
   if (care === "see_doctor") return doctor();
-  if (/\b(when|what time|which session|find|available|options?|can i go|could i go|like company)\b/.test(words)) {
+  const why = /\bwhy\b.*\b(?:suggest(?:ed|ing)?|recommend(?:ed|ing|ation)?|pick(?:ed)?|choose|chosen)\b/.test(words);
+  if (why && !activity) return result(say("whyWhich"));
+  const discovery = /\b(?:which sessions?|what (?:sessions?|classes|activities)|available|options?|can i go|could i go|like company)\b/.test(words)
+    || (/\b(?:when|what time|find)\b/.test(words) && (!!activity || /\b(?:sessions?|classes|going|friends?|company)\b/.test(words)));
+  if (coaching === "sessions" && !followDay) return result(say("whichSessionDay"));
+  if (why || coaching === "sessions" || coaching === "physical" || discovery) {
     const dates = await sql<{ date: string }[]>`select distinct date from session_instance
       where date between ${range.from} and ${range.to} order by date`;
     const friend = words.match(/\bwith ([\p{L}'-]+)\b/u)?.[1] ?? words.match(/\bwhen is ([\p{L}'-]+) going\b/u)?.[1];
@@ -242,8 +260,16 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       const { candidates } = await candidatesFor(sql, memberId, date.date, at, { spokenCare: care });
       rows.push(...candidates.filter(c => (!activity || c.activity === activity.id) && c.durationMin <= maxMinutes && (!time || c.start === time) &&
         (!company || c.friendNames.length > 0) && (!friend || company || c.friendNames.some(n => clean(n) === friend)) && (!words.includes("evening") || c.start >= "17:00")));
-      if (rows.length >= 5) break;
+      if (rows.length >= 5 || (why && rows.length)) break;
     }
+    if (why && activity) {
+      if (!rows.length) return result(say("whyNoOption", { activity: activity.label }));
+      const [approved] = await sql`select 1 from plan where member_id = ${memberId} and status = 'approved'
+        and activity_types @> jsonb_build_array(jsonb_build_object('activityId', ${activity.id}::text))`;
+      return result([say("suggestionFit", { slot: list([rows[0]!]) }), approved && say("suggestionInPlan", { activity: activity.label })].filter(Boolean).join(" "));
+    }
+    if (activity && !friend && !company && !duration && !time && !words.includes("evening") && maxMinutes === Infinity)
+      await keepCoachingContext(sql, memberId, "sessions", at, activity.id);
     return result(rows.length ? list(rows) : say("speechNoMatch"));
   }
 
@@ -267,6 +293,7 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     return result(say(liked ? "memoryLikesActivity" : "memoryNotActivity", { activity: activity.label }));
   }
   // Give the model only the action vocabulary. Its suggestions can prompt a clarification, never dispatch an action.
+  if (/^(?:(?:can|could|would) (?:i|you) )?(?:please )?(?:book|reserve)\b/.test(words)) return result(say("bookingClarifier"));
   const keywords = words.match(/\b(?:book|reserve|move|reschedule|cancel|release|pause|stop|week|booking|spot|session)\b/g);
   if (keywords) {
     const intent = await readIntent(model(), { text: keywords.join(" "), moment: null });

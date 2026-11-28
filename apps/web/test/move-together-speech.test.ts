@@ -4,7 +4,7 @@ import { SayResult } from "@base/shared";
 import { POST } from "../app/api/members/[id]/say/route.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, seed } from "../../../db/run.ts";
-import { bookingCommand } from "../src/server/move-together-speech.ts";
+import { answerSpeech, bookingCommand } from "../src/server/move-together-speech.ts";
 import { listActions, recall, setMandate } from "../src/server/move-together-private.ts";
 
 import { openInvitations } from "../src/server/move-together-invitations.ts";
@@ -135,6 +135,35 @@ describe.skipIf(!url)("member speech service", () => {
     const next = await ask("Move my Pilates from Friday at 17:00 to the next available slot");
     expect(next.actions).toMatchObject([{ action: "move_booking", outcome: "done" }]);
     expect(next.actions[0]!.sessionId).not.toBe("new-sat");
+  });
+
+  it("answers conversational requests and read-only follow-ups using member data", async () => {
+    // Refuse any model access: none of these member words, contacts or answers may leave the service.
+    const turn = async (text: string, member = "sophie") => (await answerSpeech(sql, member, text, () => { throw new Error("Unexpected model access"); }))!;
+    expect((await turn("Hello, Mo!")).message).toContain("I’m Mo");
+    expect((await turn("Who are you?")).message).toContain("I’m Mo");
+    expect((await turn("When is my next session?")).message).toContain("no matching upcoming booking");
+    await sql`insert into booking (id, member_id, session_id, created_at) values
+      ('future', 'sophie', 'c08-s2@2026-12-09', '2026-12-01T09:00:00'),
+      ('closer', 'sophie', 'c08-s2@2026-12-02', '2026-12-01T09:00:00')`;
+    const next = await turn("What's my next class?");
+    expect(next.message).toMatch(/2026-12-02 at 12:30.*Pilates/);
+    expect(next.message).not.toContain("2026-12-09");
+    expect((await turn("What should I do if I feel lonely?")).message).toContain("hear from");
+    expect((await turn("Another idea?", "lea")).message).toContain("What would you like");
+    expect((await turn("Another idea?")).message).toContain("saying hello");
+    expect((await turn("I’m feeling overwhelmed")).message).toContain("one minute");
+    setNow("2026-12-02T13:00:00");
+    expect((await turn("Tell me more")).message).toContain("What would you like");
+    expect((await turn("Can you help me get some exercise today?")).message).toContain("weekly target");
+    expect((await turn("Why did you suggest Pilates?")).message).toMatch(/Pilates.*space.*approved plan/s);
+    expect((await turn("Why did you suggest it?")).message).toContain("Which activity");
+    expect((await turn("Book pilots on Friday at five")).message).toContain("Did you mean Pilates");
+    const lookedUp = await turn("Friday");
+    expect(lookedUp.message).toMatch(/2026-12-04.*Pilates/);
+    expect(lookedUp.actions).toEqual([]);
+    expect((await turn("And what about tomorrow?")).message).not.toMatch(/2026-12-04|Book Pilates/);
+    expect(await listActions(sql, "sophie", "2026-12-02T13:00:00")).toEqual([]);
   });
 
   it("gives everyday guidance without acting or storing a goal, and honors a doctor hold", async () => {
