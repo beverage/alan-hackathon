@@ -122,7 +122,7 @@ export default function Profile() {
                 caption={
                   incognito
                     ? "Friends see nothing of yours, and the companion stays quiet until you open it. Your sessions still earn Berries."
-                    : "Take a quiet break whenever you like. Nothing is lost."
+                    : "Take a quiet break whenever you like."
                 }
                 value={incognito}
                 onChange={(v) => void change("incognito", v)}
