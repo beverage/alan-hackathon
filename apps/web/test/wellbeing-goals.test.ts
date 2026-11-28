@@ -28,20 +28,20 @@ describe.skipIf(!url)("private member-defined wellbeing goals through speech", (
   });
 
   it("requires explicit consent, isolates members, and counts only explicit daily reports", async () => {
-    await say("Could I set my mental goal to take a quiet break 3 days a week?");
-    await say("Set my mental goal to take a quiet break 9 days a week");
+    await say("Could I set my mental goal to listen to my favourite song 3 days a week?");
+    await say("Set my mental goal to listen to my favourite song 9 days a week");
     expect(await say("Show my wellbeing goals")).toContain("haven’t set");
-    expect(await say("Set my mental goal to take a quiet break 3 days a week")).toMatch(/quiet break.*0 of 3/);
+    expect(await say("Set my mental goal to listen to my favourite song 3 days a week")).toMatch(/favourite song.*0 of 3/);
     await say("Set my social goal to call my sister 2 days a week");
     expect(await say("I might have completed my mental goal today")).not.toContain("counted today");
     const reports = await Promise.all([say("I completed my mental goal today"), say("I completed my mental goal today")]);
     expect(reports.sort().join(" ")).toMatch(/already counted/);
-    expect(await say("Show my wellbeing goals")).toMatch(/quiet break.*1 of 3[\s\S]*call my sister.*0 of 2/);
-    expect(await say("Show my wellbeing goals", "marc")).not.toContain("quiet break");
+    expect(await say("Show my wellbeing goals")).toMatch(/favourite song.*1 of 3[\s\S]*call my sister.*0 of 2/);
+    expect(await say("Show my wellbeing goals", "marc")).not.toContain("favourite song");
     expect((await request("Show my wellbeing goals", "sophie", true)).status).toBe(403);
     setNow("2026-12-03T10:00:00");
     expect(await say("I completed my mental goal today")).toContain("2 of 3");
-    expect(await say("Set my mental goal to take a quiet break 4 days a week")).toContain("2 of 4");
+    expect(await say("Set my mental goal to listen to my favourite song 4 days a week")).toContain("2 of 4");
     expect(await say("Set my mental goal to read a page 4 days a week")).toContain("0 of 4");
     await say("I completed my mental goal today");
     setNow("2026-12-07T10:00:00");
