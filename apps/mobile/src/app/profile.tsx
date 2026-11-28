@@ -1,13 +1,16 @@
 // Profile (spec 3, mandatory): Berries, sessions this month, friends, the member's code, sharing, nudges to friends
 // and incognito (companion.md, section 3), and pausing this week (spec 4). Owner: screens.
-// No "Best streak": each pair shows its own streak and nothing ranks friends (tone check). The code stays as text
-// (a QR needs react-native-svg, a native module): a friend types it under "Add a friend" (spec 3, check 7).
+// No "Best streak": each pair shows its own streak and nothing ranks friends (tone check). The code shows as a QR a
+// friend scans, and as six digits a friend types under "Add a friend" (spec 3, check 7).
 import { useEffect, useState } from "react";
+import { router } from "expo-router";
 import { Switch, Text, View } from "react-native";
 import { ApiCallError, type UpdateSharing } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
-import { api } from "../lib/api.ts";
-import { NOTICE } from "../lib/move-together.ts";
+import { api, apiUrl } from "../lib/api.ts";
+import { addFriendByCode } from "../lib/friends.ts";
+import { NOTICE, friendLink } from "../lib/move-together.ts";
+import { Qr } from "../lib/qr.tsx";
 import { useUser } from "../lib/session.ts";
 import {
   Avatar,
@@ -93,7 +96,10 @@ export default function Profile() {
             <Text selectable style={{ color: c.onPrimary, fontSize: theme.font.size.display, fontWeight: theme.font.weight.heavy, letterSpacing: 6 }}>
               {`${p.code.slice(0, 3)} ${p.code.slice(3)}`}
             </Text>
-            <Muted onPrimary>Your code for adding friends.</Muted>
+            <Muted onPrimary>A friend scans it, or types the six digits.</Muted>
+            <View style={{ alignSelf: "center", marginTop: 8, padding: 10, backgroundColor: "#fff", borderRadius: theme.radius.card }}>
+              <Qr value={friendLink(apiUrl(), p.code)} size={200} label={`QR code for your code ${p.code}`} />
+            </View>
           </Card>
 
           {me && <AddFriend memberId={me.id} />}
@@ -179,30 +185,17 @@ function AddFriend({ memberId }: { memberId: string }) {
   async function add() {
     setBusy(true);
     setSaid(null);
-    try {
-      const f = await api().createFriendship({ a: memberId, code: digits });
-      const friendId = f.a === memberId ? f.b : f.a;
-      const name = (await api().users()).find((u) => u.id === friendId)?.name ?? "your friend";
-      setSaid(`You and ${name} are friends now.`);
-      setCode("");
-    } catch (e) {
-      const status = e instanceof ApiCallError ? e.status : 0;
-      setSaid(
-        status === 404
-          ? "No one has that code. Check the six digits."
-          : status === 400
-            ? "That's your own code."
-            : `That didn't go through. Try again in a moment. (${(e as Error).message})`,
-      );
-    } finally {
-      setBusy(false);
-    }
+    const r = await addFriendByCode(memberId, digits);
+    setSaid(r.said);
+    if (r.ok) setCode("");
+    setBusy(false);
   }
 
   return (
     <Section title="Add a friend">
       <Card style={{ gap: 12 }}>
-        <Muted>Ask your friend for the code on their profile and type it here.</Muted>
+        <Button title="Scan a friend's code" onPress={() => router.push("/scan")} />
+        <Muted>Or ask your friend for the code on their profile and type it here.</Muted>
         <Input
           value={code}
           onChangeText={setCode}

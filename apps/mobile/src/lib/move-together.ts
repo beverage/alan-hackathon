@@ -40,3 +40,12 @@ export function stickerPattern(scanned: string): string | null {
 
 /** The dated session a pattern gives on the day of `now` (the seed names them `<pattern>@<YYYY-MM-DD>`). */
 export const sessionIdFor = (pattern: string, now: string) => `${pattern}@${now.slice(0, 10)}`;
+
+/** The link a member's QR carries: <web address>/f/<their 6-digit code>. */
+export const friendLink = (base: string, code: string) => `${base.replace(/\/+$/, "")}/f/${code}`;
+
+/** A friend's QR carries a link ending in /f/<6 digits>. Returns the code, or null for any other code. */
+export function friendCode(scanned: string): string | null {
+  const m = /(?:^|\/)f\/(\d{6})\/?(?:[?#].*)?$/.exec(scanned.trim());
+  return m ? m[1]! : null;
+}
