@@ -25,7 +25,6 @@ const schemaOf: Record<string, z.ZodType> = {
   booking: S.BookingCreated,
   "check-in": S.CheckInResult,
   pause: S.Pause,
-  friendship: S.Friendship,
   sharing: S.Member,
   profile: S.Profile,
   plan: S.Plan,
@@ -78,23 +77,17 @@ describe("move-together stub routes", () => {
 
   it("answer with a body their schema accepts", async () => {
     setNow("2026-12-02T13:45:00");
-    const line = (lineId: string) => ({ params: Promise.resolve({ id: "sophie", lineId }) });
     const r = {
       home: await (await import("../app/api/members/[id]/home/route.ts")).GET(get(), id("marc")),
       sessions: await (await import("../app/api/members/[id]/sessions/route.ts")).GET(get(), id("sophie")),
       profile: await (await import("../app/api/members/[id]/profile/route.ts")).GET(get(), id("sophie")),
       sharing: await (await import("../app/api/members/[id]/sharing/route.ts")).PATCH(post({ incognito: true }, "PATCH"), id("sophie")),
       moment: await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id("sophie")),
-      answer: await (await import("../app/api/members/[id]/answers/route.ts")).POST(post({ momentId: "mo-sophie-2", choice: "loved_it" }), id("sophie")),
-      memory: await (await import("../app/api/members/[id]/memory/route.ts")).GET(get(), id("sophie")),
-      edit: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).PATCH(post({ text: "Pilates, yes" }, "PATCH"), line("mem-2")),
-      forget: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).DELETE(get(), line("mem-4")),
       feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
       say: await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text: "hello" }), id("sophie")),
       mandate: await (await import("../app/api/members/[id]/mandate/route.ts")).GET(get(), id("sophie")),
       checkIn: await (await import("../app/api/check-ins/route.ts")).POST(post({ memberId: "sophie", method: "code", code: "731904" })),
       pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
-      friendship: await (await import("../app/api/friendships/route.ts")).POST(post({ a: "sophie", b: "marc" })),
       clinician: await (await import("../app/api/clinician/members/[id]/route.ts")).GET(get(), id("sophie")),
       plan: await (await import("../app/api/plans/[id]/route.ts")).PATCH(post({ weeklyDose: 2 }, "PATCH"), id("plan-sophie")),
       approve: await (await import("../app/api/plans/[id]/approve/route.ts")).POST(post({ clinicianId: "claire" }), id("plan-sophie")),
@@ -106,10 +99,7 @@ describe("move-together stub routes", () => {
     for (const [name, res] of Object.entries(r)) expect([name, res.status < 300]).toEqual([name, true]);
     expect(S.MemberHome.parse(await r.home.json()).member.id).toBe("marc");
     expect(S.Member.parse(await r.sharing.json())).toMatchObject({ sharing: true, incognito: true });
-    expect(S.MemoryList.parse(await r.edit.json()).lines.find((l) => l.id === "mem-2")?.text).toBe("Pilates, yes");
-    expect(S.MemoryList.parse(await r.forget.json()).lines.map((l) => l.id)).not.toContain("mem-4");
     expect(S.Feed.parse(await r.feed.json()).items.every((i) => i.at <= "2026-12-02T13:45:00")).toBe(true);
-    expect(S.Friendship.parse(await r.friendship.json())).toMatchObject({ a: "marc", b: "sophie" });
     expect(S.Plan.parse(await r.plan.json()).weeklyDose).toBe(2);
     expect(S.DemoClock.parse(await r.clock.json()).now).toBe("2026-12-02T12:25:00");
   });
@@ -128,11 +118,6 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     const res = await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id(member));
     return S.CurrentMoment.parse(await res.json());
   };
-  const answer = async (member: string, body: S.AnswerMoment) => {
-    const res = await (await import("../app/api/members/[id]/answers/route.ts")).POST(post(body), id(member));
-    return S.AnswerResult.parse(await res.json());
-  };
-
   it("stepping the clock gives Sophie's cards in the demo's order, and one moment at most", async () => {
     const steps = [
       ["2026-12-02T12:25:00", "slow_start"],
@@ -145,26 +130,7 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     expect((await momentAt("sophie", "2026-12-02T08:00:00")).moment).toBeNull();
   });
 
-  it("step 1: \"not this one\" books nothing (the yes needs Postgres: move-together-act.test.ts)", async () => {
-    setNow("2026-12-02T12:25:00");
-    const notThis = await answer("sophie", { momentId: "mo-sophie-1", choice: "not_this_one" });
-    expect([notThis.booking, notThis.actions]).toEqual([null, []]);
-  });
-
-  it("step 2: liked it but stiff moves to ease off (the swap needs Postgres: move-together-act.test.ts)", async () => {
-    setNow("2026-12-02T13:45:00");
-    const after = await answer("sophie", { momentId: "mo-sophie-2", choice: "loved_it", words: "Loved it, my back is a bit stiff" });
-    expect([after.level, after.message]).toEqual(["ease_off", say("easeOff")]);
-  });
-
-  it("a red-flag sentence gets the fixed doctor line, nothing booked, and the same Berries as any answer", async () => {
-    setNow("2026-12-02T13:45:00");
-    const fine = await answer("sophie", { momentId: "mo-sophie-2", choice: "loved_it" });
-    const red = await answer("sophie", { momentId: "mo-sophie-2", choice: "fine", words: "My left leg went numb on the way home" });
-    expect([red.level, red.message, red.booking]).toEqual(["see_doctor", say("seeDoctor"), null]);
-    expect(red.help).toEqual([say("doctorToday"), say("emergency")]);
-    expect(red.berries).toBe(fine.berries);
-  });
+  // The answers and memory routes write to the private store now: their checks are in move-together-memory.test.ts.
 
   it("the mandate route refuses to raise what can't be raised, and to change contact_doctor (check 2)", async () => {
     const patch = async (data: unknown) =>

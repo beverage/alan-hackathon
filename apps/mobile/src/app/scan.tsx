@@ -7,8 +7,8 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { Text, View } from "react-native";
 import { api } from "../lib/api.ts";
-import { sessionIdFor, stickerPattern } from "../lib/move-together.ts";
-import { Button, Card, Muted, Screen } from "../lib/ui.tsx";
+import { NOTICE, sessionIdFor, stickerPattern } from "../lib/move-together.ts";
+import { Button, Card, Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
@@ -30,12 +30,14 @@ export default function Scan() {
       <Screen>
         <Muted>The camera is needed to scan codes.</Muted>
         <Button title="Allow the camera" onPress={requestPermission} />
+        <Notice>{NOTICE}</Notice>
       </Screen>
     );
 
   return (
     <View style={{ flex: 1 }}>
       {scanned === null ? (
+        <View style={{ flex: 1 }}>
         <CameraView
           style={{ flex: 1 }}
           facing="back"
@@ -48,6 +50,10 @@ export default function Scan() {
             if (pattern) void openSticker(pattern);
           }}
         />
+          <View style={{ backgroundColor: colors.bg, paddingHorizontal: 20, paddingBottom: 28 }}>
+            <Notice>{NOTICE}</Notice>
+          </View>
+        </View>
       ) : (
         <Screen>
           <Card>
@@ -60,6 +66,7 @@ export default function Scan() {
               setProblem(null);
               setScanned(null);
             }} />
+          <Notice>{NOTICE}</Notice>
         </Screen>
       )}
     </View>
