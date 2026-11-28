@@ -129,7 +129,19 @@ async function momentRows(sql: Sql, memberId: string, now: string, momentId?: st
     left join app_user rf on rf.id = m.replaces_friend_id
     where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
-  return rows.map((r) => ({ ...toMoment(r), answered: r.answered }));
+  const kept: MomentRow[] = [];
+  for (const r of rows) if (r.kind !== "slow_start" || (await slowWeekAllows(sql, memberId, r.at.slice(0, 10)))) kept.push(r);
+  return kept.map((r) => ({ ...toMoment(r), answered: r.answered }));
+}
+
+/** A slow_start card comes only when her data agrees (decision 2026-11-28-1331): her latest snapshot by that day says
+ *  the slow week is detected, and known by then. With no snapshot by that day, the scripted card stands, so the demo
+ *  and CI run without the private import. */
+async function slowWeekAllows(sql: Sql, memberId: string, day: string): Promise<boolean> {
+  const ctx = await readCompanionContext(sql, memberId, day, "slow_week");
+  if (ctx.status === "unavailable") return true;
+  const week = ctx.evidence as z.infer<typeof SlowWeek>;
+  return week.status === "detected" && week.known_from_demo <= day;
 }
 
 /** Her moments that have come by `now`, answered or not: moments() picks the latest, and the route shows it only while

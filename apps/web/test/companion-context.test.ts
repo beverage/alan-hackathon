@@ -34,7 +34,7 @@ const metric = (mean: number | null, usual: number | null) => ({
 const entry = {
   age_band: "50-59", device: "Garmin",
   metrics: { steps: metric(6123.4, 8410), sleep_minutes: metric(412, null), resting_hr_bpm: metric(null, 61) },
-  slow_week: { status: "detected" as const, week_start_demo: "2026-11-30", known_from_demo: "2026-12-02",
+  slow_week: { status: "detected" as "detected" | "not_detected" | "insufficient_data", week_start_demo: "2026-11-30", known_from_demo: "2026-12-02",
     mon_tue_mean_steps: 3100, prior_comparable_weeks: 4, usual_mon_tue_mean_steps: 8200, ratio_to_usual: 0.378 },
 };
 
@@ -81,5 +81,23 @@ describe.skipIf(!url)("POST say: her wearable questions", () => {
     expect((await sayIt("sophie", "How did I sleep?")).message).toBe(say("wearableUnavailable"));
     setNow("2026-12-02T12:25:00");
     expect((await sayIt("sophie", "thanks!")).message).toBe(say("noted"));
+  });
+
+  // The slow_start card (demo step 1) shows only when her snapshot agrees; Marc has none, so his scripted cards stand.
+  it("the slow_start card follows her snapshot: detected and known, not detected, known only tomorrow", async () => {
+    const card = async () => {
+      const res = await (await import("../app/api/members/[id]/moment/route.ts")).GET(new Request("http://t/x"), id("sophie"));
+      return S.CurrentMoment.parse(await res.json()).moment?.id ?? null;
+    };
+    const store = (slow_week: typeof entry.slow_week) =>
+      sql.begin((tx) => storeWearableContext(tx, source, "2026-12-02", "2026-12-01", { ...entry, slow_week }, "sophie"));
+    setNow("2026-12-02T12:25:00");
+    expect(await card()).toBe("mo-sophie-1");
+    await store({ ...entry.slow_week, status: "not_detected", ratio_to_usual: 0.95 });
+    expect(await card()).toBeNull();
+    await store({ ...entry.slow_week, known_from_demo: "2026-12-03" });
+    expect(await card()).toBeNull();
+    await store(entry.slow_week);
+    expect(await card()).toBe("mo-sophie-1");
   });
 });
