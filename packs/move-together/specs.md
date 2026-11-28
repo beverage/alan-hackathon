@@ -147,7 +147,7 @@ Data:
 | `ledgerEntry` | Member, session instance, base, multiplier used, amount |
 | `checkup` | Member, week, pain score, the member's words, the signals read from them |
 | `flag` | Member, kind (pain, worrying symptom, missed dose), the member's words, open or resolved |
-| `notification` | Who it is for, who it is about, session instance, state (shown, joined, declined) |
+| `invitation` | Who it is for, who it is about, session instance, state (shown, joined, declined) |
 
 Routes:
 
@@ -270,7 +270,7 @@ The pinned version, with one database (proposed): at the pin, create a second Po
 - Decided on 27 November by Alex and Hlib: after the plan filter, availability comes first and the number of friends going comes second. Distance and price follow, in that order (proposed).
 - What "gentler" means. Proposed: low-intensity activities only, minus anything matching the temporary limit.
 
-## Spec 3: Friends, booking and notifications
+## Spec 3: Friends, booking and invitations
 
 **Goal.** A member adds friends in person, sees how many of them are going to each session, books one, and their friends get a single invitation that follows the plan's rhythm. The profile screen is part of this spec and is mandatory.
 
@@ -287,7 +287,7 @@ The pinned version, with one database (proposed): at the pin, create a second Po
 7. "Show my code" displays the member's QR, and "Scan a friend" on another phone creates the friendship for both. *Proven by:* two phones. This is the phone-to-phone scan.
 8. With sharing off, the member no longer appears in friends' counts or invitations, and friends see no status for it. *Proven by:* a test.
 
-**Interfaces.** `POST /api/bookings`, `GET /api/members/:id/home`, `GET /api/members/:id/profile`, `POST /api/friendships`, `PATCH /api/members/:id/sharing`; the `booking`, `friendship` and `notification` records; `shouldNotify`; the template file.
+**Interfaces.** `POST /api/bookings`, `GET /api/members/:id/home`, `GET /api/members/:id/profile`, `POST /api/friendships`, `PATCH /api/members/:id/sharing`; the `booking`, `friendship` and `invitation` records; `shouldNotify`; the template file.
 
 **Out of scope.** Push notifications (cards inside the app only), slowing down after ignored invitations beyond the limits in check 4, payment, guests, and "Add to calendar" (nice to have).
 
@@ -558,7 +558,7 @@ Headline measures (proposed):
 | Berries earned in sessions together | Whether the multiplier changes behaviour |
 | AI calls: time taken, failures, and how often the fixed order was used | Reliability of the three functions |
 
-**How it is collected.** Most rows are queries over `booking`, `checkIn`, `pause`, `checkup`, `flag`, `notification`, `pairStreak`, `ledgerEntry` and `plan`. Three kinds of event are stored nowhere yet: a shortlist shown, with each session's rank; an invitation shown; and a chip or button used. One append-only `event` record (member, kind, subject, time) and a one-line `track` call in those routes covers them. The event log is nice to have for Saturday. The list itself is for the pitch.
+**How it is collected.** Most rows are queries over `booking`, `checkIn`, `pause`, `checkup`, `flag`, `invitation`, `pairStreak`, `ledgerEntry` and `plan`. Three kinds of event are stored nowhere yet: a shortlist shown, with each session's rank; an invitation shown; and a chip or button used. One append-only `event` record (member, kind, subject, time) and a one-line `track` call in those routes covers them. The event log is nice to have for Saturday. The list itself is for the pitch.
 
 ## Changes to the screens
 
