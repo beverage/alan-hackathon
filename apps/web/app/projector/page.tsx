@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { createClient, type ProjectorCurrent } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { renderSVG } from "uqr";
+import { plus, steps } from "@/demo-steps.ts";
 import { demoSamples } from "./demo.ts";
 import s from "./projector.module.css";
 
@@ -68,6 +69,30 @@ function ResetDemo() {
     <button type="button" className={s.control} onClick={reset} disabled={state === "busy"}>
       {label}
     </button>
+  );
+}
+
+// The demo clock's steps (companion.md, section 8), so the whole demo runs from this one screen.
+function ClockSteps() {
+  const { data } = usePoll(api.demoClock);
+  const [busy, setBusy] = useState(false);
+  const clock = data?.now;
+  const go = (now: string) => {
+    setBusy(true);
+    api.setDemoClock({ now }).finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <span className={s.clock}>{clock ? clock.slice(5, 16).replace("T", " ") : "…"}</span>
+      {steps.map((st, i) => (
+        <button key={st.at} type="button" className={s.control} title={st.label} disabled={busy} onClick={() => go(st.at)}>
+          {i + 1}
+        </button>
+      ))}
+      <button type="button" className={s.control} disabled={busy || !clock} onClick={() => clock && go(plus(clock, 15))}>
+        +15 min
+      </button>
+    </>
   );
 }
 
@@ -211,6 +236,7 @@ function Stage({ p }: { p: ProjectorCurrent }) {
       </div>
 
       <div className={s.controls}>
+        <ClockSteps />
         <ResetDemo />
         <button type="button" className={s.control} onClick={enable} aria-pressed={on}>
           {on ? "Sound on ✓" : "Sound on"}

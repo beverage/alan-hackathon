@@ -4,13 +4,9 @@
 import { useState, type FormEvent } from "react";
 import { createClient } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
-// shortcut: the demo's steps are the times of the stub moments, in the fixture's order (companion.md section 8);
-// give the pack its own steps file when the fixture goes.
-import moments from "@packs/move-together/fixtures/moments.json" with { type: "json" };
+import { plus, steps } from "@/demo-steps.ts";
 
 const api = createClient("");
-const steps = moments.map((m, i) => ({ at: m.moment.at, label: `${i + 1}. ${m.moment.at.slice(5, 16).replace("T", " ")} ${m.moment.memberId}` }));
-const plus = (wall: string, minutes: number) => new Date(Date.parse(`${wall}Z`) + minutes * 60_000).toISOString().slice(0, 19);
 
 function DemoClock() {
   const { data } = usePoll(api.demoClock);
