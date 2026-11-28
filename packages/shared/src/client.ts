@@ -22,7 +22,6 @@ import {
   Friendship,
   Member,
   MemberHome,
-  MemberSignals,
   Mandate,
   MemoryList,
   Pause,
@@ -85,7 +84,6 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     profile: (id: string) => call(Profile, `/api/members/${enc(id)}/profile`),
     updateSharing: (id: string, input: UpdateSharing) =>
       call(Member, `/api/members/${enc(id)}/sharing`, json("PATCH", UpdateSharing.parse(input))),
-    memberSignals: (id: string) => call(MemberSignals, `/api/members/${enc(id)}/signals`),
     moment: (id: string) => call(CurrentMoment, `/api/members/${enc(id)}/moment`),
     answerMoment: (id: string, input: AnswerMoment) =>
       call(AnswerResult, `/api/members/${enc(id)}/answers`, json("POST", AnswerMoment.parse(input))),
