@@ -77,9 +77,10 @@ export async function confirmation(sql: Sql, memberId: string, sessionId: string
   if (!me || !s) return null;
 
   // Her friends: who's booked on this session (only those who share), and their pair multiplier with her.
+  // Up to now(), as the feed: a booking the demo clock hasn't reached yet isn't "going".
   const friends = await sql<{ name: string; going: boolean; shares: boolean; multiplier: string | null }[]>`
     select u.name,
-           exists (select 1 from booking b where b.member_id = fm.id and b.session_id = ${sessionId}) as going,
+           exists (select 1 from booking b where b.member_id = fm.id and b.session_id = ${sessionId} and b.created_at <= ${now()}) as going,
            fm.sharing and not fm.incognito as shares,
            p.multiplier
     from friendship f
