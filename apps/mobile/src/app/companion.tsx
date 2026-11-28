@@ -180,7 +180,7 @@ export default function Companion() {
               />
             ))}
           </View>
-          <Muted style={{ textAlign: "center" }}>Only you see your answers. Your friends never do.</Muted>
+          <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
@@ -269,4 +269,4 @@ function openMenu() {
 
 /** The companion's limits, in the server's own words, in full: a fixed sentence, so it stays on the page, as the
  *  quiet line that opens the thread. */
-const Limits = () => <Muted style={{ textAlign: "center", paddingHorizontal: 12 }}>{COMPANION_LIMITS}</Muted>;
+const Limits = () => <Muted style={{ paddingHorizontal: 6 }}>{COMPANION_LIMITS}</Muted>;

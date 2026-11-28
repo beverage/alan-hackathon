@@ -86,8 +86,10 @@ const color = {
 export const theme = {
   color,
   font: {
-    /** The system's rounded face (SF Rounded on iPhone): no font file. undefined = the plain system font. */
-    family: "ui-rounded" as string | undefined,
+    /** undefined = the system font (San Francisco on iPhone). "ui-rounded" was tried on 28 Nov: on the phone it reached
+     *  some text and not the rest (the same size and weight came out plain in one place and rounded in another), so it
+     *  is off until every text can be shown to take it. */
+    family: undefined as string | undefined,
     size: { display: 30, hero: 26, title: 24, lead: 17, heading: 18, body: 16, small: 14, meta: 13, tiny: 12, big: 22, number: 44 },
     weight: { regular: "400", medium: "500", semibold: "600", bold: "700", heavy: "800" } as const,
   },

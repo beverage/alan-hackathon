@@ -19,7 +19,7 @@ OWN-WORLD: Flat unmodulated colour with no outlines or shadows: sage, peach and 
 
 STORY: She sees herself and Marc as two colours that have met for three weeks, sees Léa resting safely, and taps one yellow capsule to check in together.
 
-FIRST VIEWPORT: Page labels. Then two large overlapping discs across the top half, her portrait on hers and the friend's on his, the week number at display size on the overlap with "together" under it and the pair's multiplier in a yellow capsule. Other friends as capsules in their own colour, paused shown with two bars. The plan as one line. The yellow check-in capsule at the foot.
+FIRST VIEWPORT: Page labels. Then two large overlapping discs across the top half, her portrait on hers and the friend's on his, the week number at display size on the overlap with "together" under it and the pair's multiplier in a white capsule (yellow is kept for actions). Other friends as capsules in their own colour, paused shown with two bars. The plan as one line. The yellow check-in capsule at the foot.
 
 FORM: Colour Fields, a dealt challenger (aww2-zoo-gardens-guide-map) chosen by the user over the assigned Sign-up Sheet; materials translated to the portraits' palette. seed:74fcccee3bdcf32d
 
