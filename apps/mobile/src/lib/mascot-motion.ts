@@ -22,14 +22,19 @@ export const MOOD_MOTION: Record<MascotMood, MotionStep[] | null> = {
     { to: { tilt: 0 }, ms: 450, ease: "sine" },
     { pause: 900 },
   ],
-  // runs on the spot: quick rhythmic hops, leaning left then right, crouching as it lands
+  // runs on the spot for six quick steps (leaning left, right, crouching as it lands), then stands catching its breath
   sporty: [
-    { to: { ...squash(0.1), bob: 0, tilt: -6 }, ms: 90, ease: "down" },
-    { to: { sx: 0.94, sy: 1.08, bob: -0.14, tilt: -3 }, ms: 150, ease: "up" },
-    { to: { sx: 1, sy: 1, bob: 0, tilt: 0 }, ms: 130, ease: "down" },
-    { to: { ...squash(0.1), bob: 0, tilt: 6 }, ms: 90, ease: "down" },
-    { to: { sx: 0.94, sy: 1.08, bob: -0.14, tilt: 3 }, ms: 150, ease: "up" },
-    { to: { sx: 1, sy: 1, bob: 0, tilt: 0 }, ms: 130, ease: "down" },
+    ...stride(-6),
+    ...stride(6),
+    ...stride(-6),
+    ...stride(6),
+    ...stride(-6),
+    ...stride(6),
+    { to: { sx: 0.98, sy: 1.03 }, ms: 400, ease: "sine" },
+    { to: { sx: 1, sy: 1 }, ms: 400, ease: "sine" },
+    { to: { sx: 0.98, sy: 1.03 }, ms: 400, ease: "sine" },
+    { to: { sx: 1, sy: 1 }, ms: 400, ease: "sine" },
+    { pause: 400 },
   ],
   // breathes heavily with a slight squash, rocks from side to side and sinks a little
   tired: [
@@ -57,6 +62,15 @@ export const MOOD_MOTION: Record<MascotMood, MotionStep[] | null> = {
     { to: { sx: 1, sy: 1 }, ms: 2600, ease: "sine" },
   ],
 };
+
+/** One running step: crouch leaning to one side, hop, land upright. */
+function stride(lean: number): MotionStep[] {
+  return [
+    { to: { ...squash(0.1), bob: 0, tilt: lean }, ms: 90, ease: "down" },
+    { to: { sx: 0.94, sy: 1.08, bob: -0.14, tilt: lean / 2 }, ms: 150, ease: "up" },
+    { to: { sx: 1, sy: 1, bob: 0, tilt: 0 }, ms: 130, ease: "down" },
+  ];
+}
 
 function jump(): MotionStep[] {
   return [

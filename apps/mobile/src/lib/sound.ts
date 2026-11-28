@@ -1,5 +1,5 @@
-// Short sounds, generated for this app (assets/sounds/): a soft "pop" for a QR scan, a little brass fanfare for
-// "you showed up together". Each comes with a haptic. They follow the phone's silent switch (expo-audio's default)
+// Short sounds, generated for this app (assets/sounds/): a two-note bell "ding" for a QR scan, a little brass fanfare
+// for "you showed up together". To change a sound, replace its file (scan.wav, fanfare.wav); nothing else changes. Each comes with a haptic. They follow the phone's silent switch (expo-audio's default)
 // and never throw: where there is no sound or no haptics they simply do less. Owner: screens; screens call them.
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import * as Haptics from "expo-haptics";
@@ -41,4 +41,13 @@ export function playScanSound(): void {
 export function playCelebrationSound(): void {
   play("fanfare");
   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+}
+
+/** How long after the scan's "ding" the fanfare starts: the ding has faded to a whisper by then, so they do not overlap. */
+export const SCAN_TO_FANFARE_MS = 900;
+
+/** A scan that opens "You showed up together": the ding, then the fanfare once the ding has faded. */
+export function playScanThenCelebration(): void {
+  playScanSound();
+  setTimeout(playCelebrationSound, SCAN_TO_FANFARE_MS);
 }

@@ -36,8 +36,18 @@ describe("mascot motion", () => {
   });
 });
 
+describe("sporty", () => {
+  it("runs six steps, then stands and catches its breath", () => {
+    const steps = MOOD_MOTION.sporty!;
+    const hops = steps.filter((s) => !("pause" in s) && (s.to.bob ?? 0) < 0).length;
+    expect(hops).toBe(6);
+    const rest = steps.slice(steps.findLastIndex((s) => !("pause" in s) && s.to.bob !== undefined) + 1);
+    expect(rest.reduce((ms, s) => ms + ("pause" in s ? s.pause : s.ms), 0)).toBeGreaterThanOrEqual(1500);
+  });
+});
+
 describe("sounds", () => {
-  for (const [name, max] of [["scan", 0.2], ["fanfare", 1.3]] as const) {
+  for (const [name, max] of [["scan", 1.5], ["fanfare", 1.3]] as const) {
     it(`${name}.wav is a short wav that ships with the app`, () => {
       const wav = readFileSync(fileURLToPath(new URL(`../assets/sounds/${name}.wav`, import.meta.url)));
       expect(wav.subarray(0, 4).toString()).toBe("RIFF");
