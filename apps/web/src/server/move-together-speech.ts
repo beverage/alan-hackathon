@@ -7,6 +7,7 @@ import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
 import { moveBooking } from "./move-together-reschedule.ts";
 import { agendaCommand, morningSummary } from "./morning-agenda.ts";
+import { wellbeingSpeech } from "./wellbeing-goals.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { weekOf } from "./move-together-game.ts";
@@ -106,6 +107,8 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     if ("status" in outcome) return outcome.status === 404 ? null : result(outcome.error);
     return result(outcome.line.text, [outcome.line]);
   }
+  const wellbeing = await wellbeingSpeech(sql, memberId, text, at);
+  if (wellbeing !== null) return result(wellbeing);
   const schedule = agendaCommand(words);
   if (schedule !== undefined) {
     if (schedule !== null && (schedule < "08:00" || schedule >= "12:00")) return result(say("agendaTimeRange"));
