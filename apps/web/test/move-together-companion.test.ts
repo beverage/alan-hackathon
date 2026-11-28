@@ -21,7 +21,8 @@ const at = (wall: string) => moments(sophie(), wall);
 /** A made-up moment of hers. A follow-up acts on nothing; anything else is a proposal whose yes books. */
 const card = (id: string, kind: MomentKind, wall: string): Moment => {
   const action: DelegateAction | null = kind === "afterwards" ? null : "book";
-  return { ...due[0]!, id, kind, at: wall, action };
+  const future = new Date(Date.parse(wall + "Z") + 86400000).toISOString().slice(0, 10);
+  return { ...due[0]!, id, kind, at: wall, action, session: { ...due[0]!.session!, date: future } };
 };
 const her = (day: Moment[], answers: HerAnswer[] | null = []): CompanionMember => ({ id: "sophie", incognito: false, due: day, answers });
 
@@ -40,6 +41,15 @@ describe("moments(member, now): check 1 of companion.md", () => {
   it("gives none before her first moment of the day, and none carried over from an earlier day", () => {
     expect(at("2026-12-02T12:24:59")).toBeNull();
     expect(at("2026-12-01T12:00:00")).toBeNull();
+  });
+
+  it("drops an unaccepted offer at the session start, including a later repeat", () => {
+    const offer = due[0]!;
+    const later = [ans(offer.id, "not_now", "2026-12-02T12:26:00")];
+    expect(moments(her([offer]), "2026-12-02T12:29:59")?.id).toBe(offer.id);
+    expect(moments(her([offer]), "2026-12-02T12:30:00")).toBeNull();
+    expect(moments(her([offer], later), "2026-12-02T15:26:00")).toBeNull();
+    expect(moments(her([due[1]!]), due[1]!.at)?.kind).toBe("afterwards");
   });
 
   it("gives none at night, from 21:00 until 08:00", () => {
@@ -323,6 +333,25 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
     await admin`update member set incognito = true where id = 'sophie'`;
     expect((await get("2026-12-02T12:25:00")).moment).toBeNull();
     await admin`update member set incognito = false where id = 'sophie'`;
+  });
+
+  it("a stale yes cannot book or swap when either session has started", async () => {
+    const before = await admin`select id from booking order by id`;
+    expect((await answer("2026-12-02T12:30:00", { momentId: "mo-sophie-1", choice: "yes" })).status).toBe(409);
+    expect((await answer("2026-12-03T14:30:00", { momentId: "mo-sophie-3", choice: "yes" })).status).toBe(409);
+    expect(await admin`select id from booking order by id`).toEqual(before);
+  });
+
+  it.each(["sophie", "marc"])("suppresses a shared card when %s pauses after generation", async memberId => {
+    expect((await get("2026-12-02T12:25:00")).moment?.kind).toBe("slow_start");
+    await admin`insert into pause (member_id, week, set_by) values (${memberId}, '2026-11-30', 'member')`;
+    try {
+      expect((await get("2026-12-02T12:25:05")).moment).toBeNull();
+      expect((await answer("2026-12-02T12:25:06", { momentId: "mo-sophie-1", choice: "yes" })).status).toBe(409);
+      expect((await get("2026-12-02T13:45:00")).moment?.kind).toBe("afterwards");
+    } finally {
+      await admin`delete from pause where member_id = ${memberId} and week = '2026-11-30'`;
+    }
   });
 
   it("after 'not this one', stops showing it; follow-ups still come, and the next proposal the day after", async () => {

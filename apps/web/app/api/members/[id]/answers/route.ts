@@ -14,7 +14,7 @@ import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@bas
 import { body, fail, fixture } from "@/server/http.ts";
 import { act, actPauseWeek, friendIdByName, swap } from "@/server/move-together-act.ts";
 import { setStanding } from "@/server/move-together-standing.ts";
-import { raiseWhy } from "@/server/move-together-companion.ts";
+import { offerExpired, raiseWhy } from "@/server/move-together-companion.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
 import { findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
 import { dayName } from "@/server/move-together-stub.ts";
@@ -37,6 +37,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   // What this answer says, but never gentler than what she has already told the companion: a plain yes after a red
   // flag books nothing.
   const care = stricter(reading, await latestCare(sql, id, at));
+  if (input.choice === "yes" && care !== "see_doctor") {
+    if (offerExpired(moment, at)) return fail(409, say("sessionStarted"));
+    if (moment.socialPaused) return fail(409, say("socialOfferPaused"));
+  }
   const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at };
   await saveAnswer(sql, answer, reading);
   const lines: AgentAction[] = [];

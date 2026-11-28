@@ -159,6 +159,7 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
     await sql`update member set incognito = false`;
     await clearPrivate(sql);
     expect(await sql`select * from private_answer`).toHaveLength(0);
-    expect((await current("2026-12-02T12:30:00")).moment?.id).toBe("mo-sophie-1");
+    expect((await current("2026-12-02T12:29:59")).moment?.id).toBe("mo-sophie-1");
+    expect((await current("2026-12-02T12:30:00")).moment).toBeNull();
   });
 });

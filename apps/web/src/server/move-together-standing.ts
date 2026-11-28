@@ -36,7 +36,10 @@ export async function dueStanding(sql: Sql, from: string, to: string): Promise<A
         to_char((si.date || ' ' || si.start)::timestamp + make_interval(mins => si.duration_min), 'YYYY-MM-DD"T"HH24:MI:SS') as ends_at,
         exists (select 1 from booking b where b.member_id = ${m.memberId} and b.session_id = si.id) as booked,
         exists (select 1 from check_in c where c.member_id = ${m.memberId} and c.session_id = si.id and c.at <= ${to}) as checked_in
-      from session_instance si where si.pattern_id = ${m.patternId} order by si.date`;
+      from session_instance si where si.pattern_id = ${m.patternId}
+        and not exists (select 1 from pause p where p.member_id in (${m.memberId}, ${m.friendId})
+          and p.week::date in (date_trunc('week', si.date::date)::date, date_trunc('week', ${to.slice(0, 10)}::date)::date))
+      order by si.date`;
 
     // Booked by the standing booking, over, and she didn't come: no reproach, back to asking first.
     const missed = sessions.some((s) => handled.has(s.id) && s.booked && !s.checked_in && s.ends_at <= to);
@@ -47,7 +50,7 @@ export async function dueStanding(sql: Sql, from: string, to: string): Promise<A
 
     for (const s of sessions) {
       const at = hours(`${s.date}T${s.start}:00`, -24);
-      if (!(from < at && at <= to) || handled.has(s.id) || s.booked) continue;
+      if (!(from < at && at <= to) || `${s.date}T${s.start}:00` <= to || handled.has(s.id) || s.booked) continue;
       const care = await latestCare(sql, m.memberId, to);
       const made = await act(sql, { memberId: m.memberId, action: "book", sessionId: s.id, origin: "standing", herYes: false, care });
       if (!made) continue;

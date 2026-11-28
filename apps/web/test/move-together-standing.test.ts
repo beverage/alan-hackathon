@@ -100,6 +100,29 @@ describe.skipIf(!url)("move-together standing bookings", () => {
     expect((await listActions(sql, "sophie", now())).length).toBe(2);
   });
 
+  it.each(["sophie", "marc"])("pausing %s skips the shared standing booking and preserves the mandate", async memberId => {
+    await offerYes();
+    await sql`insert into pause (member_id, week, set_by) values (${memberId}, '2026-12-07', 'member')`;
+    try {
+      await step("2026-12-08T12:30:00");
+      expect(await bookings()).toEqual([]);
+      expect(await listActions(sql, "sophie", now())).toEqual([]);
+      expect(await book()).toMatchObject({ level: "auto" });
+      const manual = await import("../src/server/move-together-bookings.ts");
+      expect(await manual.createBooking(sql, { memberId: "sophie", sessionId: NEXT_WED })).toMatchObject({ created: true });
+      await step("2026-12-09T13:45:00");
+      expect(await bookings()).toEqual([NEXT_WED]);
+    } finally {
+      await sql`delete from pause where member_id = ${memberId} and week = '2026-12-07'`;
+    }
+  });
+
+  it("a jump past the session start cannot place a late automatic booking", async () => {
+    await offerYes();
+    await step("2026-12-09T12:30:00");
+    expect(await bookings()).toEqual([]);
+  });
+
   it("a booking she undid is never made again", async () => {
     await offerYes();
     await step("2026-12-08T12:30:00");

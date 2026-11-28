@@ -49,6 +49,7 @@ export const say = sentences({
   noOneHasCode: "No one has that code. Check the six digits.",
   ownCode: "That's your own code.",
   weekOver: "That week is over.",
+  socialOfferPaused: "This shared session offer is no longer available.",
   sessionStarted: "This session has already started.",
   // The companion's lines when the model is slow or its words fail a guard (companion.md, section 4).
   "moment.slow_start": "A slow start to the week. {friend} is going to {activity} at {start}. Want to go together?",

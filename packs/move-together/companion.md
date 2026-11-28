@@ -111,7 +111,7 @@ Plain code decides that there is a moment and which one. The model words it (`wo
 | `week_at_risk` | Friday, with no session together yet | Offers one last session together, or a pause |
 | `welcome_back` | A friend returns after a paused week | Suggests a session together |
 
-- **Budget:** one unprompted message a day, none at night, none in incognito.
+- **Budget:** one unprompted message a day, none at night, none in incognito. A booking offer expires at session start, including any “not now” repeat. A swap expires when either session starts. A paused week holds shared offers and automatic standing bookings while existing bookings remain available.
 - **Memory:** accepting, declining, attending and not showing up move simple weights per activity, hour and friend. Her answers are kept as she gave them. One screen lists what the companion remembers, and she can edit and delete each line.
 - **`readFeedback`** (through `extract`) turns her answer into: liked or not, pain up or down, tired, time conflict. Plain code checks the result and acts on it. Her words are used, never her tone of voice.
 
