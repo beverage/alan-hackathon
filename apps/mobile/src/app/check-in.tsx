@@ -31,22 +31,7 @@ export default function CheckIn() {
   const c = theme.color;
   return (
     <Screen>
-      <Pressable accessibilityRole="button" accessibilityLabel="Scan the sticker" onPress={() => router.push("/scan")}>
-        {({ pressed }) => (
-          <Card tone="dark" style={{ alignItems: "center", paddingVertical: 28, gap: 14, opacity: pressed ? 0.9 : 1 }}>
-            <Viewfinder />
-            <Text style={{ color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, textAlign: "center" }}>
-              Scan the sticker at the door
-            </Text>
-            <Text style={{ color: c.onDarkSoft, fontSize: theme.font.size.small, textAlign: "center", lineHeight: 20 }}>
-              Each of you scans it. We&apos;ll know you came together.
-            </Text>
-            <View style={{ backgroundColor: c.onDark, borderRadius: theme.radius.pill, paddingHorizontal: 18, paddingVertical: 10 }}>
-              <Text style={{ color: c.dark, fontWeight: theme.font.weight.heavy, fontSize: theme.font.size.small }}>Open the camera</Text>
-            </View>
-          </Card>
-        )}
-      </Pressable>
+      <CameraPanel />
 
       {sessionId && me && (
         <Button
@@ -66,7 +51,7 @@ export default function CheckIn() {
             maxLength={6}
             placeholder="6 digits"
             accessibilityLabel="The 6-digit code under the sticker"
-            style={{ flex: 1, fontSize: theme.font.size.big, fontWeight: theme.font.weight.bold, letterSpacing: 4 }}
+            style={{ flex: 1, minWidth: 0, fontSize: theme.font.size.big, fontWeight: theme.font.weight.bold, letterSpacing: 4 }}
           />
           <Button
             title="Enter code"
@@ -84,12 +69,35 @@ export default function CheckIn() {
   );
 }
 
+/** The way to the camera: an indigo panel that opens the scanner. */
+function CameraPanel() {
+  const c = theme.color;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Scan the sticker" onPress={() => router.push("/scan")}>
+      {({ pressed }) => (
+        <Card tone="dark" style={{ alignItems: "center", paddingVertical: 28, gap: 14, opacity: pressed ? 0.9 : 1 }}>
+          <Viewfinder line={c.onDarkSoft} fill={c.darkRaised} />
+          <Text style={{ color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, textAlign: "center" }}>
+            Scan the sticker at the door
+          </Text>
+          <Text style={{ color: c.onDarkSoft, fontSize: theme.font.size.small, textAlign: "center", lineHeight: 20 }}>
+            Each of you scans it. We&apos;ll know you came together.
+          </Text>
+          <View style={{ backgroundColor: c.onDark, borderRadius: theme.radius.pill, paddingHorizontal: 18, paddingVertical: 10 }}>
+            <Text style={{ color: c.primary, fontWeight: theme.font.weight.heavy, fontSize: theme.font.size.small }}>Open the camera</Text>
+          </View>
+        </Card>
+      )}
+    </Pressable>
+  );
+}
+
 /** Four corner brackets, drawn from borders: the camera's frame. */
-function Viewfinder() {
+function Viewfinder({ line, fill }: { line: string; fill: string }) {
   const size = 120;
   const arm = 30;
   const w = 4;
-  const color = theme.color.onDarkSoft;
+  const color = line;
   const corner = (pos: { top?: number; bottom?: number; left?: number; right?: number }) => ({
     position: "absolute" as const,
     width: arm,
@@ -108,7 +116,7 @@ function Viewfinder() {
       <View style={corner({ top: 0, right: 0 })} />
       <View style={corner({ bottom: 0, left: 0 })} />
       <View style={corner({ bottom: 0, right: 0 })} />
-      <View style={{ width: 54, height: 54, borderRadius: 10, backgroundColor: theme.color.darkRaised }} />
+      <View style={{ width: 54, height: 54, borderRadius: 10, backgroundColor: fill }} />
       <View style={{ position: "absolute", left: 18, right: 18, height: 3, borderRadius: 2, backgroundColor: color }} />
     </View>
   );

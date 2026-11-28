@@ -33,7 +33,17 @@ export default function MandateScreen() {
             {e.action === "contact_doctor" ? (
               <Muted>{words[e.level]}</Muted>
             ) : (
-              <View style={{ flexDirection: "row", gap: 4, backgroundColor: c.neutral, borderRadius: theme.radius.buttonSmall, padding: 4 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  gap: 4,
+                  backgroundColor: c.surface,
+                  borderWidth: theme.border.width,
+                  borderColor: c.line,
+                  borderRadius: theme.radius.buttonSmall,
+                  padding: 4,
+                }}
+              >
                 {LEVELS.filter((l) => l === e.level || l !== "auto" || e.canRaise).map((l) => {
                   const on = l === e.level;
                   return (
@@ -48,15 +58,14 @@ export default function MandateScreen() {
                         alignItems: "center",
                         paddingVertical: 10,
                         borderRadius: theme.radius.input - 4,
-                        backgroundColor: on ? c.surface : pressed ? c.line : c.neutral,
-                        ...(on ? theme.shadow.card : theme.shadow.none),
+                        backgroundColor: on ? c.primary : pressed ? c.primaryTint : c.surface,
                       })}
                     >
                       <Text
                         style={{
                           fontSize: theme.font.size.meta,
                           fontWeight: on ? theme.font.weight.heavy : theme.font.weight.semibold,
-                          color: on ? c.primary : c.textSecondary,
+                          color: on ? c.onPrimary : c.textSecondary,
                         }}
                       >
                         {words[l]}

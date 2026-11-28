@@ -20,43 +20,51 @@ import {
 // ── Theme ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const color = {
-    bg: "#F6F5FB", // screen background
+    // Style B from design/stylegallery.html ("Alan, friendlier"), on Alan's palette (design/alan-palette.md), with
+    // Kyrylo's changes of 28 Nov: no pink or red fills, teal pastel where B had pink and yellow, orange pastel for
+    // the pairs, an indigo celebration with a tilted Berries sticker, Alan indigo on Check in.
+    bg: "#FFFFFF", // screen background (Alan grey0)
     surface: "#FFFFFF", // cards, sheets, inputs
-    primary: "#4B4DED", // main buttons, plan card, the success screen
-    primaryPressed: "#3436C9",
-    onPrimary: "#FFFFFF", // text and icons on primary
-    onPrimarySoft: "#DCD9FF", // secondary text on primary
-    primaryTint: "#ECEBFF", // notes, chips, soft tiles
-    primaryTintStrong: "#DCD9FF",
-    text: "#1B1A3A",
-    textSecondary: "#5D5B78",
-    textTertiary: "#8A88A3",
-    chipText: "#3D3B58",
-    neutral: "#F1F0F8", // secondary buttons, the paused chip
-    line: "#E4E2F0", // hairlines, input borders, empty progress
-    good: "#DDF5EC", // "inside your plan", friends going
-    onGood: "#1F6E52",
-    streak: "#FFE9DC", // a pair's streak and multiplier
-    onStreak: "#B4441C",
-    berries: "#FFF3C9",
-    onBerries: "#4A3600",
-    berry: "#6246EA", // the berry drawing
-    berryLight: "#8B70FF",
-    berryStem: "#2F8F5B",
-    dark: "#15143A", // the camera panel on Check in
-    darkRaised: "#24235A",
+    surfaceAlt: "#F5F8FE", // faint panels (grey50)
+    primary: "#5C59F3", // Alan indigo500: main buttons, links, the celebration
+    primaryPressed: "#2F33A8", // indigo700
+    onPrimary: "#FFFFFF",
+    onPrimarySoft: "#D6DBFF", // secondary text on primary (indigo100)
+    primaryTint: "#F0F3FF", // notes, chips (indigo50)
+    primaryTintStrong: "#D6DBFF", // indigo100
+    text: "#282830", // grey900
+    textSecondary: "#464754", // grey800
+    textTertiary: "#656779", // grey700
+    chipText: "#282830",
+    neutral: "#F5F8FE", // the paused chip, segmented tracks
+    line: "#D6DBFF", // card and input borders (B: 1.5px indigo100)
+    lineStrong: "#282830", // the outline of secondary buttons and switches
+    good: "#D2F4F1", // teal100: "inside your plan", invitations, Berries
+    goodLine: "#81DFD7", // teal300
+    onGood: "#124548", // teal900
+    streak: "#FFF3E5", // orange50: a pair's streak ("Going together")
+    streakLine: "#FFE1C5", // orange100
+    onStreak: "#282830",
+    berries: "#D2F4F1", // teal100 (B's yellow, swapped for teal)
+    onBerries: "#124548",
+    berry: "#2AA79C", // teal500: the berry drawing
+    berryLight: "#81DFD7", // teal300
+    berryStem: "#124548", // teal900
+    sticker: "#D2F4F1", // the tilted Berries sticker on "You showed up together"
+    stickerEdge: "#2AA79C",
+    dark: "#5C59F3", // the camera panel on Check in (indigo500, chosen over a pale variant)
+    darkRaised: "#8C99FA", // indigo300
     onDark: "#FFFFFF",
-    onDarkSoft: "#A8A9FF",
-    dot: "#F26B3A", // "the companion has something to say" (warm orange, never red)
-    recording: "#F26B3A", // the hold-to-talk button while it records (warm orange, never red)
-    shadow: "#1B1A3A",
-    primaryShadow: "#4B4DED",
-    /** Avatar discs, picked by name so a person keeps the same colour everywhere. */
+    onDarkSoft: "#D6DBFF",
+    dot: "#FF9D00", // "the companion has something to say" (Alan yellow700: warm, never red)
+    recording: "#FF9D00", // the hold-to-talk button while it records
+    shadow: "#282830",
+    primaryShadow: "#5C59F3",
+    /** Avatar discs, picked by name so a person keeps the same colour everywhere. No pink. */
     avatars: [
-      { bg: "#DDF5EC", fg: "#1F6E52" },
-      { bg: "#FFE9DC", fg: "#B4441C" },
-      { bg: "#ECEBFF", fg: "#3436C9" },
-      { bg: "#FFF3C9", fg: "#6B4E00" },
+      { bg: "#8C99FA", fg: "#0C0A66" },
+      { bg: "#81DFD7", fg: "#124548" },
+      { bg: "#FFBD7A", fg: "#282830" },
     ],
 } as const;
 
@@ -68,11 +76,13 @@ export const theme = {
     size: { display: 30, hero: 26, title: 24, lead: 17, heading: 18, body: 16, small: 14, meta: 13, tiny: 12, big: 22, number: 44 },
     weight: { regular: "400", medium: "500", semibold: "600", bold: "700", heavy: "800" } as const,
   },
-  radius: { bubble: 22, bubbleTail: 6, hero: 28, card: 24, button: 18, buttonSmall: 16, tile: 18, note: 18, input: 16, pill: 999 },
+  radius: { bubble: 22, bubbleTail: 6, hero: 24, card: 24, button: 20, buttonSmall: 20, tile: 24, note: 18, input: 16, pill: 999 },
   space: { screen: 20, section: 18, card: 16, gap: 10, tight: 6 },
+  /** B draws with borders, not shadows. */
+  border: { width: 1.5 },
   shadow: {
-    card: { shadowColor: color.shadow, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.06, shadowRadius: 24, elevation: 2 },
-    button: { shadowColor: color.primaryShadow, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.3, shadowRadius: 24, elevation: 4 },
+    card: {},
+    button: {},
     none: {},
   },
 } as const;
@@ -310,6 +320,61 @@ export function PlanBars({ done, total, onPrimary = false }: { done: number; tot
   );
 }
 
+/** The week's plan as ticket stubs: a filled circle with a tick per session done, a dashed one per session to go. */
+export function PlanDots({ done, total }: { done: number; total: number }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      {Array.from({ length: Math.max(total, 0) }, (_, i) => {
+        const on = i < done;
+        return (
+          <View
+            key={i}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              borderWidth: 2,
+              borderStyle: on ? "solid" : "dashed",
+              borderColor: on ? c.primary : c.primaryTintStrong,
+              backgroundColor: on ? c.primary : c.surface,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {on && <Text style={{ color: c.onPrimary, fontSize: f.size.heading, fontWeight: f.weight.heavy }}>✓</Text>}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A switch drawn as in style B: indigo when on, an outlined track with a dark knob when off. Plain views. */
+export function Toggle({ value, onValueChange, accessibilityLabel }: { value: boolean; onValueChange: (v: boolean) => void; accessibilityLabel?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={8}
+      onPress={() => onValueChange(!value)}
+      style={{
+        width: 50,
+        height: 30,
+        borderRadius: 15,
+        borderWidth: theme.border.width,
+        borderColor: value ? c.primary : c.lineStrong,
+        backgroundColor: value ? c.primary : c.surface,
+        padding: 3,
+        alignItems: value ? "flex-end" : "flex-start",
+        justifyContent: "center",
+      }}
+    >
+      <View style={{ width: 21, height: 21, borderRadius: 11, backgroundColor: value ? c.onPrimary : c.lineStrong }} />
+    </Pressable>
+  );
+}
+
 /** A soft tinted box for the privacy sentences ("Friends see…"). */
 export const Note = ({ children }: { children: ReactNode }) => <View style={s.note}>{children}</View>;
 export const NoteText = ({ children }: { children: ReactNode }) => <Text style={s.noteText}>{children}</Text>;
@@ -333,9 +398,17 @@ function hash(t: string) {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   content: { padding: theme.space.screen, paddingBottom: 40, gap: theme.space.section },
-  card: { backgroundColor: c.surface, borderRadius: theme.radius.card, padding: theme.space.card, gap: theme.space.gap, ...theme.shadow.card },
+  card: {
+    backgroundColor: c.surface,
+    borderRadius: theme.radius.card,
+    borderWidth: theme.border.width,
+    borderColor: c.line,
+    padding: theme.space.card,
+    gap: theme.space.gap,
+    ...theme.shadow.card,
+  },
   row: { flexDirection: "row", alignItems: "center" },
-  divider: { height: 0, borderTopWidth: 1.5, borderColor: c.line },
+  divider: { height: 0, borderTopWidth: theme.border.width, borderColor: c.line },
   title: { fontFamily: f.family, fontSize: f.size.title, fontWeight: f.weight.heavy, color: c.text, letterSpacing: -0.4 },
   heading: { fontFamily: f.family, fontSize: f.size.heading, fontWeight: f.weight.heavy, color: c.text, letterSpacing: -0.2 },
   body: { fontFamily: f.family, fontSize: f.size.body, color: c.text, lineHeight: 22 },
@@ -347,7 +420,7 @@ const s = StyleSheet.create({
   input: {
     backgroundColor: c.surface,
     borderColor: c.line,
-    borderWidth: 1.5,
+    borderWidth: theme.border.width,
     borderRadius: theme.radius.input,
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -362,18 +435,18 @@ const s = StyleSheet.create({
 
 const cardTone = StyleSheet.create({
   plain: {},
-  primary: { backgroundColor: c.primary, borderRadius: theme.radius.hero, ...theme.shadow.button },
-  tint: { backgroundColor: c.primaryTint, ...theme.shadow.none },
-  good: { backgroundColor: c.good, ...theme.shadow.none },
-  streak: { backgroundColor: c.streak, ...theme.shadow.none },
-  berries: { backgroundColor: c.berries, ...theme.shadow.none },
-  neutral: { backgroundColor: c.neutral, ...theme.shadow.none },
-  dark: { backgroundColor: c.dark, borderRadius: theme.radius.hero },
+  primary: { backgroundColor: c.primary, borderColor: c.primary, borderRadius: theme.radius.hero, ...theme.shadow.button },
+  tint: { backgroundColor: c.primaryTint, borderColor: c.primaryTintStrong, ...theme.shadow.none },
+  good: { backgroundColor: c.good, borderColor: c.goodLine, ...theme.shadow.none },
+  streak: { backgroundColor: c.streak, borderColor: c.streakLine, ...theme.shadow.none },
+  berries: { backgroundColor: c.berries, borderColor: c.goodLine, ...theme.shadow.none },
+  neutral: { backgroundColor: c.neutral, borderColor: c.line, ...theme.shadow.none },
+  dark: { backgroundColor: c.dark, borderColor: c.dark, borderRadius: theme.radius.hero },
 });
 
 const buttonTone = StyleSheet.create({
   primary: { backgroundColor: c.primary, ...theme.shadow.button },
-  secondary: { backgroundColor: c.neutral, borderRadius: theme.radius.buttonSmall },
+  secondary: { backgroundColor: c.surface, borderRadius: theme.radius.buttonSmall, borderWidth: theme.border.width, borderColor: c.lineStrong },
   text: { backgroundColor: "transparent", paddingVertical: 10 },
   onPrimary: { backgroundColor: c.onPrimary },
 });
@@ -387,9 +460,9 @@ const buttonTextTone = StyleSheet.create({
 
 const pillTone = StyleSheet.create({
   good: { backgroundColor: c.good },
-  streak: { backgroundColor: c.streak },
+  streak: { backgroundColor: c.surface, borderWidth: theme.border.width, borderColor: c.streakLine },
   berries: { backgroundColor: c.berries },
-  neutral: { backgroundColor: c.neutral },
+  neutral: { backgroundColor: c.neutral, borderWidth: theme.border.width, borderColor: c.line },
   primary: { backgroundColor: c.primaryTint },
   surface: { backgroundColor: c.surface },
   onPrimary: { backgroundColor: c.primaryPressed },

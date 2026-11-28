@@ -22,7 +22,8 @@ import {
   Muted,
   Notice,
   PauseIcon,
-  PlanBars,
+  PlanDots,
+  Divider,
   Problem,
   Row,
   Screen,
@@ -62,7 +63,7 @@ export default function Home() {
           <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />
 
           {invitations.map((i) => (
-            <Card key={i.id}>
+            <Card key={i.id} tone="good">
               <Row style={{ gap: 12, alignItems: "flex-start" }}>
                 <Avatar name={i.friendName} size={48} />
                 <View style={{ flex: 1, gap: 2 }}>
@@ -85,7 +86,7 @@ export default function Home() {
 
           {home.friends.length > 0 && (
             <Section title="Going together">
-              <Card style={{ gap: 14 }}>
+              <Card tone="streak" style={{ gap: 14 }}>
                 {home.friends.map((f) => (
                   <Row key={f.id} style={{ gap: 12 }}>
                     <Avatar name={f.name} size={40} />
@@ -159,13 +160,18 @@ function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; member
         ? "The approved plan"
         : "General suggestions, not personalised yet";
   return (
-    <Card tone="primary" style={{ padding: 20, gap: 12 }}>
-      <Label onPrimary>Your plan this week</Label>
-      <Heading onPrimary style={{ fontSize: theme.font.size.hero }}>
-        {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"} this week` : `${done} of ${dose} sessions`}
-      </Heading>
-      <PlanBars done={done} total={dose} onPrimary />
-      <Muted onPrimary>{footer}</Muted>
+    <Card style={{ padding: 18, gap: 14 }}>
+      <Row style={{ gap: 12, alignItems: "flex-start" }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Heading>Your plan this week</Heading>
+          <Muted>{footer}</Muted>
+        </View>
+        <Heading style={{ fontSize: theme.font.size.big }}>
+          {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"}` : `${done} of ${dose}`}
+        </Heading>
+      </Row>
+      <Divider dashed />
+      <PlanDots done={done} total={dose} />
     </Card>
   );
 }
@@ -184,7 +190,8 @@ function Tile({ title, caption, onPress, strong = false }: { title: string; capt
           padding: 14,
           justifyContent: "space-between",
           backgroundColor: strong ? c.primary : c.surface,
-          ...(strong ? theme.shadow.button : theme.shadow.card),
+          borderWidth: theme.border.width,
+          borderColor: strong ? c.primary : c.line,
         },
         pressed && { opacity: 0.85 },
       ]}

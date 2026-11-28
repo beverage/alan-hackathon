@@ -4,7 +4,7 @@
 // friend scans, and as six digits a friend types under "Add a friend" (spec 3, check 7).
 import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ApiCallError, type PauseReason, type UpdateSharing } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api, apiUrl } from "../lib/api.ts";
@@ -32,6 +32,7 @@ import {
   Screen,
   Section,
   Title,
+  Toggle,
   theme,
 } from "../lib/ui.tsx";
 
@@ -314,21 +315,13 @@ function PauseReasonPicker({ memberId, week, reason, justPicked, onKept }: {
 }
 
 function SwitchRow({ title, caption, value, onChange }: { title: string; caption: string; value: boolean; onChange: (v: boolean) => void }) {
-  const c = theme.color;
   return (
     <Row style={{ gap: 12 }}>
       <View style={{ flex: 1, gap: 4 }}>
         <Body style={{ fontWeight: theme.font.weight.bold }}>{title}</Body>
         <Muted>{caption}</Muted>
       </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ true: c.primary, false: c.line }}
-        thumbColor={c.surface}
-        ios_backgroundColor={c.line}
-        accessibilityLabel={title}
-      />
+      <Toggle value={value} onValueChange={onChange} accessibilityLabel={title} />
     </Row>
   );
 }
