@@ -2,12 +2,14 @@
 // so no native module and no rebuild. The labels in the header can be tapped too: for VoiceOver, and for anyone who
 // doesn't think to swipe. Owner: screens.
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { Link, Stack } from "expo-router";
+import { Link, Stack, router } from "expo-router";
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { useReduceMotion } from "./toy.tsx";
+import { Mascot } from "./mascot.tsx";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "./ui.tsx";
 
-export type Page = { label: string; dot?: boolean; render: () => ReactNode };
+export type Page = { label: string; dot?: boolean; render: (visible: boolean) => ReactNode };
 
 const GoTo = createContext<((page: number) => void) | null>(null);
 /** Inside the pager: a function that turns to a page. Null on a screen opened on its own. */
@@ -18,6 +20,7 @@ export function Pager({ pages, start = 0 }: { pages: Page[]; start?: number }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [page, setPage] = useState(start);
   const still = useReduceMotion();
+  const { bottom } = useSafeAreaInsets();
   const go = (i: number) => {
     setPage(i);
     if (size) ref.current?.scrollTo({ x: i * size.width, animated: !still });
@@ -50,13 +53,16 @@ export function Pager({ pages, start = 0 }: { pages: Page[]; start?: number }) {
             contentOffset={{ x: start * size.width, y: 0 }}
             onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / size.width))}
           >
-            {pages.map((p) => (
+            {pages.map((p, i) => (
               <View key={p.label} style={{ width: size.width, height: size.height }}>
-                {p.render()}
+                {p.render(page === i)}
               </View>
             ))}
           </ScrollView>
         )}
+        {page !== 0 && <View style={{ position: "absolute", right: 16, bottom: Math.max(bottom, 12) + (page === start ? 76 : 12) }}>
+          <Mascot size={64} hasSomething={!!pages[0]?.dot} onPress={() => router.push("/companion")} />
+        </View>}
       </View>
     </GoTo.Provider>
   );

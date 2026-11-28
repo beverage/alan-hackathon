@@ -461,7 +461,7 @@ export const AnswerResult = z.object({
 export type AnswerResult = z.infer<typeof AnswerResult>;
 
 /** For see_doctor, `message` and `help` are fixed sentences and nothing is booked. */
-export const SayResult = z.object({ level: CareLevel, message: z.string(), help: z.array(z.string()), actions: z.array(AgentAction) });
+export const SayResult = z.object({ voiceTicket: z.string().optional(), level: CareLevel, message: z.string(), help: z.array(z.string()), actions: z.array(AgentAction) });
 export type SayResult = z.infer<typeof SayResult>;
 
 export const ActionLog = z.object({ memberId: Id, now: WallTime, items: z.array(AgentAction) });

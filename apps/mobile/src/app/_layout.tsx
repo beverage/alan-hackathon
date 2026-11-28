@@ -40,7 +40,7 @@ export default function RootLayout() {
         <Stack.Screen name="session" options={{ title: "Session" }} />
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
         <Stack.Screen name="together" options={{ title: "" }} />
-        <Stack.Screen name="companion" options={{ title: "Companion" }} />
+        <Stack.Screen name="companion" options={{ title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1], sheetGrabberVisible: true, sheetExpandsWhenScrolledToEdge: true }} />
         <Stack.Screen name="memory" options={{ title: "What it remembers" }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />
         <Stack.Screen name="actions" options={{ title: "What I did for you" }} />
