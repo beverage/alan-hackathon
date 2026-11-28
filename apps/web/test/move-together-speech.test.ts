@@ -7,6 +7,8 @@ import { migrate, seed } from "../../../db/run.ts";
 import { bookingCommand } from "../src/server/move-together-speech.ts";
 import { listActions, recall, setMandate } from "../src/server/move-together-private.ts";
 
+import { openInvitations } from "../src/server/move-together-invitations.ts";
+
 const activities = [{ id: "pilates", label: "Pilates" }, { id: "yoga", label: "Yoga" }];
 describe("booking consent", () => {
   it.each(["When is Pilates?", "I don't want Pilates", "Do I have Pilates?", "Book Pilates if Marc goes",
@@ -46,6 +48,31 @@ describe.skipIf(!url)("member speech service", () => {
     await sql.end();
     await db().end();
   });
+  it("sends one private session invitation on an explicit request, respecting the recipient and the mandate", async () => {
+    const request = "Invite Léa to my Pilates today at 12:30";
+    await sql`delete from invitation`;
+    await sql`delete from booking where member_id = 'lea'`;
+    expect((await ask(request)).message).toContain("Which of your upcoming bookings");
+    await sql`insert into booking (id, member_id, session_id, created_at)
+      values ('invite-booked', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T09:00:00')`;
+    expect((await ask(request)).message).toContain("couldn’t send");
+    await sql`update member set nudge_friends = true where id = 'lea'`;
+    for (const text of ["Don't invite Léa to Pilates", request + " if Marc goes", "When should I invite Léa?"]) {
+      expect((await ask(text)).actions).toEqual([]);
+    }
+    await setMandate(sql, "sophie", "invite_friend", "never", null);
+    expect((await ask(request)).actions).toMatchObject([{ outcome: "refused", reason: "mandate_never" }]);
+    expect(await sql`select id from invitation`).toEqual([]);
+    await setMandate(sql, "sophie", "invite_friend", "ask", null);
+    const replies = await Promise.all([ask(request), ask(request)]);
+    expect(replies.flatMap(r => r.actions)).toMatchObject([{ action: "invite_friend", outcome: "done" }]);
+    expect(await sql`select for_member from invitation`).toEqual([{ for_member: "lea" }]);
+    expect(await openInvitations(sql, "lea")).toMatchObject([{ text: "Sophie is going to Pilates today at 12:30. Join if you're up for it" }]);
+    expect(await sql`select id from booking where member_id = 'lea'`).toEqual([]);
+    await sql`update member set nudge_friends = false where id = 'lea'`;
+    expect(await openInvitations(sql, "lea")).toEqual([]);
+  });
+
   it("keeps weekly attendance separate from bookings in the morning agenda", async () => {
     await sql`insert into booking (id, member_id, session_id, created_at) values
       ('agenda', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T09:00:00')`;
