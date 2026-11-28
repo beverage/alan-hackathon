@@ -185,19 +185,21 @@ describe.skipIf(!url)("member speech service", () => {
     expect(next.actions[0]!.sessionId).not.toBe("new-sat");
   });
 
-  it("grounds open conversation in the current message and this member’s activity preferences", async () => {
+  it("grounds free conversation in the current message and masks member names", async () => {
     await ask("I like Pilates");
     const prompts: string[] = [];
     const model = () => ({ name: "recording", generate: async (req: import("@base/core").ModelRequest) => {
-      expect(req.task).toBe("companion.conversation");
+      if (req.task === "mo.chat.plan") return JSON.stringify({ tools: [] });
+      expect(req.task).toBe("mo.chat.compose");
       prompts.push(req.prompt);
-      return "Would a short break fit between your meetings?";
+      return JSON.stringify({ reply: "Would a short break fit between your meetings?" });
     } });
     for (const text of ["Hello, Mo!", "Marc and I have back-to-back meetings."]) {
       const reply = await answerSpeech(sql, "sophie", text, model);
       expect(reply).toMatchObject({ message: "Would a short break fit between your meetings?", actions: [] });
     }
-    expect(JSON.parse(prompts[1]!)).toMatchObject({ message: "[person] and I have back-to-back meetings.", likedActivities: expect.arrayContaining(["Pilates"]) });
+    expect(JSON.parse(prompts[1]!).words).toEqual(expect.arrayContaining(["back", "to", "meetings"]));
+    expect(prompts.join(" ")).not.toMatch(/Marc|sophie/i);
     expect(prompts[0]).not.toEqual(prompts[1]);
     expect(await listActions(sql, "sophie", at)).toEqual([]);
   });
