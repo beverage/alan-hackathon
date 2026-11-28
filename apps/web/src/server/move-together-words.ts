@@ -87,6 +87,9 @@ export const say = sentences({
   speechChooseOnScreen: "These sessions share a time and venue. Open Sessions to choose the one you want.",
   speechNoMatch: "I couldn’t find a matching session.",
   speechNoBookings: "You have no matching upcoming booking in that period.",
+  logInvited: "I invited {friend} to {activity}.",
+  inviteUnavailable: "I couldn’t send a new invitation.",
+  inviteChooseBooking: "Which of your upcoming bookings do you mean? Include the activity, date and time.",
   speechClarify: "You can ask when a session is, tell me a preference, or say “Book Pilates on Friday at 17:00”.",
   // Her own wearable numbers, only to her, never interpreted (companion-context.ts).
   wearableLast7: "{topic}: {value} on average over your last 7 days.",

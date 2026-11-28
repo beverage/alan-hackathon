@@ -6,6 +6,7 @@ import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
 import { moveBooking } from "./move-together-reschedule.ts";
+import { sharingFriends } from "./move-together-friends.ts";
 import { weeklyProgress } from "./move-together-home.ts";
 import { weekOf } from "./move-together-game.ts";
 import { latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
@@ -136,6 +137,25 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     const moved = await moveBooking(sql, memberId, activity.id, { date: date(cmd[2]!), start: cmd[3]!.padStart(5, "0") },
       cmd[4] ? { date: date(cmd[4]), start: cmd[5]!.padStart(5, "0") } : null, cmd[6], care);
     return result(moved.message, moved.line ? [moved.line] : []);
+  }
+  const invite = words.match(/^(?:(?:can|could|would) you )?(?:please )?invite ([\p{L}' -]+?) to (?:my )?(.+)$/u);
+  if (invite) {
+    const slot = bookingCommand("book " + invite[2], activities);
+    if (!slot) return result(say("inviteChooseBooking"));
+    const range = dateRange(at.slice(0, 10), slot.day, "");
+    return sql.begin(async tx => {
+      const friends = await tx<{ id: string }[]>`select id from (${sharingFriends(tx, memberId)}) f where lower(name) = ${invite[1]!}`;
+      if (friends.length !== 1) return result(say("inviteUnavailable"));
+      const friendId = friends[0]!.id;
+      const sessions = await tx<{ id: string }[]>`select s.id from booking b join session_instance s on s.id = b.session_id
+        where b.member_id = ${memberId} and b.created_at <= ${at} and s.activity = ${slot.activity.id}
+          and s.date between ${range.from} and ${range.to} and s.date || 'T' || s.start > ${at.slice(0, 16)}
+          ${slot.start ? tx`and s.start = ${slot.start}` : tx``}
+          ${slot.venue ? tx`and lower(s.name) = ${slot.venue}` : tx``}`;
+      if (sessions.length !== 1) return result(say("inviteChooseBooking"));
+      const made = await act(tx, { memberId, friendId, sessionId: sessions[0]!.id, action: "invite_friend", origin: "said", herYes: true, care });
+      return made ? result(made.line.text, [made.line]) : result(say("inviteUnavailable"));
+    });
   }
   const book = bookingCommand(words, activities);
   const activity = namedActivity(words, activities);

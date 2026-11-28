@@ -63,7 +63,7 @@ export async function createBooking(sql: Sql, input: CreateBooking): Promise<Boo
   const made = (await book(sql, memberId, sessionId))!;
   // shortcut: only a booking made here invites friends; the companion tells them through act()'s tell_friend instead,
   // so one booking never sends two cards. Move this into book() if the companion should invite too.
-  if (made.created) await inviteFriends(sql, memberId, sessionId);
+  if (made.created) await sql.begin(tx => inviteFriends(tx, memberId, sessionId));
 
   // Her friends: who's booked on this session (only those who share), and their pair multiplier with her.
   const friends = await sql<{ name: string; going: boolean; shares: boolean; multiplier: string | null }[]>`
