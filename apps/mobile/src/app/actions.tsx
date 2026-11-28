@@ -1,12 +1,13 @@
 // "What I did for you" (companion.md, section 12): every action the companion took, asked or refused, newest first,
-// with an undo while its window lasts. Shell — owner: screens.
+// with an undo while its window lasts. Owner: screens.
 import { useState } from "react";
-import { Text } from "react-native";
+import { View } from "react-native";
 import type { ActionLog } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
+import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Button, Card, Muted, Screen } from "../lib/ui.tsx";
+import { Body, Button, Card, Muted, Notice, Pill, Problem, Row, Screen, theme } from "../lib/ui.tsx";
 
 export default function Actions() {
   const me = useUser();
@@ -19,19 +20,30 @@ export default function Actions() {
 
   return (
     <Screen>
-      {error && <Muted>{error.message}</Muted>}
-      {undoError && <Muted>{undoError}</Muted>}
-      {log?.items.length === 0 && <Muted>Nothing yet.</Muted>}
+      {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
+      {undoError && <Problem>That didn&apos;t go through. Try again in a moment. ({undoError})</Problem>}
+      {log?.items.length === 0 && (
+        <Card>
+          <Body>Nothing yet.</Body>
+        </Card>
+      )}
       {log?.items.map((a) => (
-        <Card key={a.id}>
-          <Text>{a.text}</Text>
-          <Muted>
-            {a.at.replace("T", " ").slice(0, 16)} · {a.outcome}
-            {a.origin === "standing" ? " · standing booking" : ""}
-          </Muted>
-          {a.outcome === "done" && a.undoUntil && log.now <= a.undoUntil && <Button title="Undo" onPress={() => undo(a.id)} />}
+        <Card key={a.id} style={{ gap: 8 }}>
+          <Body>{a.text}</Body>
+          <Row style={{ gap: 8, flexWrap: "wrap" }}>
+            <Muted>
+              {longDate(a.at)}, {clock(a.at)}
+            </Muted>
+            <View style={{ flex: 1 }} />
+            {a.origin === "standing" && <Pill tone="primary">standing booking</Pill>}
+            <Pill tone={a.outcome === "done" ? "good" : "neutral"}>{a.outcome}</Pill>
+          </Row>
+          {a.outcome === "done" && a.undoUntil && log.now <= a.undoUntil && (
+            <Button title="Undo" variant="secondary" onPress={() => undo(a.id)} style={{ paddingVertical: 12 }} />
+          )}
         </Card>
       ))}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }
