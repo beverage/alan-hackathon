@@ -16,7 +16,7 @@ import { act, actPauseWeek, friendIdByName, swap } from "@/server/move-together-
 import { setStanding } from "@/server/move-together-standing.ts";
 import { offerExpired, raiseWhy } from "@/server/move-together-companion.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
-import { setMorningAgenda, findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
+import { saveChatTurn, setMorningAgenda, findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
 import { isMorningAgenda } from "@/server/private-card.ts";
 import { isWearableCheck } from "@/server/wearable-check-in.ts";
 import { dayName } from "@/server/move-together-stub.ts";
@@ -109,6 +109,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     : moment.action === "swap_gentler" && lines[0]?.outcome === "refused" ? lines[0].text
     : care === "ease_off" ? say("easeOff")
     : say("noted");
+  const choice = moment.choices.find(c => c.id === input.choice)?.label ?? input.choice;
+  const response = [choice, feeling == null ? "" : `Feeling ${feeling}/10`, words].filter(Boolean).join(". ");
+  await saveChatTurn(sql, id, at, `Mo asked: ${wearable ? "Private device check-in" : moment.text}\nMember: ${response}`, message, null, wearable);
   return fixture(
     AnswerResult,
     {

@@ -212,6 +212,17 @@ create table if not exists private_profile (
 );
 
 -- Ephemeral context for a coaching follow-up. Never stores an utterance or reply.
+create table if not exists private_chat_turn (
+  id bigint generated always as identity primary key,
+  member_id text not null references member(id) on delete cascade,
+  at text not null,
+  question text not null,
+  reply text not null,
+  local_readings boolean not null default false,
+  offered_ids text[]
+);
+create index if not exists private_chat_by_member on private_chat_turn(member_id, at, id);
+
 create table if not exists private_conversation_topic (
   member_id text primary key references member(id) on delete cascade,
   topic text not null check (topic in ('mental', 'social', 'physical', 'sessions')),

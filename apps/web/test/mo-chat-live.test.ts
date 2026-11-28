@@ -76,6 +76,14 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     const lookup = await answerSpeech(sql, "sophie", "Tell me about the booking I have.", provider);
     assert.match(lookup?.message ?? "", /Swimming/i);
     assert.match(lookup?.message ?? "", /Pilates/i);
+    const earlier = "I call my Friday break the lantern hour.";
+    await answerSpeech(sql, "sophie", earlier, provider);
+    const remembered = await answerSpeech(sql, "sophie", "What did I call my Friday break?", provider);
+    assert.match(remembered?.message ?? "", /lantern hour/i);
+    const priced = await answerSpeech(sql, "sophie", "What is the total listed price of my bookings and how am I doing on my weekly goal?", provider);
+    assert.match(priced?.message ?? "", /Total listed price.*€/i);
+    assert.match(priced?.message ?? "", /target|check-in|weekly goal/i);
+    assert.deepEqual(priced?.actions, []);
     console.log("Confirmed the offered swimming session and read it back alongside the original Pilates booking.");
   } finally {
     setNow(null);

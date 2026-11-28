@@ -4,7 +4,7 @@ import type { Sql } from "@base/db";
 import type { SayResult } from "@base/shared";
 import { demoLabHistory, walkingRequest, walkingPreview } from "./walking-twin.ts";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
-import { readingResult, receiptResult, remainingGoal } from "./mo-chat-tools.ts";
+import { readingResult, receiptResult, remainingGoal, sessionPrices } from "./mo-chat-tools.ts";
 import { runMoChat, type MoReadTool } from "./mo-chat.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
@@ -14,7 +14,7 @@ import { wellbeingSpeech } from "./wellbeing-goals.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { weekOf } from "./move-together-game.ts";
-import { coachingContext, keepCoachingContext, morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, recall, remember, stricter } from "./move-together-private.ts";
+import { chatHistory, saveChatTurn, coachingContext, keepCoachingContext, morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, recall, remember, stricter } from "./move-together-private.ts";
 import { candidatesFor, friendsLine } from "./move-together-sessions.ts";
 import { dayName, refusalText } from "./move-together-stub.ts";
 import { careLevel, say } from "./move-together-words.ts";
@@ -74,9 +74,17 @@ type Slot = { date: string; start: string; label: string; area: string; friendNa
 const list = (rows: Slot[]) => rows.slice(0, 5).map(r =>
   [say("speechSlot", { day: dayName(r.date), date: r.date, start: r.start, activity: r.label, area: r.area }), friendsLine(r.friendNames ?? [])].filter(Boolean).join(". ")).join("\n");
 
-type BookingOption = Slot & { name: string };
+type BookingOption = Slot & { id: string; name: string };
+type Offer = { id: string; line: string };
 
-function chooseBooking(eligible: BookingOption[], matches: BookingOption[]) {
+const ordinalWords = ["first", "second", "third", "fourth", "fifth"];
+function ordinal(words: string) {
+  const match = words.match(/\b(first|second|third|fourth|fifth|[1-5](?:st|nd|rd|th))\b/);
+  return match ? (/^\d/.test(match[1]!) ? Number(match[1]![0]) - 1 : ordinalWords.indexOf(match[1]!)) : -1;
+}
+
+
+function chooseBooking(eligible: BookingOption[], matches: BookingOption[], offers: Offer[]) {
   const commands = eligible.map(c => say("speechCommand", {
     activity: c.label, date: c.date, start: c.start, venue: c.name,
   }));
@@ -84,11 +92,12 @@ function chooseBooking(eligible: BookingOption[], matches: BookingOption[]) {
     c.date === other.date && c.start === other.start && clean(c.name) === clean(other.name)).length > 1);
   if (ambiguous)
     return say("speechChooseOnScreen");
+  eligible.slice(0, 5).forEach((row, i) => offers.push({ id: row.id, line: commands[i]! }));
   return say("speechChoose", { options: commands.slice(0, 5).join("\n") });
 }
 
 /** Booking interest is a read. Offer eligible sessions; only a separate affirmative command can reserve one. */
-async function bookingOptions(sql: Sql, memberId: string, activity: Activity, words: string, at: string, care: SayResult["level"]) {
+async function bookingOptions(sql: Sql, memberId: string, activity: Activity, words: string, at: string, care: SayResult["level"], offers: Offer[]) {
   if (await mandateLevel(sql, memberId, "book") === "never") return refusalText("mandate_never", activity.label);
   const day = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
   const range = dateRange(at.slice(0, 10), day, words);
@@ -105,7 +114,7 @@ async function bookingOptions(sql: Sql, memberId: string, activity: Activity, wo
     eligible.push(...candidates.filter(slot => ids.has(slot.id)));
     if (eligible.length >= 5) break;
   }
-  return eligible.length ? chooseBooking(eligible, matches) : say("speechNoActivitySlots", { activity: activity.label });
+  return eligible.length ? chooseBooking(eligible, matches, offers) : say("speechNoActivitySlots", { activity: activity.label });
 }
 
 /** Only selects read-only help. Commands, negation and wearable questions keep their own routes. */
@@ -121,6 +130,20 @@ function coachingTopic(words: string) {
 /** The explicit request service. Only the member route may call it. */
 export async function answerSpeech(sql: Sql | null, memberId: string, text: string, model: () => Provider): Promise<SayResult | null> {
   const at = now();
+  const history = sql ? await chatHistory(sql, memberId, at) : [];
+  const offers: Offer[] = [];
+  const evidence = { listed: false, localReadings: false };
+  const result = await answerTurn(sql, memberId, text, model, at, history, offers, evidence);
+  if (sql && result) {
+    const shown = offers.filter(o => result.message.includes(o.line))
+      .sort((a, b) => result.message.indexOf(a.line) - result.message.indexOf(b.line));
+    await saveChatTurn(sql, memberId, at, text, result.message, shown.length || evidence.listed ? [...new Set(shown.map(o => o.id))] : null, evidence.localReadings);
+  }
+  return result;
+}
+
+async function answerTurn(sql: Sql | null, memberId: string, text: string, model: () => Provider, at: string,
+  history: Awaited<ReturnType<typeof chatHistory>>, offers: Offer[], evidence: {listed: boolean; localReadings: boolean}): Promise<SayResult | null> {
   const words = clean(text);
   const reading = careLevel({ words, feelings: [], read: null });
   const [profile] = sql ? await sql<{ name: string }[]>`select u.name from member m join app_user u on u.id = m.id where m.id = ${memberId}` : [];
@@ -130,7 +153,7 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   const followUp = !!confirmPrevious || !!followDay || /^(?:(?:and |okay,? )?(?:anything else|what else(?: can i (?:do|try))?|(?:can (?:you|i) (?:suggest|try) )?(?:another|a different) (?:one|idea|option)|tell me more))[?!.,]*$/.test(words);
   const previous = sql ? await coachingContext(sql, memberId, at, followUp) : null;
   const care = sql ? stricter(reading, await latestCare(sql, memberId, at)) : reading;
-  const state = { at, reading, care, previous, followDay, followUp };
+  const state = { at, reading, care, previous, followDay, followUp, offers, evidence };
   // Care decisions and explicit requests to change member data remain authoritative.
   // A model tool receives no executable text; it selects only a read operation.
   if (care === "see_doctor") return groundedSpeech(sql, memberId, text, model, state, true);
@@ -142,6 +165,21 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     return { level: care, message: profile ? say("bookingHelp", { name: profile.name }) : say("speechUnavailable"), actions: [], help: [] };
   let provider: Provider | undefined;
   try { provider = model(); } catch { /* local actions and facts also work offline */ }
+  const lastOffers = history.findLast(turn => turn.offered_ids !== null)?.offered_ids ?? [];
+  const index = ordinal(words);
+  const explicitOrdinal = /^(?:(?:can|could|would) you )?(?:please )?(?:book|reserve) (?:me )?(?:the )?(?:first|second|third|fourth|fifth|[1-5](?:st|nd|rd|th))(?: one| option| session| class)?(?: please)?[.!?]?$/.test(words);
+  if (explicitOrdinal && sql) {
+    const id = lastOffers[index];
+    const [slot] = id ? await sql<{date: string}[]>`select date from session_instance where id = ${id}` : [];
+    if (slot && id) {
+      const { candidates } = await candidatesFor(sql, memberId, slot.date, at, { spokenCare: care });
+      if (candidates.some(row => row.id === id)) {
+        const made = await act(sql, { memberId, action: "book", sessionId: id, origin: "said", herYes: true, care });
+        if (made) return { level: care, message: made.line.text, actions: [made.line], help: [] };
+      }
+    }
+    return { level: care, message: "I can’t match that choice to an available session. Which activity should I look up again?", actions: [], help: [] };
+  }
   if (protectedRequest(words) || care === "ease_off") {
     // Only the original utterance is eligible to change state. Wait for the transaction before wording its receipt.
     let command = text;
@@ -154,11 +192,20 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     const receipt = await runMoChat(provider, { message: text, receipt: true }, async tool => tool === "receipt" ? receiptResult(confirmed, words) : null);
     return receipt?.includes(confirmed.message) ? { ...confirmed, message: receipt } : confirmed;
   }
+  const knownActivities = sql ? await sql<Activity[]>`select id, label from activity_type` : [];
+  const activity = namedActivity(words, knownActivities) ?? knownActivities.find(a => a.id === previous?.activity_id);
+  const prices = async () => {
+    if (!sql) return say("speechUnavailable");
+    const bookings = index < 0 && /\b(my bookings?|my reservations?|i booked|i.ve booked)\b/.test(words);
+    if (index >= lastOffers.length) return "Which listed session do you mean?";
+    const ids = index >= 0 ? lastOffers.slice(index, index + 1) : !bookings && !activity ? lastOffers : [];
+    return sessionPrices(sql, memberId, at, ids, activity?.id, bookings);
+  };
   if (provider) {
     const readTopics = new Set<MoReadTool>();
-    const activities = sql ? await sql<Activity[]>`select id, label from activity_type` : [];
-    const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
+    const activities = knownActivities;
     const read = async (tool: MoReadTool) => {
+      if (tool === "prices") return prices();
       if (tool === "mental" || tool === "social" || tool === "physical") {
         readTopics.add(tool);
         return { guidance: tool };
@@ -175,10 +222,19 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
         return rows.length ? list(rows) : say("speechNoAttendance");
       }
       if (tool === "booking_options") {
+        evidence.listed = true;
         if (!sql) return say("speechUnavailable");
         if (!activity) return say("speechWhichActivity");
         readTopics.add("sessions");
-        return bookingOptions(sql, memberId, activity, words, at, care);
+        return bookingOptions(sql, memberId, activity, words, at, care, offers);
+      }
+      if (tool === "wearables" || tool === "walking_preview") evidence.localReadings = true;
+      if (tool === "wearables" && sql && topicsIn(words).length !== 1) {
+        const labels = { steps: "steps", sleep_minutes: "sleep", resting_hr_bpm: "resting heart rate", slow_week: "slow week" };
+        const named = topicsIn(words);
+        const topics = named.length ? named : (["steps", "sleep_minutes", "resting_hr_bpm"] as const);
+        const readings = await Promise.all(topics.map(topic => wearableAnswer(sql, memberId, at.slice(0, 10), labels[topic])));
+        return readings.filter(Boolean).join("\n");
       }
       const question = toolQuestion(tool, words, activity, followDay);
       if (!question) return null;
@@ -196,7 +252,9 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       }, false);
       return fact ? readingResult(fact.message) : null;
     };
-    const message = await runMoChat(provider, { message: text, previousTopic: previous?.topic, previousActivity: previous?.activity_id ?? undefined }, read);
+    const preferences = sql ? (await recall(sql, memberId, at)).lines.filter(line => line.kind !== "answer").map(line => line.text) : [];
+    const message = await runMoChat(provider, { message: text, memberName: profile?.name, preferences,
+      history: history.map(({question, reply, local_readings}) => ({question, reply: local_readings ? "Device readings were shown privately. Use the wearables tool for a fresh lookup." : reply})), previousTopic: previous?.topic, previousActivity: previous?.activity_id ?? undefined }, read);
     if (message) {
       if (sql) {
         for (const topic of ["mental", "social", "physical", "sessions"] as const) {
@@ -208,10 +266,13 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       return { level: care, message, actions: [], help: [] };
     }
   }
+  if (/\b(price|prices|cost|costs|expensive|cheapest|how much)\b/.test(words)) return { level: care, message: await prices(), actions: [], help: [] };
   return groundedSpeech(sql, memberId, text, model, state, true);
 }
 
 type SpeechState = {
+  evidence: { listed: boolean; localReadings: boolean };
+  offers: Offer[];
   at: string; reading: SayResult["level"]; care: SayResult["level"];
   previous: Awaited<ReturnType<typeof coachingContext>>; followDay: string | undefined; followUp: boolean;
 };
@@ -252,7 +313,7 @@ function protectedRequest(words: string) {
     || /\b(?:diagnos\w*|medication|suicid\w*)\b/.test(words);
 }
 
-function toolQuestion(tool: Exclude<MoReadTool, "physical" | "social" | "mental" | "profile" | "activity_history" | "booking_options">, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
+function toolQuestion(tool: Exclude<MoReadTool, "physical" | "social" | "mental" | "profile" | "activity_history" | "booking_options" | "prices">, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
   const day = followDay ?? words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
   const upcoming = [words.includes("next week") ? "next week" : words.includes("this week") ? "this week" : "", day].filter(Boolean).join(" ");
   const label = activity?.label ?? "";
@@ -342,12 +403,16 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
   if (/^show my demo lab history[.!?]?$/.test(words)) return result(demoLabHistory(memberId, at.slice(0, 10)));
   const walking = walkingRequest(words);
   if (walking) {
+    state.evidence.localReadings = true;
     if (care === "see_doctor") return doctor();
     if (care === "ease_off") return result(say("easeOff"));
     if (walking.help !== undefined) return result(walking.help);
     return result(await walkingPreview(sql, memberId, at, walking));
   }
-  if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
+  if (topicsIn(words).length) {
+    state.evidence.localReadings = true;
+    return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
+  }
 
   if (followUp && !previousTopic) return result(say("pickTopic"));
   const activities = await sql<Activity[]>`select id, label from activity_type`;
@@ -400,10 +465,11 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
     return result(say(spokenHour ? "heardPilatesHour" : "heardPilatesDay", { day: namedDay, hour: spokenHour ?? "" }));
   }
   if (/\b(?:want(?:ed)?|would like|looking|hoping) to (?:book|reserve)\b/.test(words)) {
+    state.evidence.listed = true;
     const requested = namedActivity(words, activities);
     if (!requested) return result(say("speechWhichActivity"));
     if (keepContext) await keepCoachingContext(sql, memberId, "sessions", at, requested.id);
-    return result(await bookingOptions(sql, memberId, requested, words, at, care));
+    return result(await bookingOptions(sql, memberId, requested, words, at, care, state.offers));
   }
   const book = bookingCommand(words, activities);
   const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
@@ -426,6 +492,7 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
       order by si.date, si.start, si.id`;
     const slots = matchingTimes.filter(s => !book.venue || clean(s.name) === book.venue);
     if (slots.length !== 1) {
+      state.evidence.listed = true;
       const [plan] = await sql`select 1 from plan where member_id = ${memberId} and status = 'approved'
         and activity_types @> jsonb_build_array(jsonb_build_object('activityId', ${book.activity.id}::text))`;
       if (plan) {
@@ -435,7 +502,7 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
           const { candidates } = await candidatesFor(sql, memberId, date, at, { spokenCare: care });
           eligible.push(...candidates.filter(c => matching.has(c.id)));
         }
-        return result(eligible.length ? chooseBooking(eligible, slots) : say("speechNoMatch"));
+        return result(eligible.length ? chooseBooking(eligible, slots, state.offers) : say("speechNoMatch"));
       }
       const line = await refuse(sql, memberId, "book", "outside_plan", refusalText("outside_plan", book.activity.label), "said");
       return result(line.text, [line]);
@@ -470,7 +537,8 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
     const maxMinutes = duration ? Number(duration) : words.includes("half an hour") ? 30 : Infinity;
     const company = /\b(company|with (?:a |my )?friends?)\b/.test(words);
     const time = words.match(new RegExp(`\\bat (${timePattern})\\b`))?.[1]?.padStart(5, "0");
-    const rows: Slot[] = [];
+    state.evidence.listed = true;
+    const rows: BookingOption[] = [];
     for (const date of dates) {
       const { candidates } = await candidatesFor(sql, memberId, date.date, at, { spokenCare: care });
       rows.push(...candidates.filter(c => (!activity || c.activity === activity.id) && c.durationMin <= maxMinutes && (!time || c.start === time) &&
@@ -485,6 +553,7 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
     }
     if (keepContext && activity && !friend && !company && !duration && !time && !words.includes("evening") && maxMinutes === Infinity)
       await keepCoachingContext(sql, memberId, "sessions", at, activity.id);
+    for (const slot of rows.slice(0, 5)) state.offers.push({id: slot.id, line: list([slot])});
     return result(rows.length ? list(rows) : say("speechNoMatch"));
   }
 
