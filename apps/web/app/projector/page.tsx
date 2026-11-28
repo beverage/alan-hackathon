@@ -1,7 +1,7 @@
 "use client";
 // The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Right: one lane per
 // hero (Sophie, Marc, Léa), one row per event, oldest at the top, so it reads down and across in time; then the clock
-// controls; the right
+// controls. The timeline scrolls: it keeps every event and glides to the newest; the right
 // arrow key is "Next step". The iOS Simulator runs as its own window beside this one. It shows the companions' logs,
 // so it is the presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -142,7 +142,25 @@ function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnTy
 
 function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (ActionLog | undefined)[]; clock: string | undefined }) {
   const sound = useChime();
-  const events = timeline(p, logs, 6);
+  const events = timeline(p, logs);
+  // Keep the newest event in view whenever the timeline or its frame changes size (a new event, Reset, the styles
+  // arriving). The first time it jumps; after that it glides. Polls that change nothing don't resize it.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    const inner = el?.firstElementChild;
+    if (!el || !inner) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTop = el.scrollHeight; // start at the newest, even before the first frame is drawn
+    let settled = false;
+    const ro = new ResizeObserver(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: settled && !reduce ? "smooth" : "auto" });
+      settled ||= el.scrollHeight > el.clientHeight;
+    });
+    ro.observe(inner);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const together = p?.together && p.together.names.length >= 2 ? p.together.names.join("|") : null;
   const last = useRef<string | null>(null);
   const { play } = sound;
@@ -161,6 +179,7 @@ function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (Act
         <Landing />
         <section className={s.right}>
           <div className={`${s.h} ${s.clock}`}>{clock ? dayTime(clock) : "…"}</div>
+          <div ref={scroller} className={s.scroller}>
           <div className={s.timeline} role="list" aria-live="polite" style={{ gridTemplateRows: `auto repeat(${Math.max(events.length, 1)}, min-content)` }}>
             {HEROES.map((h, i) => (
               <div key={`bg-${h.id}`} className={s.laneBg} style={{ gridColumn: i + 1 }} aria-hidden="true" />
@@ -182,6 +201,7 @@ function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (Act
                 </div>
               )),
             )}
+          </div>
           </div>
           <Controls clock={clock} sound={sound} />
           <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>

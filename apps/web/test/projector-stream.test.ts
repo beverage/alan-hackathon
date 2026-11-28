@@ -10,7 +10,7 @@ const log = ActionLog.parse(actions);
 
 describe("demo timeline", () => {
   it("puts every hero's events in one order, oldest first, and keeps the last ones", () => {
-    const all = timeline(demoSamples.here, [log, undefined, undefined], 50);
+    const all = timeline(demoSamples.here, [log, undefined, undefined]);
     expect(all).toHaveLength(log.items.length + 2);
     expect(all.map((e) => e.at)).toEqual([...all.map((e) => e.at)].sort());
     expect(timeline(demoSamples.here, [log], 3)).toEqual(all.slice(-3));

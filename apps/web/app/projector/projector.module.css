@@ -27,6 +27,7 @@
   --sound-border: rgba(201, 200, 238, 0.35);
   --row-bg: rgba(255, 255, 255, 0.06);
   --row-line: rgba(201, 200, 238, 0.18);
+  --lane-head: #2c2b66; /* --bg with --row-bg over it, solid so events scroll under it */
   --font-display: "Plus Jakarta Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --radius-card: 36px;
@@ -46,7 +47,7 @@
 .stage { position: relative; width: 1440px; height: 810px; background: transparent; text-align: left; }
 .deco { position: absolute; inset: 0; }
 .h { font-family: var(--font-display); }
-.grid { position: relative; height: 100%; box-sizing: border-box; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 48px; padding: 36px 48px 24px; }
+.grid { position: relative; height: 100%; box-sizing: border-box; display: grid; grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 48px; padding: 36px 48px 24px; }
 
 .left { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
 .card { background: var(--surface); border-radius: var(--radius-card); padding: 20px; box-shadow: var(--shadow-card); }
@@ -58,12 +59,16 @@
 .scan { font-size: 30px; font-weight: 800; }
 .sub { font-size: 19px; color: var(--text-soft); }
 
-.right { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.right { display: flex; flex-direction: column; gap: 20px; min-width: 0; min-height: 0; }
 .clock { font-size: 34px; font-weight: 800; letter-spacing: -0.01em; }
 /* One column per hero and one row per event; row 1 is the names. The lane bands span every row behind the events. */
-.timeline { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; column-gap: 20px; row-gap: 8px; overflow: hidden; padding: 8px 10px; margin: -8px -10px; }
-.laneBg { grid-row: 1 / -1; background: var(--row-bg); border-radius: 20px; margin: -8px -10px; }
-.laneHead { grid-row: 1; display: flex; align-items: center; gap: 12px; padding-bottom: 4px; }
+/* The scroller keeps every event; the scrollbar is hidden, the trackpad still scrolls it. */
+.scroller { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 10px 8px; margin: 0 -10px; }
+.scroller::-webkit-scrollbar { display: none; }
+.timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; column-gap: 20px; row-gap: 8px; }
+.laneBg { grid-row: 1 / -1; background: var(--row-bg); border-radius: 20px; margin: 0 -10px -8px; }
+/* The names stay pinned while the events scroll under them. */
+.laneHead { grid-row: 1; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin: 0 -10px; background: var(--lane-head); border-radius: 20px 20px 0 0; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 800 20px var(--font-display); color: var(--text-on-surface); }
 .laneName { font-size: 26px; font-weight: 800; }
 .row { position: relative; background: var(--row-bg); border: 1px solid var(--row-line); border-radius: 16px; padding: 10px 14px; font-size: 17px; line-height: 1.35; display: flex; flex-direction: column; gap: 2px; }

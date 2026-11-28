@@ -17,8 +17,8 @@ export const joinNames = (n: string[]) => (n.length < 2 ? (n[0] ?? "") : `${n.sl
 
 const laneOf = (name: string) => HEROES.findIndex((h) => h.name === name);
 
-/** The last `max` events, oldest first. `logs` holds each hero's log, in HEROES order. */
-export function timeline(p: ProjectorCurrent | undefined, logs: (ActionLog | undefined)[], max = 7): Event[] {
+/** Every event so far (or the last `max`), oldest first. `logs` holds each hero's log, in HEROES order. */
+export function timeline(p: ProjectorCurrent | undefined, logs: (ActionLog | undefined)[], max = Infinity): Event[] {
   const events: Event[] = HEROES.flatMap((_, i) =>
     (logs[i]?.items ?? []).map((a) => ({ id: a.id, at: a.at, text: prefix[a.outcome] + a.text, kind: "companion" as const, lanes: [i] })),
   );
