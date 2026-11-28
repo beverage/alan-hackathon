@@ -116,6 +116,22 @@ The stubs already give these cards in this order (`fixtures/moments.json`); a te
 
 Days after the Wednesday are made-up history layered on the cast, and marked as simulated. The Wednesday itself follows the data, as `data/move-together/cast.md` describes.
 
+### How a step works
+
+There is no background job: moving the clock is the whole simulation. The phones and the screens poll every 2 seconds, so a step shows within 2 seconds. Time changes three kinds of thing:
+
+| Kind | Examples | How it happens |
+| --- | --- | --- |
+| Worked out on read | A session goes from upcoming to open for check-in (15 minutes before) to over; past sessions leave the list; a week becomes paused; a signal's `known_from`; wearable days | A filter on `now()` in the query. Nothing runs |
+| Scripted | Marc's booking for the 12:30 Pilates, Léa back on Friday, the simulated Saturday walk | Seeded rows with `source = 'history'` and a time in the future (`created_at`, `at`, `known_from`). Every read filters on `<= now()`, so a row appears when the clock reaches it |
+| Written by the companion | A moment and its wording (`wordMoment`), a booking made on a yes, an invitation | Never on read: a model call can take 8 seconds, and polls come every 2. When `POST /api/demo/clock` moves the clock from A to B, it runs `due(A, B)`: for each demo member, `moments(member, B)` in plain code, then the model's wording, stored with `source = 'app'`. Unique keys make a second run write nothing. Polls read the stored rows |
+
+- **The clock is one row in Postgres,** so a redeploy or a restart mid-rehearsal keeps it. With no row, `now()` falls back to `DEMO_NOW`. Each request reads the row before anything calls `now()`. The route's shape stays `{ now }`.
+- **The clock only moves forward.** Going back is `POST /api/demo/reset`: it deletes the `source = 'app'` rows, the private store included, and removes the clock row. Scripted rows hide again on their own, since reads filter them by time.
+- **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
+- **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
+- **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
+
 ## 9. The toy
 
 A small creature in a corner of the app, with a dot when it has something to say. A tap opens the card and plays the voice line. It never pops up on its own. It is our own creature, not Alan's mascot. The phone already has `expo-audio` and `expo-speech-recognition`, so a voice line from a URL and hold-to-talk need no new native module.
@@ -128,6 +144,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 4. Friend, club and clinician routes cannot read the private store. *Proven by:* the import test (passes now).
 5. A session beyond the dose, or an answer reporting pain, changes no Berries total other than the flat 2 for answering. *Proven by:* unit tests on `rewardFor`.
 6. Nothing a friend receives contains a reason or a health word. *Proven by:* a test over every friend-facing template and the feed fixture (passes now; extend it as templates are added).
+7. Stepping the clock to the same time twice writes nothing new, the clock survives a restart, a scripted row stays hidden until its time, and a reset removes every `source = 'app'` row and puts the clock back at `DEMO_NOW`. *Proven by:* a route test against Postgres.
 
 ## 11. Open
 

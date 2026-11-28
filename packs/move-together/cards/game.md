@@ -7,6 +7,7 @@ Alex holds this lane and hands parts of it out as people become free. Take a par
 **Also held here until handed out**
 
 - T6: loading the real data into the deployed database (`qovery shell … -c node -c db/cli.ts -c seed`, which handles no secret), and spec 7's demo reset (deletes `source = 'app'` rows, the private store included, and puts the clock back).
+- The demo clock, as `companion.md` section 8 ("How a step works") describes: one row in Postgres, `due(A, B)` on each step, the step buttons on `/desk`, and `at` and `source` on `invitation`.
 - The companion as a delegate (actions, a mandate, a log with undo), if the team takes it on: the shapes must land before 17:00.
 - The ai lane after Hlib stops at 16:00.
 - The open points of `companion.md`, section 11: the clinician page's place, the voice lines, what the gateway keeps, who confirms the red-flag list, a pain score, spending Berries.
