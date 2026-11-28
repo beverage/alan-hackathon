@@ -20,6 +20,7 @@ import { wordedText, type WordingStore } from "./move-together-wording.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
+  "private_conversation_topic",
   "private_wellbeing_goal",
   "private_goal_report",
   "private_morning_agenda",
@@ -169,6 +170,22 @@ async function momentRows(
     (p.member_id === memberId || p.member_id === r.friend_id || p.member_id === r.replaces_friend_id)
     && (p.week === currentWeek || p.week === weekOf(r.s_date!).monday))).map(r => r.id));
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose, socialPaused: blocked.has(r.id) }));
+}
+
+export type CoachingDomain = "mental" | "social" | "physical" | "sessions";
+
+export async function coachingContext(sql: Sql, memberId: string, at: string, followUp: boolean) {
+  // Dropping the old topic on unrelated turns prevents a later “another idea” reviving it.
+  const [row] = await sql<{ topic: CoachingDomain; activity_id: string | null; recent: boolean }[]>`delete from private_conversation_topic
+    where member_id = ${memberId} returning topic, activity_id, expires_at > clock_timestamp()
+      and at::timestamp between ${at}::timestamp - interval '15 minutes' and ${at}::timestamp as recent`;
+  return followUp && row?.recent ? row : null;
+}
+
+export async function keepCoachingContext(sql: Sql, memberId: string, topic: CoachingDomain, at: string, activityId: string | null = null) {
+  await sql`insert into private_conversation_topic (member_id, topic, at, expires_at, activity_id)
+    values (${memberId}, ${topic}, ${at}, clock_timestamp() + interval '15 minutes', ${activityId})
+    on conflict (member_id) do update set topic = excluded.topic, at = excluded.at, expires_at = excluded.expires_at, activity_id = excluded.activity_id`;
 }
 
 export type WellbeingKind = "mental" | "social";
@@ -633,6 +650,7 @@ export async function setPauseReason(sql: Sql, memberId: string, monday: string,
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
+  await sql`delete from private_conversation_topic`;
   await sql`delete from private_wellbeing_goal`;
   await sql`delete from private_morning_agenda`;
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
