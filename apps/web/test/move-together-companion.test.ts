@@ -7,7 +7,7 @@ import { connect } from "@base/db";
 import { CurrentMoment, Moment, type DelegateAction, type MomentKind } from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import {
-  isNight, moments, whyCard, type CompanionMember, type DueMoment, type HerAnswer,
+  incognitoSpans, isNight, moments, whyCard, type CompanionMember, type DueMoment, type HerAnswer,
 } from "../src/server/move-together-companion.ts";
 import type { Weights } from "../src/server/move-together-memory.ts";
 import { clearPrivate } from "../src/server/move-together-private.ts";
@@ -116,6 +116,13 @@ describe("moments(member, now): backing off through backOff(), companion.md sect
     expect(moments(her(early, later), "2026-12-02T12:05:00")?.id).toBe("u1");
     const twice = [...later, ans("u1", "not_now", "2026-12-02T12:10:00")];
     expect(moments(her(early, twice), "2026-12-02T16:00:00")).toBeNull();
+  });
+
+  it("'not now' comes back even when another card was shown and answered since", () => {
+    const morning = [card("u1", "slow_start", "2026-12-02T09:00:00"), card("f1", "afterwards", "2026-12-02T11:00:00")];
+    const answers = [ans("u1", "not_now", "2026-12-02T09:05:00"), ans("f1", "fine", "2026-12-02T11:05:00")];
+    expect(moments(her(morning, answers), "2026-12-02T11:30:00")).toBeNull();
+    expect(moments(her(morning, answers), "2026-12-02T12:05:00")?.id).toBe("u1");
   });
 
   it("after 'not feeling well', only follow-ups for two days", () => {
@@ -236,6 +243,44 @@ describe("whyCard(member, at): asks why once, after two declines of the same act
     const why = whyCard(her(two, no), t)!;
     expect(whyCard(her([...two, why], [...no, ans(why.id, "bad_time", "2026-12-03T10:06:00")]), "2026-12-03T10:07:00")).toBeNull();
   });
+
+  it("is not raised when it couldn't be seen (at night, in incognito, in silence), so a later decline asks", () => {
+    const night = [two[0]!, card("d2", "friend_going", "2026-12-03T20:30:00")];
+    const late = [no[0]!, ans("d2", "not_this_one", "2026-12-03T21:00:05")];
+    expect(whyCard(her(night, late), "2026-12-03T21:00:05")).toBeNull();
+    expect(whyCard({ ...her(two, no), incognitoSpans: [{ from: "2026-12-03T10:04:00", until: null }] }, t)).toBeNull();
+    const d3 = card("d3", "friend_going", "2026-12-04T10:00:00");
+    const after = [...late, ans("d3", "not_this_one", "2026-12-04T10:05:00")];
+    expect(whyCard(her([...night, d3], after), "2026-12-04T10:05:00")?.id).toBe("why-sophie-activity-pilates");
+  });
+
+  it("counts as asked for its own subject only: an hour card carrying Walking still lets her be asked about Walking", () => {
+    const walking = (id: string, at: string, start: string) => {
+      const c = card(id, "friend_going", at);
+      return { ...c, session: { ...c.session!, activity: "Walking", start } };
+    };
+    const d2 = walking("d2", "2026-12-03T10:00:00", "12:30");
+    const hourCard = whyCard(her([two[0]!, d2], no), t)!;
+    expect(hourCard.id).toBe("why-sophie-hour-12-30");
+    expect(hourCard.session?.activity).toBe("Walking");
+    const w3 = walking("w3", "2026-12-04T10:00:00", "17:00");
+    const answers = [...no, ans(hourCard.id, "bad_time", "2026-12-03T10:06:00"), ans("w3", "not_this_one", "2026-12-04T10:05:00")];
+    expect(whyCard(her([two[0]!, d2, hourCard, w3], answers), "2026-12-04T10:05:00")?.id).toBe("why-sophie-activity-walking");
+  });
+});
+
+describe("incognitoSpans(log): when incognito was on, from the switch's log of changes", () => {
+  it("opens a span on 'on' and closes it on the next 'off'", () => {
+    expect(incognitoSpans([{ at: "2026-12-02T08:30:00", incognito: true }, { at: "2026-12-04T12:00:00", incognito: false }]))
+      .toEqual([{ from: "2026-12-02T08:30:00", until: "2026-12-04T12:00:00" }]);
+    expect(incognitoSpans([{ at: "2026-12-02T08:30:00", incognito: true }])).toEqual([{ from: "2026-12-02T08:30:00", until: null }]);
+  });
+
+  it("reads a first 'off' with nothing open as on from before the log began", () => {
+    expect(incognitoSpans([{ at: "2026-12-04T12:00:00", incognito: false }])).toEqual([{ from: "", until: "2026-12-04T12:00:00" }]);
+    const her = { id: "sophie", incognito: false, due: [card("p1", "slow_start", "2026-12-02T10:00:00"), card("p2", "friend_going", "2026-12-03T10:00:00"), card("p3", "friend_going", "2026-12-05T10:00:00")], answers: [] };
+    expect(moments({ ...her, incognitoSpans: incognitoSpans([{ at: "2026-12-04T12:00:00", incognito: false }]) }, "2026-12-05T10:00:00")?.id).toBe("p3");
+  });
 });
 
 // The routes with a real Postgres (TEST_DATABASE_URL): incognito from her member row, her answers from the private store.
@@ -332,5 +377,18 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
       .toEqual([{ at: "2026-12-02T08:30:00", incognito: true }, { at: "2026-12-04T12:00:00", incognito: false }]);
     // Without the log, slow_start and ease_off would be two ignored proposals: silent until 9 December, 13:50.
     expect((await get("2026-12-08T09:00:00")).moment?.kind).toBe("standing_offer");
+  });
+
+  it("the demo reset clears the incognito log, so a span left open hides nothing on the next run", async () => {
+    const { PATCH } = await import("../app/api/members/[id]/sharing/route.ts");
+    setNow("2026-12-09T10:00:00"); // step 8 turns incognito on, and the demo ends there
+    await PATCH(new Request("http://t", { method: "PATCH", body: JSON.stringify({ incognito: true }) }), params);
+    setNow("2026-12-09T10:05:00"); // a second "on" changes nothing, so logs nothing
+    await PATCH(new Request("http://t", { method: "PATCH", body: JSON.stringify({ incognito: true }) }), params);
+    expect(await admin`select count(*)::int as n from incognito_switch where at >= '2026-12-09'`).toEqual([{ n: 1 }]);
+    const { resetDemo } = await import("../src/server/demo-reset.ts");
+    await resetDemo(admin);
+    expect(await admin`select count(*)::int as n from incognito_switch`).toEqual([{ n: 0 }]);
+    expect((await get("2026-12-14T09:00:00")).moment?.kind).toBe("welcome_back");
   });
 });

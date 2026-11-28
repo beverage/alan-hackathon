@@ -44,15 +44,21 @@ export type CompanionMember = Pick<Member, "id" | "incognito"> & {
 };
 export type IncognitoSpan = { from: string; until: string | null };
 
-/** Her incognito spans up to `until`, from the switch's log: each "on" opens one, the next "off" closes it. */
+/** Her incognito spans up to `until`, from the switch's log. */
 export async function readIncognitoSpans(sql: Sql, memberId: string, until: string): Promise<IncognitoSpan[]> {
-  const rows = await sql<{ at: string; incognito: boolean }[]>`
-    select at, incognito from incognito_switch where member_id = ${memberId} and at <= ${until} order by at`;
+  return incognitoSpans(await sql<{ at: string; incognito: boolean }[]>`
+    select at, incognito from incognito_switch where member_id = ${memberId} and at <= ${until} order by at`);
+}
+
+/** Spans from the switch's log, oldest first: each "on" opens one, the next "off" closes it. The log holds changes
+ *  only (setSharing), so an "off" with nothing open means it was on from before the log began: a span from the start. */
+export function incognitoSpans(rows: readonly { at: string; incognito: boolean }[]): IncognitoSpan[] {
   const spans: IncognitoSpan[] = [];
   for (const r of rows) {
     const open = spans.at(-1)?.until === null;
     if (r.incognito && !open) spans.push({ from: r.at, until: null });
     if (!r.incognito && open) spans.at(-1)!.until = r.at;
+    if (!r.incognito && !open && spans.length === 0) spans.push({ from: "", until: r.at });
   }
   return spans;
 }
@@ -85,9 +91,20 @@ const STATUS: Record<string, Proposal["status"]> = { yes: "accepted", not_this_o
  *  so it never comes back a third time. */
 function history(shown: readonly DueMoment[], answers: readonly HerAnswer[] | null, t: string): Proposal[] {
   const out: Proposal[] = [];
+  const declinedAt = (m: DueMoment) => (answers ?? []).find((a) => a.momentId === m.id && a.at <= t && a.choice === "not_this_one")?.at;
+  const declines = shown.filter((m) => m.kind !== "two_declines" && m.session && declinedAt(m));
   for (const m of shown) {
     const hers = (answers ?? []).filter((a) => a.momentId === m.id && a.at <= t);
     const base = { kind: m.kind, activity: m.session?.activity ?? null, start: m.session?.start ?? null };
+    // A why card counts as asked for its own subject, and for the other key only if every decline it asked about
+    // shared it: Pilates twice at 12:30 covers 12:30 too, but 12:30 for Pilates and Walking doesn't cover Walking.
+    const about = m.kind === "two_declines" && m.session ? whySubject(m) : null;
+    if (about) {
+      const key = about === "activity" ? "activity" : "start";
+      const other = about === "activity" ? "start" : "activity";
+      const covered = declines.filter((d) => declinedAt(d)! <= m.at && d.session![key] === m.session![key]);
+      if (!covered.every((d) => d.session![other] === m.session![other])) base[other] = null;
+    }
     const lapsed = answers !== null && day(m.at) < day(t);
     const [first, again] = hers;
     if (!first) {
@@ -135,11 +152,14 @@ export function moments(member: CompanionMember, now: string): Moment | null {
   const shown = shownCards(member, now);
   const held = backOff(history(shown, member.answers, now), now);
   if (held.silent) return null;
-  const latest = shown.filter((m) => day(m.at) === day(now)).at(-1);
+  const today = shown.filter((m) => day(m.at) === day(now));
+  const latest = today.at(-1);
   if (!latest) return null;
   const answered = (member.answers ?? []).some((a) => a.momentId === latest.id && a.at <= now);
   if (!answered) return latest;
-  return held.again?.id === latest.id && now >= held.again.from ? latest : null;
+  // "Not now" comes back once, even when another card was shown and answered since: its time is what counts.
+  const again = held.again && now >= held.again.from ? today.find((m) => m.id === held.again!.id) : undefined;
+  return again ?? null;
 }
 
 // ── Asking why, once (companion.md, section 12: two declines of the same activity or hour) ─────────────────────────
@@ -150,16 +170,25 @@ export const WHY_CHOICES = ["not_for_me", "bad_time", "not_feeling_well"] as con
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+/** What a why card asked about, from its id (`why-<member>-activity-…` or `why-<member>-hour-…`, set by whyCard). */
+function whySubject(m: Pick<Moment, "id" | "memberId">): "activity" | "hour" | null {
+  const prefix = `why-${m.memberId}-`;
+  return m.id.startsWith(`${prefix}activity-`) ? "activity" : m.id.startsWith(`${prefix}hour-`) ? "hour" : null;
+}
+
 /** The two_declines card at `at`, when backOff() says to ask why: about the activity she passed on twice, or else the
  *  hour, carrying the session she declined last so her answer moves the right weight. Its id is the subject's, so she
  *  is asked once per activity or hour, whenever it is raised. Null when there is nothing to ask, in incognito, or with
  *  no history (a stub run). Plain code and fixed sentences: the model words nothing here. */
 export function whyCard(member: CompanionMember, at: string): Moment | null {
-  if (member.incognito || member.answers === null) return null;
+  // Only when it can be shown at once: a card raised at night, in incognito or in silence would never be seen, and
+  // as its id is fixed it could never be raised again. Left unraised, the next decline asks.
+  if (member.incognito || member.answers === null || isNight(at) || inSpan(at, member.incognitoSpans)) return null;
   const answers = member.answers;
   const shown = shownCards(member, at);
-  const ask = backOff(history(shown, answers, at), at).askWhy;
-  if (!ask) return null;
+  const held = backOff(history(shown, answers, at), at);
+  const ask = held.askWhy;
+  if (!ask || held.silent) return null;
   const declined = shown.filter((m) =>
     m.kind !== "two_declines" && m.session && answers.some((a) => a.momentId === m.id && a.at <= at && a.choice === "not_this_one"));
   const about = declined.filter((m) => (ask.activity ? m.session!.activity === ask.activity : m.session!.start === ask.start)).at(-1);
