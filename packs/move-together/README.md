@@ -98,7 +98,7 @@ Delete `data/thryve/`, `data/move-together/` and every table that holds rows der
 
 ## Private companion lookup
 
-Run the migration and seed the demo members, then import the prepared snapshots. Postgres keeps one snapshot per source and date. Assign an imported source once by setting its foreign key `wearable_source.member_id` to the member's app ID. Both IDs are unique in that table. Subsequent imports preserve assignments, and unassigned sources are unavailable to the companion.
+Run the migration and seed the demo members, then import the prepared snapshots. Postgres keeps one snapshot per source and date. Assign an imported source once by setting its foreign key `private_wearable_source.member_id` to the member's app ID. A private import can supply an optional `members` object keyed by source ID to apply those assignments in the same transaction. Both IDs are unique in that table. Subsequent imports preserve assignments, and unassigned sources are unavailable to the companion.
 
 ```sh
 npm run db:migrate

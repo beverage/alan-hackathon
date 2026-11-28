@@ -4,6 +4,9 @@
 // screen or a clinician page reaches may import it, directly or through another module: test/move-together.test.ts
 // walks the imports to check. Today it lives on the server, beside the rest, because the data is made up.
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
+import { z } from "zod";
+import type postgres from "postgres";
+import { SlowWeek, WearableEntry, WearableMetrics, WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
 import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
 import type { AgentAction, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine } from "@base/shared";
@@ -219,4 +222,30 @@ export async function editLine(sql: Sql, memberId: string, lineId: string, text:
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate"]) await sql`delete from ${sql(t)} where source = 'app'`;
+}
+
+// The calling server supplies the member identity and its clock. Neither comes from model output.
+export async function readCompanionContext(sql: Sql, memberKey: string, asOf: string, topic: z.infer<typeof WearableTopic>) {
+  const day = z.iso.date().parse(asOf);
+  const [row] = await sql`select demo_day::text, data_through::text, metrics, slow_week from private_wearable_context join private_wearable_source using (source_id)
+    where member_id = ${memberKey} and demo_day <= ${day} order by demo_day desc limit 1`;
+  if (!row) return { status: "unavailable" as const };
+  const evidence = topic === "slow_week" ? SlowWeek.parse(row.slow_week) : WearableMetrics.parse(row.metrics)[topic];
+  return { status: "available" as const, topic, snapshotDay: row.demo_day as string,
+    dataThrough: row.data_through as string, evidence };
+}
+
+export async function storeWearableContext(tx: postgres.TransactionSql, source: string, demoDay: string,
+  throughDay: string, entry: z.infer<typeof WearableEntry>, memberId?: string) {
+  const { metrics, slow_week, age_band, device } = entry;
+  await tx`insert into private_wearable_source (source_id) values (${source}) on conflict do nothing`;
+  await tx`insert into private_wearable_context (source_id, demo_day, data_through, metrics, slow_week, age_band, device)
+        values (${source}, ${demoDay}, ${throughDay}, ${tx.json(metrics)}, ${tx.json(slow_week)}, ${age_band}, ${device})
+        on conflict (source_id, demo_day) do update set data_through = excluded.data_through,
+        metrics = excluded.metrics, slow_week = excluded.slow_week, age_band = excluded.age_band, device = excluded.device`;
+  if (memberId) {
+    const assigned = await tx`update private_wearable_source set member_id = ${memberId}
+      where source_id = ${source} and (member_id is null or member_id = ${memberId}) returning 1`;
+    if (!assigned.length) throw new Error("Source already belongs to a different member");
+  }
 }

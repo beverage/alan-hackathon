@@ -1,18 +1,10 @@
 import type { Sql } from "@base/db";
 import { extract, type Provider } from "@base/core";
 import { z } from "zod";
-import { SlowWeek, WearableMetrics, WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
+import { WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
 
-// The calling server supplies the member identity and its clock. Neither comes from model output.
-export async function readCompanionContext(sql: Sql, memberKey: string, asOf: string, topic: z.infer<typeof WearableTopic>) {
-  const day = z.iso.date().parse(asOf);
-  const [row] = await sql`select demo_day::text, data_through::text, metrics, slow_week from companion_wearable_context join wearable_source using (source_id)
-    where member_id = ${memberKey} and demo_day <= ${day} order by demo_day desc limit 1`;
-  if (!row) return { status: "unavailable" as const };
-  const evidence = topic === "slow_week" ? SlowWeek.parse(row.slow_week) : WearableMetrics.parse(row.metrics)[topic];
-  return { status: "available" as const, topic, snapshotDay: row.demo_day as string,
-    dataThrough: row.data_through as string, evidence };
-}
+import { readCompanionContext } from "./move-together-private.ts";
+export { readCompanionContext };
 
 // Only the user's question goes to the intent model. Wearable values stay in the server-side tool result.
 export async function lookupForQuestion(sql: Sql, model: Provider, memberKey: string, asOf: string, question: string) {
