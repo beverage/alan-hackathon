@@ -6,6 +6,7 @@ import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { LivePhoneActivity } from "../lib/live-phone-activity.tsx";
 import { Mascot } from "../lib/mascot.tsx";
 import { artFor, legacyPostDetails } from "../lib/social-art.ts";
 import { Avatar, AvatarStack, Body, Card, Heading, Muted, Notice, Problem, Row, theme } from "../lib/ui.tsx";
@@ -54,23 +55,26 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
 export default function FeedScreen() {
   const me = useUser();
   const { data, error } = usePoll(() => (me ? api().feed(me.id) : Promise.resolve(null)));
-  const [groups, setGroups] = useState(false);
+  const [filter, setFilter] = useState("All updates");
+  const groups = filter === "Group activities";
+  const live = filter === "Live phone";
   const items = [...(data?.items ?? [])].filter(i => !groups || ["booked", "together", "checked_in", "invitation", "club_session"].includes(i.kind))
     .sort((a, b) => b.at.localeCompare(a.at));
   return <FlatList style={{ backgroundColor: theme.color.bg }} contentContainerStyle={{ padding: theme.space.screen, gap: theme.space.gap }}
-    data={items} keyExtractor={i => i.id}
+    data={live ? [] : items} keyExtractor={i => i.id}
     ListHeaderComponent={<View style={{ gap: 12 }}>
-      <Row style={{ gap: 8 }}>{["All updates", "Group activities"].map((label, index) => {
-        const selected = groups === (index === 1);
+      <Row style={{ gap: 8, flexWrap: "wrap" }}>{["All updates", "Group activities", "Live phone"].map((label) => {
+        const selected = filter === label;
         return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected }}
-          onPress={() => setGroups(index === 1)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.pill,
+          onPress={() => setFilter(label)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.pill,
             backgroundColor: selected ? theme.color.primary : theme.color.surfaceAlt }}>
           <Body style={{ color: selected ? theme.color.onPrimary : theme.color.text }}>{label}</Body>
         </Pressable>;
       })}</Row>
-      {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
+      {live && me && <LivePhoneActivity key={me.id} />}
+      {!live && error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
     </View>}
-    ListEmptyComponent={data ? <Card><Body>{groups ? "No group activity updates yet." : "Nothing here yet."}</Body></Card> : undefined}
+    ListEmptyComponent={!live && data ? <Card><Body>{groups ? "No group activity updates yet." : "Nothing here yet."}</Body></Card> : undefined}
     renderItem={({ item, index }) => <View style={{ gap: theme.space.gap }}>
       {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Heading>{longDate(item.at.slice(0, 10))}</Heading>}
       <Post item={item} myName={me?.name ?? "You"} />
