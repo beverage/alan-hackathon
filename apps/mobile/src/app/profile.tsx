@@ -1,10 +1,10 @@
 // Profile (spec 3, mandatory): Berries, sessions this month, friends, the member's code, sharing, nudges to friends
 // and incognito (companion.md, section 3). Owner: screens.
-// No "Best streak": each pair shows its own streak and nothing ranks friends (tone check). The code stays as text:
-// a QR needs react-native-svg, which is not in the app. "Scan a friend" waits until a scanned code can add a friend.
+// No "Best streak": each pair shows its own streak and nothing ranks friends (tone check). The code stays as text
+// (a QR needs react-native-svg, a native module): a friend types it under "Add a friend" (spec 3, check 7).
 import { useEffect, useState } from "react";
 import { Switch, Text, View } from "react-native";
-import type { UpdateSharing } from "@base/shared";
+import { ApiCallError, type UpdateSharing } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { NOTICE } from "../lib/move-together.ts";
@@ -12,9 +12,11 @@ import { useUser } from "../lib/session.ts";
 import {
   Avatar,
   Body,
+  Button,
   Card,
   Divider,
   Heading,
+  Input,
   Label,
   Multiplier,
   Muted,
@@ -93,6 +95,8 @@ export default function Profile() {
             <Muted onPrimary>Your code for adding friends.</Muted>
           </Card>
 
+          {me && <AddFriend memberId={me.id} />}
+
           <Section title="What friends see">
             <Card style={{ gap: 14 }}>
               <SwitchRow
@@ -159,6 +163,55 @@ export default function Profile() {
       )}
       <Notice>{NOTICE}</Notice>
     </Screen>
+  );
+}
+
+// A friend's code is 6 digits; the server finds who it belongs to and adds the pair for both.
+function AddFriend({ memberId }: { memberId: string }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const digits = code.replace(/\D/g, "");
+
+  async function add() {
+    setBusy(true);
+    setSaid(null);
+    try {
+      const f = await api().createFriendship({ a: memberId, code: digits });
+      const friendId = f.a === memberId ? f.b : f.a;
+      const name = (await api().users()).find((u) => u.id === friendId)?.name ?? "your friend";
+      setSaid(`You and ${name} are friends now.`);
+      setCode("");
+    } catch (e) {
+      const status = e instanceof ApiCallError ? e.status : 0;
+      setSaid(
+        status === 404
+          ? "No one has that code. Check the six digits."
+          : status === 400
+            ? "That's your own code."
+            : `That didn't go through. Try again in a moment. (${(e as Error).message})`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section title="Add a friend">
+      <Card style={{ gap: 12 }}>
+        <Muted>Ask your friend for the code on their profile and type it here.</Muted>
+        <Input
+          value={code}
+          onChangeText={setCode}
+          placeholder="6 digits"
+          keyboardType="number-pad"
+          maxLength={6}
+          accessibilityLabel="Your friend's code"
+        />
+        <Button title={busy ? "Adding…" : "Add friend"} disabled={busy || digits.length !== 6} onPress={() => void add()} />
+        {said && <Muted>{said}</Muted>}
+      </Card>
+    </Section>
   );
 }
 

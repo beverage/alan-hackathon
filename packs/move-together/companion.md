@@ -164,6 +164,8 @@ A small creature in a corner of the app, with a dot when it has something to say
 6. Spending Berries has no route yet. It is an API shape, so it must land before 17:00 or wait.
 7. Does voice go through `/api/audio` to text and then `readIntent`, or are the buttons and the text box enough for today?
 8. May the companion free a spot on its own when she reports a red flag, or only stop proposing? Today it only stops.
+9. Does free speech get a real tool loop (the model choosing to read the calendar, the health data or memory), or does plain code call every tool, as section 13 proposes?
+10. Who agrees the memory weights in section 13 before they are built?
 
 ## 12. The companion as a delegate
 
@@ -206,3 +208,53 @@ For each kind of action she says "just do it and tell me" (`auto`), "ask me firs
 
 **Order of work.** Must have, in this order: (1) `act()` with `book` and `tell_friend` behind the card's answers (step 1); (2) the log page with undo for `book`; (3) `release_spot` and `swap_gentler` after an "afterwards" answer at ease off (step 2); (4) backing off for one decline and for two ignored proposals (step 3); (5) the refusals: outside the plan, and the doctor line (steps 6 and 7); (6) the mandate with one standing booking, and its page (steps 4 and 5). Nice to have: `readIntent` for free speech beyond the buttons, `move_booking` with a slot both friends can make, `pause_week` by the companion, editing memory lines, `invite_friend`, `spend_berries`.
 
+
+## 13. Tools and memory
+
+From the team's conversation at 12:30: the companion needs the calendar, the health data, booking, and a memory it adds to and reads from. Everything marked *proposed* is not agreed yet.
+
+**The model calls no tool itself** (*proposed*). AGENTS.md rule 4 still holds: plain code calls each function below, and hands the model only what it needs to word or rank, one moment at a time, with no name and no id. If free speech later needs a real tool loop, the model gets the read-only tools only (calendar, health, recall). Anything that changes something goes through `act()`, so `decide()` runs first, every time.
+
+| Tool | What it gives | Today | Still to do | Owner |
+| --- | --- | --- | --- | --- |
+| **Calendar** | Whether she is free at a time | `private_busy`, seeded with made-up blocks for Sophie, Marc and Léa over the demo week and the week of 7 December, leaving every demo session free. `clashes()` and `isFree()` in the private module. `act()` refuses to book a session that clashes (`busy`, with a fixed sentence) | The sessions route drops clashes before ranking (the route is still a stub, ai lane); `moments()` checks it once built. Nothing is read from a real calendar (decided on 27 Nov) | data |
+| **Health** | Her usual steps, resting heart rate, effort range, sleep, and the `slow_week` signal | The `private_profile`, `private_wearable_day` and `private_signal` tables. The Thryve days are in `data/move-together/` | Load her days from the Thryve data in the seed (T1, T2); `slow_week` in plain code or seeded with `known_from` (T3); `GET signals` reads the store (still a stub). **No HealthKit today:** it needs a native module, so Alex and three phones, and no phone change after 17:00 | data |
+| **Booking** | Book, free a spot, swap for something gentler, tell the friend | Real: `book()` and `unbook()` in `move-together-bookings.ts`, shared with `POST /api/bookings`; `act()` and `swap()` in `move-together-act.ts`, with the log and undo. A yes on a card already goes through it | `POST say` through `act()` (still a stub after `careLevel()` and `decide()`); `move_booking`, `pause_week` and standing bookings (section 12, order of work) | Alex's lane |
+| **Remember** | Writes what she showed and told the companion | Real: `remember()` and `rememberWords()` in the private module, one row per event, once per moment or action. The answers route calls them for every answer, and `undo()` after an undone booking. The steps are plain code in `move-together-memory.ts` | Seeded history for the data lane, so step 8 has older lines too | ai |
+| **Recall** | What the companion knows about her, at `now()` | Real: `recall()` adds the rows and her check-ins up to `now()` (`fold()`), `GET memory`, and `PATCH` and `DELETE memory/[lineId]`. `memoryAllows()` is the filter before ranking | The sessions route and `moments()` call `recall()` and `memoryAllows()` once they're built (both still stubs) | ai |
+
+**How remembering works** (built in `move-together-memory.ts`, plain code, the numbers to tune at a sync):
+
+| What happens | What moves |
+| --- | --- |
+| A yes to a proposal | The activity, the hour and the friend each +0.2 |
+| "Not this one" | The activity −0.2 |
+| Two declines, and she answers "bad time" | That hour −0.5, with the line "14:30 on a weekday is a bad time" |
+| Two declines, and she answers "not for me" | That activity −0.5 |
+| After a session, "loved it" | That activity +0.2 |
+| After a session, "not for me" | That activity −0.5 |
+| Two declines, and she answers "not feeling well" | Nothing in memory: ease off instead (section 12, backing off) |
+| She checked in | The activity +0.1, the friend +0.1 |
+| Booked and did not check in | Nothing in memory: no reproach. A standing booking drops back to ask (section 12) |
+| She undoes an action | The activity and hour of that session −0.2 |
+| An answer after a session | Kept word for word as a line of kind `answer`, weight 0 |
+
+Weights stay between −1 and 1. Each line carries `at`, so stepping the clock back hides it again (section 8, "How a step works"), and the demo reset deletes the `source = 'app'` lines.
+
+**How recalling works** (*proposed*):
+
+- **Before ranking:** an hour or activity at −0.5 or lower is not proposed, and a session that clashes with her calendar is dropped. The rest goes to `rankSessions` in the fixed order, with friends she likes going with first. The ranker never sees the weights.
+- **In `moments()`:** `friend_going` only for a friend at 0 or above and an hour above −0.5.
+- **To the model:** `wordMoment` may get one activity line ("You like Pilates"). Never a friend line, never an answer line, never a name.
+- **On the memory screen:** every line, newest first. She can delete any line: her rows for it are deleted, its weight goes back to 0, and an older check-in doesn't bring it back. Editing puts her words in place of the fixed sentence, and the weight doesn't move.
+
+**Checks.**
+
+1. A session that clashes with a busy block is never proposed or booked by the companion. *Proven by:* a unit test on the sessions filter with a seeded busy block.
+2. After she answers "bad time" for an hour, no proposal at that hour comes back that week. *Proven by:* a unit test with a moved clock.
+3. Each row of the remembering table moves the weights it names, and only those. *Proven by:* unit tests on `remember`.
+4. What reaches the model holds no friend name, no answer line and no id. *Proven by:* a test on the `wordMoment` and `rankSessions` inputs, with the stub provider recording what it got.
+5. A deleted line stays deleted, and its weight reads as 0. *Proven by:* a route test: delete, then `GET memory` and the sessions filter.
+6. A friend's busy blocks reach her routes as free or busy only, never with their label, and no friend, club or clinician route reads `private_busy`. *Proven by:* a unit test on `isFree`, and the import test as for the rest of the private store.
+
+**Order of work.** (1) The busy blocks in the seed and the filter, since the ranker needs them; (2) `remember` on yes, decline and check-in, and `recall` before ranking; (3) `GET memory` from the store, and delete; (4) the "bad time" and "not for me" answers; (5) the Thryve days and `slow_week` from the store. Nice to have: memory lines she edits, a tool loop for free speech, writing bookings to her real calendar.
