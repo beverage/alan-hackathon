@@ -44,6 +44,8 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     file.current = null;
   }
 
+  const [offerGradium, setOfferGradium] = useState(false);
+
   function fail(message: string) {
     if (!active.current) return;
     listening.current = false;
@@ -55,6 +57,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
 
   async function listenWithRecorder() {
     if (!active.current || recording.current) return;
+    setOfferGradium(false);
     useServerRecognition.current = true;
     listening.current = false;
     mic.abort();
@@ -158,13 +161,19 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     listening.current = false;
     const text = pending.current;
     if (text && text.length <= 500) void turn(text);
-    else fail(text ? "Try a shorter request." : "I didn’t catch that.");
+    else {
+      setOfferGradium(Platform.OS === "android" && !text);
+      fail(text ? "Try a shorter request." : "I didn’t catch that.");
+    }
   });
   useSpeechRecognitionEvent("error", event => {
     if (!listening.current) return;
     if (Platform.OS === "android" && ["service-not-allowed", "language-not-supported", "client", "unknown", "network", "too-many-requests"].includes(event.error)) {
       void listenWithRecorder();
-    } else fail(event.message);
+    } else {
+      setOfferGradium(Platform.OS === "android" && ["no-speech", "no-match"].includes(event.error));
+      fail(event.message);
+    }
   });
 
   useEffect(() => {
@@ -224,11 +233,11 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   }, []);
 
   return <View style={{ gap: 6 }}>
-    <Row style={{ justifyContent: "space-between" }}>
+    <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
       <Muted>{phase}</Muted>
       {phase === "Listening · Gradium" && <Button title="Finish speaking" variant="secondary" onPress={() => { finishRecording.current = true; }} />}
       {phase === "Speaking" && <Button title="Interrupt" variant="secondary" onPress={listen} />}
-      {phase === "Voice paused" && <Button title="Retry" variant="secondary" onPress={listen} />}
+      {phase === "Voice paused" && <Button title={offerGradium ? "Try Gradium" : "Retry"} variant="secondary" onPress={offerGradium ? () => void listenWithRecorder() : listen} />}
       <Button title="End voice" onPress={onClose} />
     </Row>
     {!!caption && (phase === "Listening" || phase === "Voice paused") && <Muted>{caption}</Muted>}
