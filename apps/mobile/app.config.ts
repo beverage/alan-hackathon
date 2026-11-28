@@ -30,13 +30,13 @@ const projectId = process.env.EAS_PROJECT_ID; // set after `eas init` (Alex, bef
 const config: ExpoConfig = {
   name: dev ? `${NAME} Dev` : NAME,
   slug: "4kthisrepo",
-  version: "1.0.0",
+  version: "1.0.1",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: dev ? "team4kthisrepo-dev" : "team4kthisrepo",
   userInterfaceStyle: "light",
   runtimeVersion: { policy: "appVersion" }, // bump `version` if the native module list ever changes
-  android: { package: "com.alan.movetogethervoice" },
+  android: { package: "com.alan.movetogethervoice", versionCode: 2 },
   ios: {
     bundleIdentifier: dev ? `${BUNDLE_ID}.dev` : BUNDLE_ID,
     supportsTablet: false,
