@@ -76,20 +76,17 @@ Checked against `main` after #72, and against the deployed database on 28 Novemb
 - **The friends' side of each booking.** The history books Léa on Friday's 17:00 Pilates and Saturday's 10:00 Montsouris walk, and Marc on Wednesday 9 December, so no check-in hangs on a tap.
 - **The streaks add up.** Sophie and Marc start the demo at 2 weeks, so beat 2 is week 3 and beat 8 week 4.
 - **PR 65 is merged**: every moment in the script is scripted.
+- **The deployed database is at `main`** (28 November, with #75): migrated, seeded and reset, and the import untouched. The sessions for 14 to 20 December are in (beats 9 to 12), Sophie's Thursday swim with Marc is back (beat 3 frees it), and the leftover booking on Wednesday's 14:00 yoga is gone. After the reset, the deployed app gives the slow-start card naming Marc at Wednesday 12:25.
 - **Mandate changes are kept** (beat 6). `PATCH mandate` now writes to the private store.
 - **Standing bookings happen on their own** (beat 7). When the clock moves, `POST /api/demo/clock` makes them (`dueStanding`) and works the streaks out again.
 - **Pauses and invitations** (beats 5 and 9) use real routes: `POST /api/pauses`, `pause-reason`, and invitations sent on booking with "Not this week".
 
 **Still to do**
 
-1. **Bring the deployed database up to `main`.** The container's `setup` seeds only an empty database, so the deployed one still has the seed from before #65 and #67. An operator, through the port-forward, in this order:
-   - `npm run db:migrate`, for the wider `check_in.method` check (item 4).
-   - `npm run db:seed`. It only inserts and updates, so the imported snapshot and history stay. It adds the sessions for 14 to 20 December, which beats 9 to 12 need: today there are none after 13 December.
-   - The demo reset (`POST /api/demo/reset`). It deletes a leftover app booking of Sophie's on Wednesday's 14:00 yoga, the session beat 3 says she skips, and puts back her Thursday swim with Marc, which beat 3 frees and which is missing today.
-   Never `db:reset` there: it drops the schema, and the import with it.
-2. **Check beat 1 again after the reset**, on the deployed database: the card follows her data (#64), so it shows only while her snapshot says `slow_week`, Marc shares and isn't in incognito, and her memory still leans to him.
+1. ~~**Bring the deployed database up to `main`.**~~ Done on 28 November (see above). **After any later change to the seed, do it again**: the container's `setup` seeds only an empty database, so an operator runs, through `qovery port-forward`, `npm run db:migrate`, then `npm run db:seed` (it only inserts and updates, so the import stays), then the demo reset (`POST /api/demo/reset`). Never `db:reset` there: it drops the schema, and the import with it.
+2. **Check beat 1 again before going on stage**, on the deployed app: the card follows her data (#64), so it shows only while her snapshot says `slow_week`, Marc shares and isn't in incognito, and her memory still leans to him. The check: after a reset, `GET /api/members/sophie/moment` gives the slow-start card naming Marc.
 3. ~~**Merge PR 65.**~~ Done (see above).
-4. ~~**Phone-to-phone check-in** (beats 2, 4 and 8).~~ Done, and the only way to check in (decision 2026-11-28-1435): one of the pair shows the QR on their Check in screen, the other scans it, and both are checked in to the session they both booked (`method: "friend"`, `check-ins.test.ts`). On stage, Sophie's QR is on the big screen (the simulator) and Marc or Léa scans it. No sticker. **The deployed database needs `npm run db:migrate`** for the wider `check_in.method` check.
+4. ~~**Phone-to-phone check-in** (beats 2, 4 and 8).~~ Done, and the only way to check in (decision 2026-11-28-1435): one of the pair shows the QR on their Check in screen, the other scans it, and both are checked in to the session they both booked (`method: "friend"`, `check-ins.test.ts`). On stage, Sophie's QR is on the big screen (the simulator) and Marc or Léa scans it. No sticker. The deployed database has the wider `check_in.method` check.
 5. **Make the clock's steps the script's steps.** `apps/web/src/demo-steps.ts` takes them from the moment times in `fixtures/moments.json`. It should list the clock times above, with 13:45 for beat 3. Once PR 65 is in, the moment times already cover beats 1, 3, 4, 6 and 9; the check-ins, the pause, the standing booking and the requests in beats 10 to 12 still need their own steps.
 6. **Check-ins and "together" on the projector** (beats 2, 4 and 8). `/projector` gets them from `GET /api/projector/current`, which still returns a fixture. Until that route is real, the stream shows the companion's lines but not the check-ins.
 
