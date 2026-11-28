@@ -1,6 +1,7 @@
 "use client";
 // The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Right: one lane per
-// hero (Sophie, Marc, Léa) with their companion log and check-ins, newest first, and the clock controls; the right
+// hero (Sophie, Marc, Léa), one row per event, oldest at the top, so it reads down and across in time; then the clock
+// controls; the right
 // arrow key is "Next step". The iOS Simulator runs as its own window beside this one. It shows the companions' logs,
 // so it is the presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import { usePoll } from "@base/shared/poll";
 import { renderSVG } from "uqr";
 import { dayTime, nextStep, plus, steps } from "@/demo-steps.ts";
 import { demoLog, demoSamples } from "./demo.ts";
-import { HEROES, only, stream } from "./stream.ts";
+import { HEROES, timeline } from "./stream.ts";
 import s from "./projector.module.css";
 
 const api = createClient("");
@@ -141,6 +142,7 @@ function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnTy
 
 function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (ActionLog | undefined)[]; clock: string | undefined }) {
   const sound = useChime();
+  const events = timeline(p, logs, 6);
   const together = p?.together && p.together.names.length >= 2 ? p.together.names.join("|") : null;
   const last = useRef<string | null>(null);
   const { play } = sound;
@@ -159,29 +161,27 @@ function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (Act
         <Landing />
         <section className={s.right}>
           <div className={`${s.h} ${s.clock}`}>{clock ? dayTime(clock) : "…"}</div>
-          <div className={s.lanes}>
-            {HEROES.map((h, i) => {
-              const rows = stream(only(p, h.name), logs[i], 5);
-              return (
-                <section key={h.id} className={s.lane} aria-label={h.name}>
-                  <div className={s.laneHead}>
-                    <span className={s.avatar} style={{ background: TINTS[i] }}>{h.name.slice(0, 1)}</span>
-                    <span className={`${s.h} ${s.laneName}`}>{h.name}</span>
-                  </div>
-                  <ol className={s.stream} aria-live="polite">
-                    {rows.length === 0 && <li className={s.empty}>Nothing yet</li>}
-                    {rows.map((r) => (
-                      <li key={`${r.kind}|${r.at}|${r.text}`} className={`${s.row} ${s[r.kind] ?? ""} ${s.enter}`}>
-                        <span className={s.meta}>
-                          {shortTime(r.at)} · {TAGS[r.kind]}
-                        </span>
-                        {r.text}
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              );
-            })}
+          <div className={s.timeline} role="list" aria-live="polite" style={{ gridTemplateRows: `auto repeat(${Math.max(events.length, 1)}, min-content)` }}>
+            {HEROES.map((h, i) => (
+              <div key={`bg-${h.id}`} className={s.laneBg} style={{ gridColumn: i + 1 }} aria-hidden="true" />
+            ))}
+            {HEROES.map((h, i) => (
+              <div key={h.id} className={s.laneHead} style={{ gridColumn: i + 1 }}>
+                <span className={s.avatar} style={{ background: TINTS[i] }}>{h.name.slice(0, 1)}</span>
+                <span className={`${s.h} ${s.laneName}`}>{h.name}</span>
+              </div>
+            ))}
+            {events.length === 0 && <div className={s.empty}>Nothing yet. Press Next step to start.</div>}
+            {events.flatMap((e, r) =>
+              e.lanes.map((l) => (
+                <div key={`${e.id}|${e.at}|${l}`} role="listitem" className={`${s.row} ${s[e.kind] ?? ""} ${s.enter}`} style={{ gridRow: r + 2, gridColumn: l + 1 }}>
+                  <span className={s.meta}>
+                    {shortTime(e.at)} · {TAGS[e.kind]}
+                  </span>
+                  {e.text}
+                </div>
+              )),
+            )}
           </div>
           <Controls clock={clock} sound={sound} />
           <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>
