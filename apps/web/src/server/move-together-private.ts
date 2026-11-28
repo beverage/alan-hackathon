@@ -13,9 +13,11 @@ export const PRIVATE_TABLES = [
   "private_moment",
   "private_answer",
   "private_memory",
+  "private_mandate",
+  "private_action",
 ] as const;
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
-  for (const t of ["private_moment", "private_answer", "private_memory"]) await sql`delete from ${sql(t)} where source = 'app'`;
+  for (const t of ["private_moment", "private_answer", "private_memory", "private_action"]) await sql`delete from ${sql(t)} where source = 'app'`;
 }

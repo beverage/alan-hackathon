@@ -48,10 +48,10 @@
 .chart { padding: 18px 36px 8px; display: grid; align-content: start; }
 .rowHead, .row { display: grid; grid-template-columns: 390px 1fr 1fr; gap: 36px; align-items: center; }
 .rowHead { padding-bottom: 10px; border-bottom: 1px solid var(--line-on-surface); }
-.row { padding: 11px 0; }
+.row { padding: 7px 0; }
 .row + .row { border-top: 1px solid var(--line-on-surface); }
 .group { font-size: 23px; font-weight: 700; }
-.caption { margin: 2px 0 0; font-size: 14px; white-space: nowrap; color: var(--text-on-surface-soft); }
+.caption { margin: 2px 0 0; font-size: 14px; color: var(--text-on-surface-soft); }
 .caption b { color: var(--text-on-surface); font-weight: 600; }
 .track { display: flex; align-items: center; gap: 12px; height: 38px; }
 .bar { height: 100%; border-radius: var(--radius-bar); min-width: 4px; }
@@ -75,4 +75,6 @@
 .earlyText { margin: 6px 0 0; font-size: 18px; line-height: 1.4; }
 .earlyText b { font-family: var(--font-display); font-size: 26px; font-weight: 800; }
 
-.footer { display: flex; justify-content: space-between; gap: 24px; font-size: 14px; color: var(--text-soft); }
+.footer { display: grid; gap: 5px; font-size: 14px; color: var(--text-soft); }
+.footnote { margin: 0; font-size: 13px; }
+.footRow { display: flex; justify-content: space-between; gap: 24px; }

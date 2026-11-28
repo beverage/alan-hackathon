@@ -8,14 +8,15 @@ Alex holds this lane and hands parts of it out as people become free. Take a par
 
 - T6: loading the real data into the deployed database (`qovery shell … -c node -c db/cli.ts -c seed`, which handles no secret), and spec 7's demo reset (deletes `source = 'app'` rows, the private store included, and puts the clock back).
 - The demo clock, as `companion.md` section 8 ("How a step works") describes. Built: the clock row in Postgres, the real reset, the step buttons on `/desk`, and `at` and `source` on `invitation`. Still to do: `due(A, B)` in the clock route, once `moments()` is real.
-- The companion as a delegate (actions, a mandate, a log with undo), if the team takes it on: the shapes must land before 17:00.
+- The companion as a delegate (`companion.md`, section 12): `act()` in a new `apps/web/src/server/move-together-act.ts`, built on `decide()` in `move-together-delegate.ts` (already real, with tests), behind the stub routes `answers`, `say`, `actions`, `actions/[actionId]/undo` and `mandate` under `/api/members/[id]`. The phone screens are `actions.tsx` and `mandate.tsx`. Its first check: the agent's booking and a manual booking produce the same rows (check 11), then undo restores the state before (check 10). Follow the order of work in section 12.
 - The ai lane after Hlib stops at 16:00.
 - The open points of `companion.md`, section 11: the clinician page's place, the voice lines, what the gateway keeps, who confirms the red-flag list, a pain score, spending Berries.
 
 **Starts from**
 
 - Stub routes: `bookings`, `check-ins`, `pauses`, `friendships`, `members/[id]/home`, `members/[id]/profile`, `members/[id]/sharing`, `members/[id]/feed`, `clinician/members/[id]`, `fairplay`. Each validates its body and returns its fixture. Replace the fixture with a function in `apps/web/src/server/`, as `notes.ts` does.
-- New: `apps/web/src/server/move-together-game.ts` for the pure functions (`rewardFor`, `advanceStreaks`, the feed's audience rules), with a unit test for each.
+- New: `apps/web/src/server/move-together-game.ts` for the pure functions (`rewardFor`, `advanceStreaks`, `shouldNotify`, the feed's audience rules), with a unit test for each.
+- `shouldNotify` (spec 3, check 4) decides whether a friend's booking becomes an `invitation`: none to a member in rest days or with an open pain flag or `ease_off`; none from a booker in incognito or with sharing off; at most one open card and one invitation a day; none for an activity answered "Not this week" that week. One unit test per rule. A booking is the only trigger, never a timer.
 - Tables: `booking`, `check_in`, `pair_streak`, `pause` (no reason any more), `ledger_entry` (with a `kind`, and a negative amount for a spend), `invitation`, `fairplay_stat`.
 
 **First check to make pass:** `companion.md` check 5 and section 6, as unit tests on `rewardFor`. Sophie's check-in with Marc pays 22 (10 for showing up, plus 10 × 1.2 with Marc), nothing beyond the dose, and an answer pays a flat 2 whatever it says. A pair at ×1.5 shows "next week ×1.6". Then a route test with the demo clock: a check-in counts only from 15 minutes before the start until the end.

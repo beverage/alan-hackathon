@@ -15,18 +15,20 @@
         "start": "12:30"
       },
       "friendName": "Marc",
+      "action": "book",
+      "replaces": null,
       "choices": [
         {
           "id": "yes",
-          "label": "Yes, book it"
+          "label": "Yes"
         },
         {
-          "id": "bad_time",
-          "label": "Bad time"
+          "id": "not_this_one",
+          "label": "Not this one"
         },
         {
-          "id": "not_for_me",
-          "label": "Not for me"
+          "id": "not_now",
+          "label": "Not now"
         }
       ],
       "feeling": false,
@@ -49,6 +51,8 @@
         "start": "12:30"
       },
       "friendName": "Marc",
+      "action": null,
+      "replaces": null,
       "choices": [
         {
           "id": "loved_it",
@@ -72,29 +76,38 @@
     "moment": {
       "id": "mo-sophie-3",
       "memberId": "sophie",
-      "kind": "friend_going",
-      "at": "2026-12-03T09:00:00",
-      "text": "Something easy today: Marc is swimming at Parmentier at 14:30. Join him?",
+      "kind": "ease_off",
+      "at": "2026-12-02T13:50:00",
+      "text": "Take it easier this week? I can free Thursday's swim with Marc and book Friday's Pilates with Léa instead.",
       "session": {
+        "id": "c08-s3@2026-12-04",
+        "name": "Pilates Collective Republique",
+        "activity": "Pilates",
+        "date": "2026-12-04",
+        "start": "17:00"
+      },
+      "friendName": "Léa",
+      "action": "swap_gentler",
+      "replaces": {
         "id": "c06-s1@2026-12-03",
         "name": "Parmentier Lane Swim Group",
         "activity": "Swimming",
         "date": "2026-12-03",
-        "start": "14:30"
+        "start": "14:30",
+        "friendName": "Marc"
       },
-      "friendName": "Marc",
       "choices": [
         {
           "id": "yes",
-          "label": "Yes, book it"
+          "label": "Yes"
         },
         {
-          "id": "bad_time",
-          "label": "Bad time"
+          "id": "not_this_one",
+          "label": "Not this one"
         },
         {
-          "id": "not_for_me",
-          "label": "Not for me"
+          "id": "not_now",
+          "label": "Not now"
         }
       ],
       "feeling": false,
@@ -106,29 +119,31 @@
     "moment": {
       "id": "mo-sophie-4",
       "memberId": "sophie",
-      "kind": "welcome_back",
-      "at": "2026-12-04T09:00:00",
-      "text": "Léa is back this week. Pilates together at République at 17:00?",
+      "kind": "friend_going",
+      "at": "2026-12-03T09:00:00",
+      "text": "Léa is walking at Montsouris on Saturday at 10:00. Join her?",
       "session": {
-        "id": "c08-s3@2026-12-04",
-        "name": "Pilates Collective Republique",
-        "activity": "Pilates",
-        "date": "2026-12-04",
-        "start": "17:00"
+        "id": "c01-s1@2026-12-05",
+        "name": "Montsouris Morning Walkers",
+        "activity": "Walking",
+        "date": "2026-12-05",
+        "start": "10:00"
       },
       "friendName": "Léa",
+      "action": "book",
+      "replaces": null,
       "choices": [
         {
           "id": "yes",
-          "label": "Yes, book it"
+          "label": "Yes"
         },
         {
-          "id": "bad_time",
-          "label": "Bad time"
+          "id": "not_this_one",
+          "label": "Not this one"
         },
         {
-          "id": "not_for_me",
-          "label": "Not for me"
+          "id": "not_now",
+          "label": "Not now"
         }
       ],
       "feeling": false,
@@ -138,51 +153,29 @@
   {
     "level": "carry_on",
     "moment": {
-      "id": "mo-lea-1",
-      "memberId": "lea",
-      "kind": "afterwards",
-      "at": "2026-12-04T18:20:00",
-      "text": "How did Pilates with Sophie go?",
-      "session": {
-        "id": "c08-s3@2026-12-04",
-        "name": "Pilates Collective Republique",
-        "activity": "Pilates",
-        "date": "2026-12-04",
-        "start": "17:00"
-      },
-      "friendName": "Sophie",
-      "choices": [
-        {
-          "id": "loved_it",
-          "label": "Loved it"
-        },
-        {
-          "id": "fine",
-          "label": "It was fine"
-        },
-        {
-          "id": "not_for_me",
-          "label": "Not for me"
-        }
-      ],
-      "feeling": false,
-      "words": true
-    }
-  },
-  {
-    "level": "carry_on",
-    "moment": {
       "id": "mo-sophie-5",
       "memberId": "sophie",
-      "kind": "dose_reached",
-      "at": "2026-12-06T10:00:00",
-      "text": "That's your 3 sessions this week. Rest counts too: nothing more to plan until Monday.",
-      "session": null,
-      "friendName": null,
+      "kind": "standing_offer",
+      "at": "2026-12-08T09:00:00",
+      "text": "Shall I just book Wednesday Pilates with Marc every week from now on? You can undo each one.",
+      "session": {
+        "id": "c08-s2@2026-12-09",
+        "name": "Pilates Collective Republique",
+        "activity": "Pilates",
+        "date": "2026-12-09",
+        "start": "12:30"
+      },
+      "friendName": "Marc",
+      "action": "book",
+      "replaces": null,
       "choices": [
         {
-          "id": "ok",
-          "label": "Thanks"
+          "id": "yes",
+          "label": "Yes, every week"
+        },
+        {
+          "id": "not_now",
+          "label": "Not now"
         }
       ],
       "feeling": false,
