@@ -11,7 +11,7 @@ import { wellbeingSpeech } from "./wellbeing-goals.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { weekOf } from "./move-together-game.ts";
-import { morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
+import { morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, recall, remember, stricter } from "./move-together-private.ts";
 import { candidatesFor, friendsLine } from "./move-together-sessions.ts";
 import { dayName, refusalText } from "./move-together-stub.ts";
 import { careLevel, say } from "./move-together-words.ts";
@@ -145,6 +145,26 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
   const activities = await sql<Activity[]>`select id, label from activity_type`;
+  const preferenceQuestion = words.replace(/[?!.]+$/, "").replace(/^(?:(?:can|could|would) you (?:please )?|please )/, "");
+  if (/^(?:tell me (?:a|your) preferences?|what (?:is|are) your preferences?)$/.test(preferenceQuestion))
+    return result(say("speechExplainPreference"));
+  if (/^(?:(?:tell|show|remind) me (?:about |of )?my preferences?|tell me what my preferences are|what(?:'s| are| is) my preferences?|what (?:preferences|activities) (?:have you remembered|do you remember|do i like)|what do you (?:know|remember) about (?:me|my preferences)|what do i like)$/.test(preferenceQuestion)) {
+    const { lines } = await recall(sql, memberId, at);
+    const preferences = lines.filter(line => line.kind !== "answer");
+    // Voice replies may be synthesized externally. Speak only recognized catalog names and clock times.
+    const spoken: string[] = [];
+    for (const line of preferences) {
+      const activity = line.kind === "activity" && activities.find(a => a.id === line.key);
+      const standard = activity ? say(line.weight > 0 ? "memoryLikesActivity" : "memoryNotActivity", { activity: activity.label })
+        : line.kind === "hour" && /^([01]\d|2[0-3]):[0-5]\d$/.test(line.key)
+          ? say(line.weight > 0 ? "memoryGoodHour" : "memoryBadHour", { start: line.key }) : null;
+      if (standard && line.text === standard) spoken.push(standard);
+    }
+    if (!preferences.length) return result(say("speechNoPreferences"));
+    const summary = spoken.slice(0, 3);
+    if (summary.length < preferences.length) summary.push(say("speechMorePreferences"));
+    return result(summary.join(". "));
+  }
   if (/^(?:please )?(?:move|reschedule) my /.test(words)) {
     const cmd = words.match(new RegExp(`^(?:please )?(?:move|reschedule) my (.+?) from (${whenPattern}) at (${timePattern}) to (?:(?:the )?next available slot|(${whenPattern}) at (${timePattern}))(?: with ([\\p{L}'-]+))?[.!]?$`, "u"));
     const activity = activities.find(a => cmd && names(a).includes(cmd[1]!));
