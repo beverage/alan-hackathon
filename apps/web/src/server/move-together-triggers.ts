@@ -117,7 +117,7 @@ async function gentler(sql: Sql, from: string, to: string) {
     const mine = new Set(booked.map((r) => r.session_id));
     const options = [];
     for (let day = old.date; day <= end; day = shift(day + "T00:00:00", 1440).slice(0, 10)) {
-      const { candidates } = await candidatesFor(sql, e.member_id, day, at, old.id);
+      const { candidates } = await candidatesFor(sql, e.member_id, day, at, { releasing: old.id });
       options.push(...candidates.filter((s) => !mine.has(s.id)));
     }
     const pick = options.sort((a,b) => b.friendsGoing - a.friendsGoing || a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0];

@@ -8,10 +8,10 @@
 // It reaches the private store, so only her own routes may import it. Owner: ai (spec 2).
 import type { Sql } from "@base/db";
 import type { Provider } from "@base/core";
-import type { SessionList } from "@base/shared";
+import type { CareLevel, SessionList } from "@base/shared";
 import { rankSessions, type Candidate } from "./move-together-ai.ts";
 import { friendWeight, memoryAllows } from "./move-together-memory.ts";
-import { clashes, latestCare, recall } from "./move-together-private.ts";
+import { clashes, latestCare, recall, stricter } from "./move-together-private.ts";
 import { say } from "./move-together-words.ts";
 
 type SessionChoice = SessionList["items"][number];
@@ -38,9 +38,10 @@ export function friendsLine(names: string[]): string | null {
 }
 
 /** The candidates for her on `date`, filtered and in the fixed order, each with what the list shows beside it. */
-export async function candidatesFor(sql: Sql, memberId: string, date: string, now: string, releasing?: string) {
+export async function candidatesFor(sql: Sql, memberId: string, date: string, now: string,
+  { releasing, spokenCare = "carry_on" }: { releasing?: string; spokenCare?: CareLevel } = {}) {
   const empty = { candidates: [] as (Candidate & { friendIds: string[]; friendNames: string[]; reason: string | null; label: string })[], planText: "" };
-  const care = await latestCare(sql, memberId, now);
+  const care = stricter(spokenCare, await latestCare(sql, memberId, now));
   if (care === "see_doctor") return empty;
 
   const [plan] = await sql<{ weekly_dose: number; limits: string[]; activity_types: { activityId: string; label?: string; reason?: string }[] }[]>`

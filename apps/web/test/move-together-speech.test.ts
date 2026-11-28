@@ -2,7 +2,7 @@ import { setNow } from "@base/core";
 import { connect, db } from "@base/db";
 import { SayResult } from "@base/shared";
 import { POST } from "../app/api/members/[id]/say/route.ts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, seed } from "../../../db/run.ts";
 import { bookingCommand } from "../src/server/move-together-speech.ts";
 import { listActions, recall } from "../src/server/move-together-private.ts";
@@ -32,6 +32,9 @@ describe.skipIf(!url)("member speech service", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = url;
     process.env.DB_SCHEMA = schema;
+  });
+  beforeEach(async () => {
+    await sql.unsafe(`drop schema if exists "${schema}" cascade`);
     await migrate(sql, schema);
     await seed(sql);
     setNow(at);
@@ -57,6 +60,43 @@ describe.skipIf(!url)("member speech service", () => {
     await sql`update member set sharing = false where id = 'marc'`;
     expect((await ask("When could I go with Marc?"))?.message).toContain("couldn’t find");
   });
+  it("offers only available sessions, and resolves simultaneous sessions by venue", async () => {
+    await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
+      values ('same-time', 'pilates', '2026-12-04', '17:00', 'North Hall', 'North', 2, 0, 30),
+             ('clash', 'pilates', '2026-12-04', '14:30', 'During work', 'West', 2, 0, 30),
+             ('full', 'pilates', '2026-12-04', '19:00', 'Full Hall', 'West', 0, 0, 30)`;
+    const options = await ask("Book Pilates on Friday");
+    expect(options.actions).toEqual([]);
+    expect(options.message).not.toMatch(/During work|Full Hall/);
+    const choice = options.message.split("\n").find(line => line.includes('"North Hall"'));
+    expect(choice).toBe('Book Pilates on 2026-12-04 at 17:00 at "North Hall"');
+    expect((await ask(choice!)).actions).toMatchObject([{ sessionId: "same-time", outcome: "done" }]);
+    await sql`update plan set weekly_dose = 1 where member_id = 'sophie'`;
+    expect((await ask("Book Pilates on Friday")).message).toContain("couldn’t find");
+  });
+
+  it("keeps same-day and next-day lookups inside the requested day and excludes sessions already started", async () => {
+    setNow("2026-12-04T12:31:00");
+    const today = await ask("When is Pilates today?");
+    expect(today.message).toContain("2026-12-04 at 17:00");
+    expect(today.message).not.toContain("12:30");
+    expect((await ask("When is Pilates tomorrow?")).message).not.toContain("2026-12-04");
+    const next = await ask("When is Pilates next Friday?");
+    expect(next.message).toContain("2026-12-11");
+  });
+
+  it("applies ease-off to a spoken search and ambiguous booking options", async () => {
+    expect((await ask("I'm sore, when is swimming today?")).message).toContain("couldn’t find");
+    await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
+      values ('slow-swim', 'swimming', '2026-12-02', '19:00', 'South Pool', 'South', 2, 0, 30)`;
+    const { saveAnswer } = await import("../src/server/move-together-private.ts");
+    await saveAnswer(sql, { id: 'ease', memberId: 'sophie', momentId: 'mo-sophie-2', kind: 'afterwards',
+      choice: 'fine', feeling: null, words: 'sore', at }, 'ease_off');
+    const options = await ask("Book swimming today");
+    expect(options.message).toContain("couldn’t find");
+    expect(options.actions).toEqual([]);
+  });
+
   it("learns the time correction separately from the activity, and offers quiet controls", async () => {
     const before = await recall(sql, "sophie", at);
     await ask("I like Pilates. It's the 12:30 slot that doesn't work");
@@ -70,6 +110,14 @@ describe.skipIf(!url)("member speech service", () => {
     setNow("2026-12-02T12:26:00");
     const booking = await ask("Book Pilates on Friday at 12:30");
     expect(booking.actions).toMatchObject([{ action: "book", outcome: "refused", reason: "see_doctor" }]);
-    expect((await ask("When is Pilates on Friday?")).message).toContain("couldn’t find");
+    for (const question of ["When is Pilates on Friday?", "Do I have any evening options?", "I'd like company", "Can you suggest a class?"]) {
+      const suggestion = await ask(question);
+      expect(suggestion.level).toBe("see_doctor");
+      expect(suggestion.message).toMatch(/doctor/i);
+      expect(suggestion.help).toHaveLength(2);
+      expect(suggestion.actions).toEqual([]);
+    }
+    expect((await ask("What have I booked this week?")).message).toContain("no matching upcoming booking");
+    expect((await ask("How was my sleep?")).message).not.toMatch(/doctor/i);
   });
 });
