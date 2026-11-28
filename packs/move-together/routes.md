@@ -37,7 +37,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | `POST /api/check-ins` | `CreateCheckIn` → `CheckInResult` | Real: open from 15 minutes before until the end, for a session she booked; one ledger entry each (201 new, 200 already in, 404, 409). `method: "friend"` with a friend's own code checks both in to the session they both booked that is open now (400 own code, 404 no one has it, 409 none open) | game | `checkIn` → phone `check-in`, `scan` |
 | `POST /api/pauses` | `CreatePause` → `Pause` | Real: `pauseWeek()`, once (201 new, 200 already, 404, 409 for a week that's over). The reason is `pause-reason` | game | `createPause` → phone `profile` |
 | `POST /api/friendships` | `CreateFriendship` → `Friendship` | Real: by id or by her friend's code; 400 her own code, 404 unknown | game | `createFriendship` → phone `profile`, `scan` |
-| `GET /api/projector/current` | → `ProjectorCurrent` | Stub | screens | `projector` → web `/projector` |
+| `GET /api/projector/current` | → `ProjectorCurrent` | Real: the session open for check-in at `now()` (else the next one booked that day), who is in (sharing, not incognito), and once two friends are in, "together" with the pair's streak week and the group's Berries. `code` and `link` are null: no sticker (decision 2026-11-28-1435). Fixture without a database | screens | `projector` → web `/projector` |
 | `GET /api/fairplay` | → `FairPlay` | Stub | game | `fairPlay` → web `/fairplay` |
 
 ## Clinician routes
@@ -75,7 +75,7 @@ Every real route. The ones that keep a fixture for a bare server (`home`, `profi
 
 ## Gaps worth knowing
 
-- Six routes are still stubs (`sessions`, `projector/current`, `fairplay` and the clinician's three), and `home` is mostly fixture.
+- Four routes are still stubs (`fairplay` and the clinician's three), and `home` is mostly fixture.
 - `updatePlan` has no caller: the clinician's dose edit, whose review state the pivot removed.
 - `backOff()` and `memoryAllows()` are built and tested, but no route calls them yet.
 - `POST say` doesn't use `readIntent` yet, and nothing handles "stop".

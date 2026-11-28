@@ -12,7 +12,7 @@ const schema = `t_walk_${process.pid}`;
 const json = (method: string, data?: unknown) =>
   new Request("http://t/x", { method, headers: { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) });
 const id = (v: string) => ({ params: Promise.resolve({ id: v }) });
-const CLUB_C08 = "731904"; // the code under the Pilates club's sticker
+const SOPHIE_CODE = "482193"; // her own code, on her Check in screen: Marc scans it (decision 2026-11-28-1435)
 
 describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the reset and again", () => {
   const sql = url ? connect(url, schema) : (undefined as never); // the body runs even when skipped
@@ -28,6 +28,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     say: await import("../app/api/members/[id]/say/route.ts"),
     sessions: await import("../app/api/members/[id]/sessions/route.ts"),
     checkIns: await import("../app/api/check-ins/route.ts"),
+    projector: await import("../app/api/projector/current/route.ts"),
   });
 
   beforeAll(async () => {
@@ -65,9 +66,14 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
       const [s] = await sql<{ weeks: number; multiplier: number }[]>`select weeks, multiplier::float as multiplier from pair_streak where a = 'marc' and b = 'sophie'`;
       return `Sophie and Marc: ${s!.weeks} weeks before this one, ×${s!.multiplier}`;
     };
-    const checkIn = async (m: string) => {
-      const res = await r.checkIns.POST(json("POST", { memberId: m, method: "code", code: CLUB_C08 }));
+    const scans = async (m: string, code: string) => {
+      const res = await r.checkIns.POST(json("POST", { memberId: m, method: "friend", code }));
       return { status: res.status, body: S.CheckInResult.parse(await res.json()) };
+    };
+    const bigScreen = async () => {
+      const p = S.ProjectorCurrent.parse(await (await r.projector.GET()).json());
+      const t = p.together;
+      return [p.session?.id ?? "no session", p.checkedIn.map((c) => c.name).sort(), t ? `${t.names.join(" and ")} together · week ${t.streakWeeks} · +${t.berries} Berries` : "nobody together"];
     };
     const tell = async (text: string) => S.SayResult.parse(await (await r.say.POST(json("POST", { text }), id("sophie"))).json());
     const brief = (a: S.AgentAction) => `${a.action}/${a.origin}/${a.outcome}${a.reason ? `/${a.reason}` : ""}: ${a.text}${a.undoUntil ? ` (undo until ${a.undoUntil})` : ""}`;
@@ -84,10 +90,11 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     log("1 yes", a1.message, a1.actions.map(brief));
     await step("2026-12-02T12:31:00");
     log("1 streak", await streak()); // the history's two weeks: today is the third
-    const sophieIn = await checkIn("sophie");
-    const marcIn = await checkIn("marc");
-    log("1 check-in", sophieIn.status, marcIn.status, marcIn.body.together, marcIn.body.berries.formula,
+    log("1 big screen", ...(await bigScreen()));
+    const marcIn = await scans("marc", SOPHIE_CODE); // both are checked in by the one scan
+    log("1 check-in", marcIn.status, marcIn.body.together, marcIn.body.berries.formula,
       marcIn.body.pairs.map((p) => `${p.friendName} ×${p.multiplierNextWeek} next week`));
+    log("1 big screen", ...(await bigScreen()));
 
     // 2. 13:45: "How did it go?" Loved it, back a bit stiff: ease off. 13:50: free Thursday's swim, book Friday's Pilates.
     await step("2026-12-02T13:45:00");
@@ -155,7 +162,9 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
       "1 sessions | fallback | [c08-s2@2026-12-02: Marc; c21-s2@2026-12-02: no friend]", // the stub model: plain order
       "1 yes | Booked. See you at 12:30. | [book/proposal/done: Booked Pilates, Wednesday 12:30.; tell_friend/proposal/done: Told Marc: Sophie is joining you at Pilates, Wednesday 12:30.]",
       "1 streak | Sophie and Marc: 2 weeks before this one, ×1.2",
-      "1 check-in | 201 | 201 | [Sophie] | 10 × 1.2 with Sophie | [Sophie ×1.3 next week]", // the streak's third week
+      "1 big screen | c08-s2@2026-12-02 | [] | nobody together",
+      "1 check-in | 201 | [Sophie] | 10 × 1.2 with Sophie | [Sophie ×1.3 next week]", // the streak's third week
+      "1 big screen | c08-s2@2026-12-02 | [Marc; Sophie] | Marc and Sophie together · week 3 · +24 Berries",
       "2 card | afterwards | mo-sophie-2 | carry_on",
       "2 answer | ease_off | Let's take it gently: easier sessions first, and no invitations go out for now. You can also pause the week. | 2",
       "2 card | ease_off | mo-sophie-3 | ease_off",
