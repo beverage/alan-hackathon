@@ -87,6 +87,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
 
   async function answer(choice: { id: string; label: string }) {
     if (!me || !moment) return;
+    setVoice(false); // a tap answers the card and ends voice
     const words = moment.words ? draft.trim() : "";
     setBusy(choice.id);
     try {
@@ -142,12 +143,14 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
               onChangeText={setDraft}
               maxLength={500}
               placeholder={moment?.words ? "Add a few words" : "Write a message"}
-              returnKeyType="send"
+              returnKeyType={moment?.words ? "done" : "send"}
               submitBehavior="submit"
-              onSubmitEditing={(e) => void speak(e.nativeEvent.text)}
+              // A card that takes words is open: what she types is the words of her answer, sent with the choice she taps.
+              // Sent to Mo instead, "back stiff" got a reply but was never kept, so no gentler session was offered.
+              onSubmitEditing={(e) => (moment?.words ? Keyboard.dismiss() : void speak(e.nativeEvent.text))}
               style={{ flex: 1, borderWidth: 0 }}
             />
-            {draft.trim() ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
+            {draft.trim() && !moment?.words ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
               <Button accessibilityLabel="Start voice chat with Mo" accessibilityHint="Opens the microphone for a spoken conversation" disabled={!me || !!busy} onPress={() => {
                 Keyboard.dismiss();
                 setSendError(null);
@@ -231,11 +234,12 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
                 key={ch.id}
                 title={busy === ch.id ? "Sending…" : ch.label}
                 variant={i === 0 ? "primary" : "secondary"}
-                disabled={voice || busy !== null}
+                disabled={busy !== null}
                 onPress={() => void answer(ch)}
               />
             ))}
           </View>
+          {moment.words && !!draft.trim() && <Muted style={{ paddingHorizontal: 6 }}>Tap an answer to send your words with it.</Muted>}
           <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
