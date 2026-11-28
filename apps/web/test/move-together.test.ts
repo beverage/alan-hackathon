@@ -235,12 +235,18 @@ describe("move-together backing off (check 12 of companion.md, one test per row 
     expect(backOff([p("2026-12-02T13:45:00", { kind: "afterwards", choice: "fine", feeling: 5 })], "2026-12-03T09:00:00").quietUntil).toBeNull();
   });
 
-  it("two ignored proposals in a row: silent for seven days, and an answer in between resets it", () => {
+  it("two ignored proposals in a row: silent for seven days, and an answer in between resets it, a lapsed question doesn't", () => {
     const ignored = (at: string) => p(at, { status: "ignored", choice: null, answeredAt: null });
     const b = backOff([ignored("2026-12-03T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00");
     expect([b.silent, b.quietUntil]).toEqual([true, "2026-12-12T09:00:00"]);
     expect(backOff([ignored("2026-12-03T09:00:00"), p("2026-12-04T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00").silent).toBe(false);
     expect(backOff([ignored("2026-12-03T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-12T09:00:00").silent).toBe(false);
+    // An unanswered "How did it go?" between the two is not a proposal: still two in a row.
+    const lapsed = p("2026-12-04T13:45:00", { kind: "afterwards", status: "expired", choice: null, answeredAt: null });
+    expect(backOff([ignored("2026-12-03T09:00:00"), lapsed, ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00").silent).toBe(true);
+    // Answered, it is her talking to the companion: the run is broken.
+    const answered = p("2026-12-04T13:45:00", { kind: "afterwards", status: "accepted", choice: "loved_it" });
+    expect(backOff([ignored("2026-12-03T09:00:00"), answered, ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00").silent).toBe(false);
   });
 
   it("two undone automatic actions of the same kind drop that action back to ask first", () => {
