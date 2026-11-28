@@ -23,3 +23,17 @@ export async function playVoiceReply(signal: AbortSignal, work: {
     if (!signal.aborted) work.failed();
   }
 }
+
+const spokenWords = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
+/** The card choice she named out loud, in plain code: its label inside what she said ("yes please" is Yes; the longest
+ *  label wins, so "not this one" is not "Not now"), or what she said inside exactly one label ("fine" is "It was fine").
+ *  Null when no choice or more than one fits: then nothing is tapped for her. */
+export function spokenChoice<C extends { label: string }>(text: string, choices: C[]): C | null {
+  const said = spokenWords(text);
+  if (!said.trim()) return null;
+  const named = choices.filter(c => said.includes(spokenWords(c.label))).sort((a, b) => b.label.length - a.label.length);
+  if (named[0] && named[0].label.length !== named[1]?.label.length) return named[0];
+  const partial = named.length ? [] : choices.filter(c => spokenWords(c.label).includes(said));
+  return partial.length === 1 ? partial[0]! : null;
+}
