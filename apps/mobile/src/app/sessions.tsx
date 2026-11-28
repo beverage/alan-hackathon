@@ -1,33 +1,60 @@
-// The session list (spec 2): ranked sessions with friends going and both reasons. Shell — owner: screens.
+// The session list (spec 2): ranked sessions with friends going and both reasons. Owner: screens.
+// No "spots left": a count of places reads as a countdown (tone check).
 import { router } from "expo-router";
-import { Pressable, Text } from "react-native";
+import { Text, View } from "react-native";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
+import { NOTICE, longDate, price } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Card, Muted, Screen } from "../lib/ui.tsx";
+import { AvatarStack, Body, Muted, Notice, Pill, PressableCard, Problem, Row, Screen, Title, theme } from "../lib/ui.tsx";
 
 export default function Sessions() {
   const me = useUser();
   const { data: list, error } = usePoll(() => (me ? api().sessions(me.id) : Promise.resolve(null)));
+  const c = theme.color;
   return (
     <Screen>
-      {error && <Muted>{error.message}</Muted>}
-      {list && <Muted>{list.date} · ranked by {list.rankedBy}</Muted>}
-      {list?.items.map(({ session: s, friendsGoing, privateReason, sharedReason }) => (
-        <Pressable key={s.id} onPress={() => router.push({ pathname: "/confirm", params: { sessionId: s.id } })}>
-          <Card>
-            <Text style={{ fontSize: 16, fontWeight: "600" }}>
-              {s.start} · {s.name}
-            </Text>
-            <Muted>
-              {s.area} · {s.durationMin} min · {s.priceEur} € · {s.spotsLeft} spots
-            </Muted>
-            {friendsGoing > 0 && <Text>{friendsGoing === 1 ? "1 friend" : `${friendsGoing} friends`}</Text>}
-            <Text>{privateReason}</Text>
-            <Muted>Friends see: {sharedReason}</Muted>
-          </Card>
-        </Pressable>
+      {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
+      {list && (
+        <View style={{ gap: 4 }}>
+          <Muted>{longDate(list.date)}</Muted>
+          <Title>Picked for you</Title>
+          <Muted>{list.rankedBy === "model" ? "Inside your approved plan" : "General suggestions, not personalised yet"}</Muted>
+        </View>
+      )}
+      {list?.items.map(({ session: s, friendsGoing, friendNames, privateReason, sharedReason }) => (
+        <PressableCard
+          key={s.id}
+          accessibilityRole="button"
+          accessibilityLabel={`${s.start}, ${s.name}`}
+          onPress={() => router.push({ pathname: "/confirm", params: { sessionId: s.id } })}
+        >
+          <Row style={{ gap: 14, alignItems: "flex-start" }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>{s.start}</Text>
+              <Body style={{ fontWeight: theme.font.weight.bold }}>{s.name}</Body>
+              <Muted>
+                {s.area} · {s.durationMin} min · {price(s.priceEur)}
+              </Muted>
+            </View>
+            <View style={{ alignItems: "flex-end", gap: 6 }}>
+              {friendsGoing > 0 ? (
+                <>
+                  {friendNames.length > 0 && <AvatarStack names={friendNames} />}
+                  <Text style={{ fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: c.primary }}>
+                    {friendsGoing === 1 ? "1 friend" : `${friendsGoing} friends`}
+                  </Text>
+                </>
+              ) : (
+                <Muted style={{ color: c.textTertiary }}>No friends yet</Muted>
+              )}
+            </View>
+          </Row>
+          <Pill tone="good">{privateReason}</Pill>
+          <Muted>Friends see: {sharedReason}</Muted>
+        </PressableCard>
       ))}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }
