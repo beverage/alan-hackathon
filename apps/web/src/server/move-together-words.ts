@@ -12,6 +12,7 @@ export const say = sentences({
   // The shared reason when a friend is going (spec 2, check 4). Names only, never why.
   oneFriendGoing: "{friend} is going",
   friendsGoing: "{friends} are going",
+  sessionAt: "{activity} at {start}", // what friends read about a session no friend has booked
   notPersonalised: "General suggestions, not personalised yet",
   paused: "Streak paused",
   // The feed (companion.md, section 7). A line a friend or the pair reads carries no reason and no health word.
