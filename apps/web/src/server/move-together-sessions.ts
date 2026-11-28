@@ -6,7 +6,7 @@
 //   4. Her memory: no activity or hour at -0.5 or lower (memoryAllows()).
 //   Fixed order: friends going (sharing on, not incognito), then friends she likes going with, then spots left, then time.
 // It reaches the private store, so only her own routes may import it. Owner: ai (spec 2).
-import type { Sql } from "@base/db";
+import type { QuerySql, Sql } from "@base/db";
 import type { Provider } from "@base/core";
 import type { CareLevel, SessionList } from "@base/shared";
 import { rankSessions, type Candidate } from "./move-together-ai.ts";
@@ -38,7 +38,7 @@ export function friendsLine(names: string[]): string | null {
 }
 
 /** The candidates for her on `date`, filtered and in the fixed order, each with what the list shows beside it. */
-export async function candidatesFor(sql: Sql, memberId: string, date: string, now: string,
+export async function candidatesFor(sql: QuerySql, memberId: string, date: string, now: string,
   { releasing, spokenCare = "carry_on" }: { releasing?: string; spokenCare?: CareLevel } = {}) {
   const empty = { candidates: [] as (Candidate & { friendIds: string[]; friendNames: string[]; reason: string | null; label: string })[], planText: "" };
   const care = stricter(spokenCare, await latestCare(sql, memberId, now));
