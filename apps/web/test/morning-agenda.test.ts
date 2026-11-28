@@ -85,10 +85,16 @@ describe.skipIf(!url)("opt-in morning agenda on the existing member routes", () 
     const before = await sql`select id from invitation order by id`;
     await dueEvents(sql, "2026-12-03T08:29:59", morning);
     const card = await read();
-    expect(card?.text.match(/Afterward you can say/g)).toHaveLength(1);
+    expect(card?.text.match(/you can say “I completed/g)).toHaveLength(1);
     expect(await read(true)).toBeNull();
     const stored = await sql<{text: string}[]>`select text from private_moment where id = ${card!.id}`;
     expect(stored[0]!.text).not.toMatch(/quiet break|reconnect|my social goal|my mental goal/);
+    await say("Set my social goal to visit the place I chose 2 days a week");
+    await say("Set my mental goal to try my own routine 1 day a week");
+    const custom = (await read())?.text;
+    expect(custom).toMatch(/Would you like to review your (mental|social) goal today/);
+    expect(custom).not.toMatch(/place I chose|try my own routine|I completed|quick hello|phone down/);
+    await say("Set my mental goal to take a quiet break 1 day a week");
     await say("Remove my social goal");
     expect((await read())?.text).toContain("take a quiet break");
     expect((await read())?.text).not.toContain("reconnect");

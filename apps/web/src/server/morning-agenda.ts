@@ -31,7 +31,10 @@ export async function wellbeingStep(sql: Sql, memberId: string, at: string): Pro
   if (!open.length || await latestCare(sql, memberId, at) === "see_doctor" || await mandateLevel(sql, memberId, "propose") === "never") return null;
   const alternate = Math.floor(Date.parse(at.slice(0, 10)) / 86400000) % 2 === 0 ? "mental" : "social";
   const chosen = open.find(g => g.kind === alternate) ?? open[0]!;
-  return say(chosen.kind === "mental" ? "agendaMentalGoal" : "agendaSocialGoal", { action: chosen.action });
+  const action = chosen.action.toLowerCase().trim();
+  if (chosen.kind === "mental" && action === "take a quiet break") return say("agendaMentalGoal");
+  if (chosen.kind === "social" && ["reach out to someone", "reconnect with a friend"].includes(action)) return say("agendaSocialGoal");
+  return say("agendaReviewGoal", { kind: chosen.kind });
 }
 
 export async function morningSummary(sql: Sql, memberId: string, at: string, scheduled = false) {

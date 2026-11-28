@@ -69,7 +69,7 @@ Members can choose one private mental goal and one private social goal. “Set m
 
 A member can ask “Good morning” for today’s upcoming bookings and weekly progress. If the day is free and the approved goal has room, it offers up to two available sessions ranked by her activity and time preferences. She can ask “What’s my goal?” for the approved target and actual attendance. “Turn on my morning agenda at 08:30” enables a private daily card at the chosen morning time (08:00–11:59, default 09:00). “Turn off my morning agenda” or the card’s **Turn off morning agendas** button stops it. The server clock step delivers at most one agenda per day. Existing cards, the daily nudge budget, incognito, pauses, care and quiet hours take priority. `morning-agenda.test.ts` exercises the member routes against Postgres.
 
-If she has set a mental or social goal, the morning agenda can add one small next step in her own words. Mo alternates between eligible goals, leaves out a goal after its weekly target, and stops suggesting steps for the day once she records one. The member can ignore the suggestion or record completing it herself. Only her own screen renders this line. Editing or removing a goal updates an open agenda.
+If she has set a mental or social goal, the morning agenda can offer a small step for a quiet break or reaching out to someone. For a custom goal it offers to open the member’s own description. Mo alternates between eligible goals, leaves out a goal after its weekly target, and stops suggesting steps for the day once she records one. The member can ignore the suggestion or record completing it herself. Only her own screen renders this line. Editing or removing a goal updates an open agenda.
 
 ## 1. What changed
 
