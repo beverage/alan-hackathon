@@ -9,7 +9,9 @@ import type { AgentAction, Booking, CareLevel } from "@base/shared";
 import { book, unbook } from "./move-together-bookings.ts";
 import { decide, type Decision } from "./move-together-delegate.ts";
 import { dropsToAsk } from "./move-together-backoff.ts";
-import { findAction, isFree, listActions, logAction, mandateLevel, markUndone, type LoggedAction } from "./move-together-private.ts";
+import {
+  findAction, isFree, listActions, logAction, mandateLevel, markUndone, remember, sessionFacts, type LoggedAction,
+} from "./move-together-private.ts";
 import { dayName, refusalText, undoUntil } from "./move-together-stub.ts";
 import { say } from "./move-together-words.ts";
 
@@ -202,5 +204,8 @@ export async function undo(sql: Sql, memberId: string, actionId: string): Promis
   // shortcut: a freed spot comes back even if the session filled up meanwhile; check spots_left once booking counts them.
   if (a.action === "release_spot" && a.params.sessionId) await book(sql, memberId, a.params.sessionId);
   await markUndone(sql, actionId, say("logUndone", { line: a.text }));
+  // She didn't want it: that session's activity and hour weigh less (companion.md, section 13).
+  const s = a.action === "book" && a.params.sessionId ? await sessionFacts(sql, a.params.sessionId) : null;
+  if (s) await remember(sql, memberId, { kind: "undone", activity: s.activity, start: s.start }, now(), a.id);
   return "done";
 }

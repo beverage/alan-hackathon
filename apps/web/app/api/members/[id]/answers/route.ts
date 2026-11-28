@@ -2,12 +2,15 @@
 // Real: careLevel() puts the red-flag phrases first, and a yes to a booking goes through act() (decide(), then the
 // booking and the friend's card through the same functions the manual routes use, then her private log).
 // The gentler swap goes through swap(), one act() per step.
-// STUB still: the moment comes from fixtures/moments.json, and the answer and memory weights aren't stored.
+// Memory is real: each answer moves the weights through eventFor() and remember(), and her words are kept as a line.
+// STUB still: the moment comes from fixtures/moments.json, and the answer itself isn't stored.
 import { now } from "@base/core";
 import { db } from "@base/db";
 import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
 import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
+import { eventFor } from "@/server/move-together-memory.ts";
+import { remember, rememberWords, sessionFacts } from "@/server/move-together-private.ts";
 import { dayName } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
 import moments from "@packs/move-together/fixtures/moments.json" with { type: "json" };
@@ -23,13 +26,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const words = input.words ?? "";
   const care = careLevel({ words, feelings: input.feeling ? [input.feeling] : [], read: null });
   const at = now();
+  const sql = db();
   const lines: AgentAction[] = [];
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };
 
   const s = moment.session;
   const standing = moment.kind === "standing_offer";
   if (input.choice === "yes" && s && !standing && moment.action === "book") {
-    const sql = db();
     const made = await act(sql, { memberId: id, action: "book", sessionId: s.id, origin: "proposal", herYes: true, care });
     if (!made) return fail(404, `no member ${id} or session ${s.id}`);
     lines.push(made.line);
@@ -40,7 +43,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (told) lines.push(told.line);
   }
   if (input.choice === "yes" && s && moment.action === "swap_gentler" && moment.replaces) {
-    const sql = db();
     const r = moment.replaces;
     const friendOf = async (name: string | null) => (name ? friendIdByName(sql, id, name) : null);
     const done = await swap(sql, {
@@ -53,6 +55,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       last.start = s.start;
     }
   }
+
+  // What she showed the companion. Whatever act() decided: a refused yes still says she'd like it.
+  const facts = s ? await sessionFacts(sql, s.id) : null;
+  const friendId = moment.friendName ? await friendIdByName(sql, id, moment.friendName) : null;
+  const event = eventFor({ kind: moment.kind, action: moment.action }, input.choice, facts, friendId);
+  if (event) await remember(sql, id, event, at, moment.id);
+  if (words)
+    await rememberWords(sql, id, moment.id, facts && moment.kind === "afterwards"
+      ? say("memoryAnswer", { words, day: dayName(facts.date), activity: facts.label })
+      : say("memoryAnswerPlain", { words, day: dayName(at.slice(0, 10)) }), at);
 
   const message =
     care === "see_doctor" ? say("seeDoctor")

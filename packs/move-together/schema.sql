@@ -277,6 +277,10 @@ create table if not exists private_memory (
   at text not null,
   source text not null default 'app' check (source in ('app', 'history'))
 );
+-- One row per event (companion.md, section 13): a weight that moves, her edited text, or `forgets` when she deleted the
+-- line. recall() adds them up to now(), so stepping the clock back hides newer memory. A check-in is read from check_in.
+alter table private_memory add column if not exists forgets boolean not null default false;
+create index if not exists private_memory_member on private_memory (member_id, at);
 
 -- Her calendar (companion.md, section 13): made-up busy blocks, nothing read from a real calendar. Wall clock, no zone.
 -- Only she sees a label; a friend's blocks are read as free or busy, never with their label.

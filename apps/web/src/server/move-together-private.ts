@@ -6,7 +6,10 @@
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
 import type { Sql } from "@base/db";
 import type { AgentAction, DelegateAction, MandateLevel } from "@base/shared";
+import { randomUUID } from "node:crypto";
+import type { MemoryLine } from "@base/shared";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
+import { fold, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
@@ -78,6 +81,75 @@ export async function clashes(sql: Sql, memberId: string, sessionIds: string[]):
 /** Free or busy for one session, and nothing else: the only way a friend's calendar is read, so no label leaves. */
 export async function isFree(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
   return !(await clashes(sql, memberId, [sessionId])).has(sessionId);
+}
+
+// ── Memory (companion.md, section 13): one row per event, added up by fold() at now() ─────────────────────────────
+
+/** `ref` names what the rows come from (a moment, an action): the same event remembered twice writes nothing more. */
+const insertMemory = async (sql: Sql, memberId: string, rows: MemoryRow[], ref?: string) => {
+  for (const r of rows)
+    await sql`insert into private_memory (id, member_id, kind, key, text, weight, at, forgets)
+      values (${ref ? `mem-${ref}-${r.kind}-${r.key}` : `mem-${randomUUID()}`}, ${memberId}, ${r.kind}, ${r.key}, ${r.text}, ${r.weight}, ${r.at}, ${r.forgets})
+      on conflict (id) do nothing`;
+};
+
+/** Remembers one event, once per `ref`. */
+export async function remember(sql: Sql, memberId: string, event: MemoryEvent, at: string, ref: string): Promise<void> {
+  await insertMemory(sql, memberId, rowsFor(event, at), ref);
+}
+
+/** Her words, kept as she gave them, as a line of kind `answer` (its key is the moment's id). Once per moment. */
+export async function rememberWords(sql: Sql, memberId: string, momentId: string, text: string, at: string): Promise<void> {
+  await insertMemory(sql, memberId, [{ kind: "answer", key: momentId, weight: 0, text, at, forgets: false }], momentId);
+}
+
+/** A session's activity id and start, for an event about it. Null when the session is unknown. */
+export async function sessionFacts(sql: Sql, sessionId: string): Promise<{ activity: string; start: string; date: string; label: string } | null> {
+  const [s] = await sql<{ activity: string; start: string; date: string; label: string }[]>`
+    select si.activity, si.start, si.date, t.label from session_instance si join activity_type t on t.id = si.activity where si.id = ${sessionId}`;
+  return s ?? null;
+}
+
+/** What the companion remembers about her at `now`: the lines for her screen, and the weights plain code reads.
+ *  A check-in up to `now` counts too: her activity, and each friend who checked in to the same session. */
+export async function recall(sql: Sql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
+  const stored = await sql<{ kind: MemoryRow["kind"]; key: string; weight: string; text: string; at: string; forgets: boolean }[]>`
+    select kind, key, weight, text, at, forgets from private_memory where member_id = ${memberId} and at <= ${now}`;
+  const checkIns = await sql<{ at: string; activity: string; friends: string[] }[]>`
+    select ci.at, si.activity, coalesce(array_agg(o.member_id) filter (where o.member_id is not null), '{}') as friends
+    from check_in ci join session_instance si on si.id = ci.session_id
+    left join check_in o on o.session_id = ci.session_id and o.member_id <> ci.member_id and o.at <= ${now}
+      and exists (select 1 from friendship f where (f.a = ci.member_id and f.b = o.member_id) or (f.b = ci.member_id and f.a = o.member_id))
+    where ci.member_id = ${memberId} and ci.at <= ${now}
+    group by ci.id, ci.at, si.activity`;
+  const rows: MemoryRow[] = [
+    ...stored.map((r) => ({ ...r, weight: Number(r.weight) })),
+    ...checkIns.flatMap((c) => [
+      { kind: "activity" as const, key: c.activity, weight: STEP.checkIn, text: "", at: c.at, forgets: false },
+      ...c.friends.map((f) => ({ kind: "friend" as const, key: f, weight: STEP.checkIn, text: "", at: c.at, forgets: false })),
+    ]),
+  ];
+  const activity = Object.fromEntries((await sql<{ id: string; label: string }[]>`select id, label from activity_type`).map((a) => [a.id, a.label]));
+  const friend = Object.fromEntries((await sql<{ id: string; name: string }[]>`select id, name from app_user`).map((u) => [u.id, u.name]));
+  return fold(memberId, rows, now, { activity, friend });
+}
+
+/** Deletes one line: her rows for it go, and a `forgets` row keeps older check-ins from bringing it back. False when
+ *  she has no such line at `now`. */
+export async function forget(sql: Sql, memberId: string, lineId: string, now: string): Promise<boolean> {
+  const line = (await recall(sql, memberId, now)).lines.find((l) => l.id === lineId);
+  if (!line) return false;
+  await sql`delete from private_memory where member_id = ${memberId} and kind = ${line.kind} and key = ${line.key} and at <= ${now}`;
+  await insertMemory(sql, memberId, [{ kind: line.kind, key: line.key, weight: 0, text: "", at: now, forgets: true }]);
+  return true;
+}
+
+/** Her own words for a line, in place of the fixed sentence. The weight doesn't move. False when there is no such line. */
+export async function editLine(sql: Sql, memberId: string, lineId: string, text: string, now: string): Promise<boolean> {
+  const line = (await recall(sql, memberId, now)).lines.find((l) => l.id === lineId);
+  if (!line) return false;
+  await insertMemory(sql, memberId, [{ kind: line.kind, key: line.key, weight: 0, text, at: now, forgets: false }]);
+  return true;
 }
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
