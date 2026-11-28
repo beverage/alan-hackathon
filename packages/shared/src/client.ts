@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { AudioUploaded, CreateNote, Health, Note, User } from "./schemas.ts";
 import {
+  ActionLog,
   AnswerMoment,
   AnswerResult,
   ApprovePlan,
@@ -21,6 +22,7 @@ import {
   Member,
   MemberHome,
   MemberSignals,
+  Mandate,
   MemoryList,
   Pause,
   Plan,
@@ -28,6 +30,9 @@ import {
   ProjectorCurrent,
   SessionList,
   SetDemoClock,
+  SayResult,
+  SayToCompanion,
+  UpdateMandate,
   UpdateMemoryLine,
   UpdatePlan,
   UpdateSharing,
@@ -87,6 +92,14 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     deleteMemoryLine: (id: string, lineId: string) =>
       call(MemoryList, `/api/members/${enc(id)}/memory/${enc(lineId)}`, { method: "DELETE" }),
     feed: (id: string) => call(Feed, `/api/members/${enc(id)}/feed`),
+    say: (id: string, input: SayToCompanion) =>
+      call(SayResult, `/api/members/${enc(id)}/say`, json("POST", SayToCompanion.parse(input))),
+    actions: (id: string) => call(ActionLog, `/api/members/${enc(id)}/actions`),
+    undoAction: (id: string, actionId: string) =>
+      call(ActionLog, `/api/members/${enc(id)}/actions/${enc(actionId)}/undo`, { method: "POST" }),
+    mandate: (id: string) => call(Mandate, `/api/members/${enc(id)}/mandate`),
+    updateMandate: (id: string, input: UpdateMandate) =>
+      call(Mandate, `/api/members/${enc(id)}/mandate`, json("PATCH", UpdateMandate.parse(input))),
     createBooking: (input: CreateBooking) => call(BookingCreated, "/api/bookings", json("POST", CreateBooking.parse(input))),
     checkIn: (input: CreateCheckIn) => call(CheckInResult, "/api/check-ins", json("POST", CreateCheckIn.parse(input))),
     createPause: (input: CreatePause) => call(Pause, "/api/pauses", json("POST", CreatePause.parse(input))),

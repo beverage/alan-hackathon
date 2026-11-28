@@ -4,7 +4,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import type { AnswerResult } from "@base/shared";
+import type { AgentAction, AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { COMPANION_LIMITS } from "../lib/move-together.ts";
@@ -16,7 +16,8 @@ export default function Companion() {
   const { data, error } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const [feeling, setFeeling] = useState<number | null>(null);
   const [words, setWords] = useState("");
-  const [result, setResult] = useState<AnswerResult | null>(null);
+  const [result, setResult] = useState<AnswerResult | SayResult | null>(null);
+  const [said, setSaid] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
   const moment = data?.moment ?? null;
 
@@ -24,6 +25,15 @@ export default function Companion() {
     if (!me || !moment) return;
     try {
       setResult(await api().answerMoment(me.id, { momentId: moment.id, choice, feeling: feeling ?? undefined, words: words || undefined }));
+    } catch (e) {
+      setSendError((e as Error).message);
+    }
+  }
+
+  async function speak() {
+    if (!me || !said) return;
+    try {
+      setResult(await api().say(me.id, { text: said }));
     } catch (e) {
       setSendError((e as Error).message);
     }
@@ -39,8 +49,15 @@ export default function Companion() {
               {h}
             </Text>
           ))}
-          {result.berries > 0 && <Muted>+{result.berries} Berries for answering</Muted>}
+          {"berries" in result && result.berries > 0 && <Muted>+{result.berries} Berries for answering</Muted>}
         </Card>
+        {result.actions.map((a: AgentAction) => (
+          <Card key={a.id}>
+            <Text>{a.text}</Text>
+            <Muted>{a.outcome}</Muted>
+          </Card>
+        ))}
+        <Button title="What I did for you" onPress={() => router.push("/actions")} />
         <Button title="What the companion remembers" onPress={() => router.push("/memory")} />
       </Screen>
     );
@@ -73,9 +90,18 @@ export default function Companion() {
           ))}
         </Card>
       )}
+      <TextInput
+        value={said}
+        onChangeText={setSaid}
+        placeholder="Tell the companion something"
+        style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: 12, backgroundColor: colors.card, fontSize: 16 }}
+      />
+      <Button title="Send" disabled={!said} onPress={() => void speak()} />
       {sendError && <Muted>{sendError}</Muted>}
       <Muted>{COMPANION_LIMITS}</Muted>
       <Button title="What the companion remembers" onPress={() => router.push("/memory")} />
+      <Button title="What I did for you" onPress={() => router.push("/actions")} />
+      <Button title="What I may do for you" onPress={() => router.push("/mandate")} />
     </Screen>
   );
 }

@@ -12,4 +12,6 @@ export const PRIVATE_TABLES = [
   "private_moment",
   "private_answer",
   "private_memory",
+  "private_mandate",
+  "private_action",
 ] as const;
