@@ -4,7 +4,7 @@
 // (indigo on soft lilac), see ~/alan-hack/design/design-digest.md. The system font is used on purpose (no font files).
 import { keyboardOverlap } from "./keyboard-overlap.ts";
 import { artFor, portraitFor } from "./social-art.ts";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Image,
@@ -118,11 +118,13 @@ export function Screen({
   children,
   tone = "plain",
   footer,
+  header,
   follow = false,
 }: {
   children: ReactNode;
   tone?: "plain" | "primary";
   footer?: ReactNode;
+  header?: ReactNode;
   /** A chat: keep the newest line in view, and a drag puts the keyboard away. */
   follow?: boolean;
 }) {
@@ -141,10 +143,11 @@ export function Screen({
     </ScrollView>
   );
   const { bottom } = useSafeAreaInsets();
-  if (!footer) return body;
-  if (follow) return <ChatFrame body={body} bottom={bottom}>{footer}</ChatFrame>;
+  if (!footer) return header ? <View style={s.screen}>{header}{body}</View> : body;
+  if (follow) return <ChatFrame body={<>{header}{body}</>} bottom={bottom}>{footer}</ChatFrame>;
   return (
     <View style={s.screen}>
+      {header}
       {body}
       <View style={[s.footer, { paddingBottom: Math.max(bottom, 12) }]}>{footer}</View>
     </View>
@@ -152,7 +155,7 @@ export function Screen({
 }
 
 function ChatFrame({ body, bottom, children }: { body: ReactNode; bottom: number; children: ReactNode }) {
-  const root = useRef<View>(null);
+  const root = useRef<ComponentRef<typeof View>>(null);
   const keyboardTop = useRef<number | undefined>(undefined);
   const [inset, setInset] = useState<number | null>(null);
   const measure = useCallback(() => {
