@@ -15,7 +15,8 @@ type Props = {
 };
 
 export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
-  const player = useAudioPlayer();
+  // Keep the shared iOS audio session alive as playback hands the microphone back to recognition.
+  const player = useAudioPlayer(null, { keepAudioSessionActive: true });
   const [phase, setPhase] = useState("Starting voice");
   const [caption, setCaption] = useState("");
   const active = useRef(false);
@@ -42,7 +43,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   }
 
   function listen() {
-    if (!active.current) return;
+    if (!active.current || listening.current) return;
     try {
       clearAudio();
       pending.current = "";
@@ -67,7 +68,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       synthesis.current = new AbortController();
       const response = await fetch(apiUrl().replace(/\/$/, "") + "/api/voice", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: words }), signal: synthesis.current.signal,
+        body: JSON.stringify({ text: words, voiceTicket: reply.voiceTicket }), signal: synthesis.current.signal,
       });
       if (!response.ok) throw new Error("Voice unavailable");
       const bytes = new Uint8Array(await response.arrayBuffer());
@@ -105,7 +106,9 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
 
   useEffect(() => {
     active.current = true;
+    let closed = false;
     const status = player.addListener("playbackStatusUpdate", event => {
+      if (!file.current) return;
       if (event.error) fail("Playback stopped.");
       else if (event.didJustFinish && !listening.current) listen();
     });
@@ -113,10 +116,12 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       if (state === "background") onClose();
     });
     void mic.requestPermissionsAsync().then(permission => {
+      if (closed) return;
       if (permission.granted) listen();
       else fail("Allow microphone and speech recognition in Settings to talk with Mo.");
-    }).catch(() => fail("Speech recognition is unavailable."));
+    }).catch(() => { if (!closed) fail("Speech recognition is unavailable."); });
     return () => {
+      closed = true;
       active.current = false;
       listening.current = false;
       status.remove();

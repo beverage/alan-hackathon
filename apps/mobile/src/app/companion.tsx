@@ -6,7 +6,7 @@
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActionSheetIOS, Pressable, Text, View } from "react-native";
+import { ActionSheetIOS, Keyboard, Pressable, Text, View } from "react-native";
 import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
@@ -96,7 +96,11 @@ export default function Companion({ visible = true }: { visible?: boolean } = {}
               style={{ flex: 1, borderWidth: 0 }}
             />
             {draft.trim() ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
-              <Button title="Live voice" accessibilityLabel="Start live voice with Mo" disabled={!me || !!busy} onPress={() => setVoice(true)} style={bar} />}
+              <Button title="Live voice" accessibilityLabel="Start live voice with Mo" disabled={!me || !!busy} onPress={() => {
+                Keyboard.dismiss();
+                setSendError(null);
+                setVoice(true);
+              }} style={[bar, { backgroundColor: theme.color.action }]} />}
           </Row>}
           <Notice>{NOTICE}</Notice>
         </>
@@ -106,8 +110,6 @@ export default function Companion({ visible = true }: { visible?: boolean } = {}
       <Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
       <Limits />
 
-      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
-      {busy === "say" && <Bubble>…</Bubble>}
       {data && !moment && thread.length === 0 && <Bubble>Ask me about your week, or tell me which session to book.</Bubble>}
 
       {moment && (
@@ -188,6 +190,8 @@ export default function Companion({ visible = true }: { visible?: boolean } = {}
           <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
+      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
+      {busy === "say" && <Bubble>…</Bubble>}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
     </Screen>
   );
