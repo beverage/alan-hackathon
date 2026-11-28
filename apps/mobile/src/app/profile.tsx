@@ -89,8 +89,8 @@ export default function Profile() {
           </View>
 
           <Row style={{ gap: theme.space.gap, alignItems: "stretch" }}>
-            <Stat value={String(p.berries)} label="Berries" />
-            <Stat value={String(p.sessionsThisMonth)} label="Sessions this month" />
+            <Stat value={String(p.berries)} label="Berries" tone="good" />
+            <Stat value={String(p.sessionsThisMonth)} label="Sessions this month" tone="tint" />
           </Row>
 
           <Card tone="primary" style={{ borderRadius: theme.radius.card, gap: 6 }}>
@@ -107,7 +107,7 @@ export default function Profile() {
           {me && <AddFriend memberId={me.id} />}
 
           <Section title="What friends see">
-            <Card style={{ gap: 14 }}>
+            <Card tone="neutral" style={{ gap: 14 }}>
               <SwitchRow
                 title="Share my sessions with friends"
                 caption={
@@ -148,7 +148,7 @@ export default function Profile() {
 
           {p.friends.length > 0 && (
             <Section title="Friends">
-              <Card style={{ gap: 14 }}>
+              <Card tone="streak" style={{ gap: 14 }}>
                 {p.friends.map((f) => (
                   <Row key={f.id} style={{ gap: 12 }}>
                     <Avatar name={f.name} size={40} />
@@ -206,7 +206,7 @@ function AddFriend({ memberId }: { memberId: string }) {
           maxLength={6}
           accessibilityLabel="Your friend's code"
         />
-        <Button title={busy ? "Adding…" : "Add friend"} disabled={busy || digits.length !== 6} onPress={() => void add()} />
+        <Button title={busy ? "Adding…" : "Add friend"} variant="secondary" disabled={busy || digits.length !== 6} onPress={() => void add()} />
         {said && <Muted>{said}</Muted>}
       </Card>
     </Section>
@@ -326,11 +326,11 @@ function SwitchRow({ title, caption, value, onChange }: { title: string; caption
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+function Stat({ value, label, tone }: { value: string; label: string; tone: "good" | "tint" }) {
   return (
-    <Card style={{ flex: 1, alignItems: "center", gap: 2 }}>
-      <Heading style={{ fontSize: theme.font.size.big }}>{value}</Heading>
-      <Muted>{label}</Muted>
+    <Card tone={tone} style={{ flex: 1, alignItems: "center", gap: 2 }}>
+      <Heading style={{ fontSize: theme.font.size.big, color: tone === "good" ? theme.color.onGood : theme.color.primaryPressed }}>{value}</Heading>
+      <Muted style={{ color: tone === "good" ? theme.color.onGood : theme.color.primaryPressed }}>{label}</Muted>
     </Card>
   );
 }

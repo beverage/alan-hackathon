@@ -443,24 +443,25 @@ const s = StyleSheet.create({
 const cardTone = StyleSheet.create({
   plain: {},
   primary: { backgroundColor: c.primary, borderColor: c.primary, borderRadius: theme.radius.hero, ...theme.shadow.button },
-  tint: { backgroundColor: c.primaryTint, borderColor: c.primaryTintStrong, ...theme.shadow.none },
-  good: { backgroundColor: c.good, borderColor: c.goodLine, ...theme.shadow.none },
-  streak: { backgroundColor: c.streak, borderColor: c.streakLine, ...theme.shadow.none },
-  berries: { backgroundColor: c.berries, borderColor: c.goodLine, ...theme.shadow.none },
-  neutral: { backgroundColor: c.neutral, borderColor: c.line, ...theme.shadow.none },
+  // Soft fills carry no outline (Kyrylo, 28 Nov: fewer outlines, more soft fills from Alan's palette).
+  tint: { backgroundColor: c.primaryTint, borderColor: c.primaryTint, ...theme.shadow.none },
+  good: { backgroundColor: c.good, borderColor: c.good, ...theme.shadow.none },
+  streak: { backgroundColor: c.streak, borderColor: c.streak, ...theme.shadow.none },
+  berries: { backgroundColor: c.berries, borderColor: c.berries, ...theme.shadow.none },
+  neutral: { backgroundColor: c.neutral, borderColor: c.neutral, ...theme.shadow.none },
   dark: { backgroundColor: c.dark, borderColor: c.dark, borderRadius: theme.radius.hero },
 });
 
 const buttonTone = StyleSheet.create({
   primary: { backgroundColor: c.primary, ...theme.shadow.button },
-  secondary: { backgroundColor: c.surface, borderRadius: theme.radius.buttonSmall, borderWidth: theme.border.width, borderColor: c.lineStrong },
+  secondary: { backgroundColor: c.primaryTint, borderRadius: theme.radius.buttonSmall },
   text: { backgroundColor: "transparent", paddingVertical: 10 },
   onPrimary: { backgroundColor: c.onPrimary },
 });
 
 const buttonTextTone = StyleSheet.create({
   primary: { color: c.onPrimary },
-  secondary: { color: c.text, fontWeight: f.weight.bold },
+  secondary: { color: c.primary, fontWeight: f.weight.heavy },
   text: { color: c.primary, fontWeight: f.weight.bold },
   onPrimary: { color: c.primary },
 });

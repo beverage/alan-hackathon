@@ -23,7 +23,7 @@ export default function Together() {
           <Card tone="primary" style={{ padding: 20, gap: 12 }}>
             <Row style={{ justifyContent: "space-between" }}>
               <AvatarStack names={[me?.name ?? "You", ...r.together]} size={44} />
-              <Mascot mood="happy" hasSomething={false} size={72} />
+              <Mascot mood="happy" hasSomething={false} size={120} />
             </Row>
             <Title onPrimary style={{ fontSize: theme.font.size.display, lineHeight: 34 }}>
               {r.together.length ? "You showed up together" : "You showed up"}

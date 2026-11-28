@@ -52,12 +52,14 @@ export default function Home() {
         <>
           <Row style={{ gap: 12 }}>
             <Avatar name={home.member.name} size={44} />
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, gap: 2 }}>
               <Muted>{longDate(home.now)}</Muted>
               <Title>Hi {home.member.name}</Title>
+              <View style={{ alignItems: "flex-start", marginTop: 4 }}>
+                <Berries amount={home.berries} />
+              </View>
             </View>
-            <Berries amount={home.berries} />
-            <Mascot mood="idle" hasSomething={hasSomething} onPress={openCompanion} size={48} />
+            <Mascot mood="idle" hasSomething={hasSomething} onPress={openCompanion} size={84} />
           </Row>
 
           <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />

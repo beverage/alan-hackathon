@@ -223,7 +223,7 @@ export default function Companion() {
 function Face({ mood, caption }: { mood: MascotMood; caption?: string }) {
   return (
     <Row style={{ gap: 12 }}>
-      <Mascot mood={mood} hasSomething={false} size={64} />
+      <Mascot mood={mood} hasSomething={false} size={136} />
       <View style={{ flex: 1 }}>
         <Body style={{ fontWeight: theme.font.weight.heavy }}>Your companion</Body>
         {caption && <Muted>{caption}</Muted>}

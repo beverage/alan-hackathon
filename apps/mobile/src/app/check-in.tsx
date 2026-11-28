@@ -36,7 +36,7 @@ export default function CheckIn() {
   return (
     <Screen>
       <View style={{ alignItems: "center" }}>
-        <Mascot mood="sporty" hasSomething={false} size={80} />
+        <Mascot mood="sporty" hasSomething={false} size={96} />
       </View>
       <Card tone="dark" style={{ alignItems: "center", paddingVertical: 24, gap: 14 }}>
         <Text style={{ color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, textAlign: "center" }}>

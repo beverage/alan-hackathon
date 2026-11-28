@@ -47,8 +47,9 @@ export const MASCOT_PICTURES: Record<MascotMood, Pictures> = {
   calm: CALM,
 };
 
-/** At this size and below the simpler corner drawing reads better than the card one. */
-const CORNER_MAX = 96;
+/** The simpler corner drawing is 56 points wide (its @3x file 168 px), so it stays sharp only up to 56. Anything larger
+ *  takes the detailed drawing, which is 160 points (480 px at @3x) and so sharp up to 160 on an iPhone. */
+const CORNER_MAX = 56;
 
 /** Without `onPress` it is only a picture (the companion card's face): no button, nothing for a screen reader. */
 export function Mascot({

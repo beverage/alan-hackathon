@@ -36,7 +36,7 @@ export default function Scan() {
   if (!permission.granted)
     return (
       <Screen>
-        <Mascot mood="sporty" hasSomething={false} size={72} />
+        <Mascot mood="sporty" hasSomething={false} size={96} />
         <Muted>The camera is needed to scan codes.</Muted>
         <Button title="Allow the camera" onPress={requestPermission} />
         <Notice>{NOTICE}</Notice>
@@ -60,7 +60,7 @@ export default function Scan() {
           }}
         />
           <View style={{ backgroundColor: colors.bg, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Mascot mood="sporty" hasSomething={false} size={56} />
+            <Mascot mood="sporty" hasSomething={false} size={96} />
             <View style={{ flex: 1 }}>
               <Notice>{NOTICE}</Notice>
             </View>
@@ -68,7 +68,7 @@ export default function Scan() {
         </View>
       ) : (
         <Screen>
-          <Mascot mood="sporty" hasSomething={false} size={72} />
+          <Mascot mood="sporty" hasSomething={false} size={96} />
           <Card>
             <Muted>Scanned</Muted>
             <Text selectable style={{ fontSize: 16 }}>{scanned}</Text>
