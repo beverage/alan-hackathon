@@ -8,10 +8,11 @@ import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { Mascot } from "../lib/mascot.tsx";
 import { Pager } from "../lib/pager.tsx";
 import { WeeklyGoalTrail } from "../lib/weekly-goal-trail.tsx";
-import Companion from "./companion.tsx";
 import Feed from "./feed.tsx";
+import Settings from "./settings.tsx";
 import {
   Avatar,
   Berries,
@@ -34,30 +35,32 @@ import {
   Title,
 } from "../lib/ui.tsx";
 
-// Home is the middle page: the companion one swipe to the left, the feed one to the right.
+// Home is the first of three pages swiped left and right: Home, Feed, Settings. The companion is not a page: its
+// figure stands at the lower left, above the check-in bar, and opens it as a sheet.
 export default function Home() {
   const me = useUser();
   const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const hasSomething = Boolean(now?.moment);
   return (
     <Pager
-      start={1}
+      companion={{ hasSomething }}
       pages={[
-        { label: "Companion", dot: hasSomething, render: visible => <Companion visible={visible} /> },
-        { label: "Home", render: () => <HomePage /> },
-        { label: "Feed", render: () => <Feed /> },
+        { label: "Home", render: () => <HomePage saying={now?.moment?.text} /> },
+        { label: "Feed", mascot: true, render: () => <Feed /> },
+        { label: "Settings", render: () => <Settings /> },
       ]}
     />
   );
 }
 
-function HomePage() {
+function HomePage({ saying }: { saying?: string }) {
   const me = useUser();
   const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   // "Not this week" puts the card away here and tells the server, so that activity isn't offered again until Monday.
   // Nobody is told.
   const [putAway, setPutAway] = useState<Set<string>>(new Set());
   const book = (sessionId: string) => router.push({ pathname: "/confirm", params: { sessionId } });
+  const openCompanion = () => router.push("/companion");
   const c = theme.color;
 
   const invitations = home?.invitations.filter((i) => !putAway.has(i.id)) ?? [];
@@ -68,7 +71,25 @@ function HomePage() {
   return (
     <Screen
       footer={
-        <Button
+        <View style={{ gap: 8 }}>
+          {/* The companion, lower left, right above the check-in bar, with the start of what it has to say. A tap on
+              either opens it as a sheet. */}
+          <Row style={{ gap: 10 }}>
+            <Mascot hasSomething={Boolean(saying)} onPress={openCompanion} size={60} />
+            {saying && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Your companion says: ${saying}`}
+                onPress={openCompanion}
+                style={{ flex: 1, backgroundColor: c.surface, borderRadius: theme.radius.bubble, borderBottomLeftRadius: theme.radius.bubbleTail, paddingVertical: 10, paddingHorizontal: 14 }}
+              >
+                <Text numberOfLines={2} style={{ fontFamily: theme.font.family, fontSize: theme.font.size.body, lineHeight: 21, color: c.text }}>
+                  {saying}
+                </Text>
+              </Pressable>
+            )}
+          </Row>
+          <Button
           accessibilityLabel="Check in together"
           onPress={() => router.push("/check-in")}
           style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, paddingLeft: 26, paddingRight: 8 }}
@@ -77,7 +98,8 @@ function HomePage() {
           <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.text, alignItems: "center", justifyContent: "center" }}>
             <ChevronIcon color={c.action} />
           </View>
-        </Button>
+          </Button>
+        </View>
       }
     >
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}

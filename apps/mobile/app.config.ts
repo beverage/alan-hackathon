@@ -12,7 +12,7 @@ import { join } from "node:path";
 const rootEnv = join(__dirname, "..", "..", ".env");
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
-const NAME = "4kthisrepo"; // rename here, once, when the product has a name
+const NAME = "Move Together"; // the name under the icon; the bundle identifier, slug and scheme keep the old one
 const BUNDLE_ID = "com.4kthisrepo";
 const variant = process.env.APP_VARIANT === "development" ? "development" : "demo";
 const dev = variant === "development";
