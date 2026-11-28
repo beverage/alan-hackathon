@@ -1,9 +1,27 @@
 import type { Sql } from "@base/db";
 import type { Moment } from "@base/shared";
+import { candidatesFor } from "./move-together-sessions.ts";
+import { weekOf } from "./move-together-game.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { companionMember, moments } from "./move-together-companion.ts";
-import { dueAgendaPreferences, latestCare, mandateLevel, saveDueAgenda } from "./move-together-private.ts";
+import { dueAgendaPreferences, latestCare, mandateLevel, recall, saveDueAgenda } from "./move-together-private.ts";
 import { say } from "./move-together-words.ts";
+
+async function optionsToday(sql: Sql, memberId: string, at: string): Promise<string[]> {
+  const day = at.slice(0, 10);
+  const { monday } = weekOf(day);
+  const [eligible] = await sql`select 1 from plan p where p.member_id = ${memberId} and p.status = 'approved'
+    and not (p.rest_days ? lower(to_char(${day}::date, 'Dy')))
+    and not exists (select 1 from pause where member_id = p.member_id and week = ${monday})`;
+  if (!eligible || await mandateLevel(sql, memberId, "propose") === "never") return [];
+  const { candidates } = await candidatesFor(sql, memberId, day, at);
+  if (!candidates.length) return [];
+  const { weights } = await recall(sql, memberId, at);
+  const preference = (s: typeof candidates[number]) => (weights.activity[s.activity] ?? 0) + (weights.hour[s.start] ?? 0);
+  // Equal preference keeps the candidate list's existing friend, capacity and time ordering.
+  const options = candidates.sort((a, b) => preference(b) - preference(a)).slice(0, 2);
+  return [say("agendaOptions"), ...options.map(s => say("agendaOption", { activity: s.label, start: s.start, area: s.area }))];
+}
 
 export async function morningSummary(sql: Sql, memberId: string, at: string) {
   const progress = await weeklyProgress(sql, memberId, at);
@@ -15,7 +33,9 @@ export async function morningSummary(sql: Sql, memberId: string, at: string) {
   const goal = progress?.personalised ? say("speechGoal", { dose: progress.weeklyDose, done: progress.doneThisWeek }) : say("speechNoGoal");
   const slots = bookings.slice(0, 3).map(s => say("speechSlot", { ...s, day: "Today" }));
   if (bookings.length > slots.length) slots.push(say("agendaMore", { count: bookings.length - slots.length }));
-  return { useful: !!progress?.personalised || bookings.length > 0, text: [goal, ...(slots.length ? slots : [say("speechNothingBookedToday")])].join("\n") };
+  const options = !slots.length && progress?.personalised && progress.doneThisWeek < progress.weeklyDose
+    ? await optionsToday(sql, memberId, at) : [];
+  return { useful: !!progress?.personalised || bookings.length > 0, text: [goal, ...(slots.length ? slots : [say("speechNothingBookedToday")]), ...options].join("\n") };
 }
 
 /** A request to see the agenda once leaves its recurrence alone. Only explicit commands change it. */

@@ -8,7 +8,7 @@ import { GET as moment } from "../app/api/members/[id]/moment/route.ts";
 import { POST as answer } from "../app/api/members/[id]/answers/route.ts";
 import { dueEvents } from "../src/server/move-together-triggers.ts";
 import { wordDue } from "../src/server/move-together-wording.ts";
-import { clearPrivate, wordingStore } from "../src/server/move-together-private.ts";
+import { clearPrivate, remember, wordingStore } from "../src/server/move-together-private.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `t_agenda_${process.pid}`;
@@ -72,6 +72,30 @@ describe.skipIf(!url)("opt-in morning agenda on the existing member routes", () 
     expect(await read()).toBeNull();
     await dueEvents(sql, "2026-12-04T08:29:59", "2026-12-04T08:30:00");
     expect(await sql`select 1 from private_moment where id = 'morning-agenda/sophie/2026-12-04'`).toHaveLength(0);
+  });
+
+  it("offers at most two available options using her preferences on a free day, and stops at her goal", async () => {
+    setNow("2026-12-02T08:30:00");
+    await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-01T10:00:00", "liked");
+    const before = await sql`select session_id from booking where member_id = 'sophie' order by session_id`;
+    const summary = (await say("Good morning")).message;
+    const options = summary.split("\n").filter(line => line.startsWith("•"));
+    expect(summary).toContain("available to book");
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.length).toBeLessThanOrEqual(2);
+    expect(options[0]).toContain("Pilates");
+    expect(await sql`select session_id from booking where member_id = 'sophie' order by session_id`).toEqual(before);
+    try {
+      await sql`update plan set weekly_dose = 1 where member_id = 'sophie'`;
+      await sql`insert into check_in (id, member_id, session_id, at, method)
+        values ('agenda-attended', 'sophie', 'c08-s1@2026-11-30', '2026-11-30T18:30:00', 'qr')`;
+      const complete = (await say("Good morning")).message;
+      expect(complete).toMatch(/target is 1.*checked in to 1/);
+      expect(complete).not.toContain("available to book");
+    } finally {
+      await sql`delete from check_in where id = 'agenda-attended'`;
+      await sql`update plan set weekly_dose = 3 where member_id = 'sophie'`;
+    }
   });
 
   it("gives the existing friend proposal priority, skips pauses and incognito, and honors a spoken opt-out", async () => {

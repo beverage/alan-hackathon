@@ -76,6 +76,8 @@ export const say = sentences({
   agendaOn: 'Your morning agenda is on for {time}. Say “Turn off my morning agenda” to stop it.',
   agendaOff: "Your morning agenda is off.",
   agendaTimeRange: "Choose a morning time from 08:00 through 11:59.",
+  agendaOptions: "Options you might enjoy today, available to book:",
+  agendaOption: "• {activity} at {start} in {area}",
   agendaMore: "You also have {count} more booked today.",
   speechGoal: "Your approved weekly target is {dose}. You have checked in to {done} so far this week.",
   speechNoGoal: "You don’t have an approved weekly activity target yet.",
