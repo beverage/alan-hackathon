@@ -37,6 +37,7 @@ export default function Actions() {
             <View style={{ flex: 1 }} />
             {a.origin === "standing" && <Pill tone="primary">standing booking</Pill>}
             <Pill tone={a.outcome === "done" ? "good" : "neutral"}>{a.outcome}</Pill>
+            {a.reason && <Pill tone="neutral">{a.reason}</Pill>}
           </Row>
           {a.outcome === "done" && a.undoUntil && log.now <= a.undoUntil && (
             <Button title="Undo" variant="secondary" onPress={() => undo(a.id)} style={{ paddingVertical: 12 }} />
