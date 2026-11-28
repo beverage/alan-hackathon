@@ -1,6 +1,6 @@
 // What one Move Together screen hands the next: the last booking and the last check-in. Kept in memory only.
 // Also the small wording helpers the screens share (plain code, no locale lookup: times are wall clock).
-import type { BookingCreated, CheckInResult } from "@base/shared";
+import type { BookingCreated, CheckInResult, PauseReason } from "@base/shared";
 
 export const last: { booking: BookingCreated | null; checkIn: CheckInResult | null } = { booking: null, checkIn: null };
 
@@ -49,3 +49,17 @@ export function friendCode(scanned: string): string | null {
   const m = /(?:^|\/)f\/(\d{6})\/?(?:[?#].*)?$/.exec(scanned.trim());
   return m ? m[1]! : null;
 }
+
+/** The reasons she can give for a paused week (spec 4), "No reason" first. Only she sees her pick, on her phone. */
+export const PAUSE_REASONS: [PauseReason | null, string][] = [
+  [null, "No reason"],
+  ["busy", "A busy week at work or with family"],
+  ["away", "Away on travel or holiday"],
+  ["no_time", "No time that worked for us"],
+  ["alone", "Wanted to go alone"],
+  ["club_closed", "Club closed or session cancelled"],
+  ["full", "Session full"],
+  ["weather", "Bad weather"],
+  ["unwell", "Unwell, injured or on sick leave"],
+  ["pain", "Pain"],
+];

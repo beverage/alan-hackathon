@@ -2,6 +2,66 @@
 
 Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45. Where this file disagrees with `thryve-plan.md`, `specs.md` or the README's list, this file wins. Everything marked *proposed* is not agreed yet. This file holds no user id.
 
+## Where it stands
+
+Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
+
+**Checks of section 10**
+
+- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). Her moments come from the private store and stop once answered (#52), but they are scripted in the seed: the triggers in section 4's table aren't plain code yet.
+- [ ] 2. Stepping the clock gives the cards in order: this passes on the stubs (`move-together.test.ts`). It's left unticked because `due(A, B)` writes only standing bookings so far, not moments.
+- [x] 3. A red flag gives the doctor line and no proposal (`move-together.test.ts`, `move-together-act.test.ts` step 7)
+- [x] 4. No friend, club or clinician route reaches the private store (`move-together.test.ts`)
+- [x] 5. Beyond the dose, or an answer reporting pain, changes no Berries but the flat 2 (`move-together-game.test.ts`, `move-together-memory.test.ts`)
+- [x] 6. Nothing a friend receives holds a reason or a health word (`move-together.test.ts`, `feed.test.ts`, `invitations.test.ts`)
+- [x] 7. `ask` never runs without her yes, and `never` never runs (`move-together-act.test.ts`, `move-together.test.ts`)
+- [x] 8. `PATCH mandate` can't raise `spend_berries`, `share_with_clinician` or `contact_doctor` (`move-together.test.ts`)
+- [x] 9. Outside the plan or beyond the dose is refused and logged (`move-together-act.test.ts`). Step 6 on the phone isn't run yet.
+- [x] 10. Undo restores the state before it (`move-together-act.test.ts`)
+- [x] 11. The agent's booking and a manual one write the same row (`move-together-act.test.ts`)
+- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). It's left unticked because no route calls `backOff()` yet. Only the "two undone automatic actions" row is live, through `act()`.
+- [ ] 13. The clock surviving a restart, and the reset, pass (`demo-clock.test.ts`). Still to prove: stepping to the same time twice writes nothing new.
+
+**Order of work of section 12**
+
+- [x] (1) `act()` with `book` and `tell_friend` behind the card's answers (#20)
+- [x] (2) The log page with undo for `book` (#21, phone `actions`)
+- [x] (3) `release_spot` and `swap_gentler` after an "afterwards" answer at ease off (#22)
+- [ ] (4) Backing off: the plain code and tests are in (#30), but nothing calls it yet
+- [x] (5) The refusals: outside the plan, and the doctor line (#33)
+- [x] (6) The mandate with one standing booking, and its page (#43, phone `mandate`)
+- Nice to have:
+  - [x] Editing memory lines (#38)
+  - [ ] `readIntent` for free speech: the function exists, but `say` still matches the activity by its words
+  - [ ] `move_booking`, `pause_week` by the companion, `invite_friend`, `spend_berries`
+
+**Order of work of section 13**
+
+- [ ] (1) The busy blocks are in the seed, and `act()` refuses a clash (#31). Still to do: the sessions route is a stub, so the list doesn't drop clashes.
+- [ ] (2) `remember` runs on a yes, a decline and a check-in (#38). Still to do: `memoryAllows()` isn't called before ranking.
+- [x] (3) `GET memory` from the store, and delete (#38)
+- [x] (4) The "bad time" and "not for me" answers move the weights (`move-together-memory.test.ts`). The weights only reach proposals with (2).
+- [ ] (5) Her wearable snapshots are in the store, and `say` answers her questions from them (#51, decision 2026-11-28-1331). Still to do: `moments()` raising `slow_start` from the snapshot's `slow_week`.
+
+**Checks of section 13**
+
+- [ ] 1. A clash is never booked (`move-together-busy.test.ts`). It's left unticked because nothing proposes sessions yet.
+- [ ] 2. "Bad time" keeps that hour out: this passes on the filter only, which nothing calls yet
+- [x] 3. Each row of the remembering table moves only its weights (`move-together-memory.test.ts`)
+- [ ] 4. No friend name, answer line or id reaches the model: no test yet
+- [x] 5. A deleted line stays deleted and reads as 0 (`move-together-memory.test.ts`)
+- [x] 6. `clashes()` and `isFree()` are tested, and the import test covers `private_busy` (`move-together-busy.test.ts`, `move-together.test.ts`)
+
+**The other sections**
+
+- [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`
+- [ ] Section 6: a session alone or together, the dose cap and the flat 2 for answering are built (#16, #28). Still to build: the plan completed, a new club, welcome back, a newcomer, and spending.
+- [x] Section 7: the feed (#48, #50)
+- [ ] Section 8: steps 1, 2, 4, 5, 6 and 7 have route tests. Steps 3 and 8 have none, and no step has been run on the phones.
+- [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
+- [ ] Section 14: not started
+
+
 ## 1. What changed
 
 - **Challenges 1 and 2.** Challenge 1 is a companion that remembers you, acts for you and speaks first at the right moment. Challenge 2 is the game. Challenge 3 (the wearable data as a challenge) is dropped, and nothing is sent to a practitioner automatically.
@@ -133,6 +193,7 @@ There is no background job: moving the clock is the whole simulation. The phones
 - **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
 - **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
 - **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
+- **The demo's moments are scripted for now:** the seed puts the cards of `fixtures/moments.json` into `private_moment` as history rows, until the triggers and the step's `due()` write them. Answered or not is read from `private_answer` up to `now()`, so stepping back reopens a card and the reset keeps the scripted ones.
 
 ## 9. The toy
 
@@ -166,6 +227,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 8. May the companion free a spot on its own when she reports a red flag, or only stop proposing? Today it only stops.
 9. Does free speech get a real tool loop (the model choosing to read the calendar, the health data or memory), or does plain code call every tool, as section 13 proposes?
 10. Who agrees the memory weights in section 13 before they are built?
+11. What lifts "talk to a doctor"? Today it holds once she has said it (`latestCare`), whatever she answers after. Ease off lasts 48 hours from the answer that brought it.
 
 ## 12. The companion as a delegate
 
@@ -218,7 +280,7 @@ From the team's conversation at 12:30: the companion needs the calendar, the hea
 | Tool | What it gives | Today | Still to do | Owner |
 | --- | --- | --- | --- | --- |
 | **Calendar** | Whether she is free at a time | `private_busy`, seeded with made-up blocks for Sophie, Marc and Léa over the demo week and the week of 7 December, leaving every demo session free. `clashes()` and `isFree()` in the private module. `act()` refuses to book a session that clashes (`busy`, with a fixed sentence) | The sessions route drops clashes before ranking (the route is still a stub, ai lane); `moments()` checks it once built. Nothing is read from a real calendar (decided on 27 Nov) | data |
-| **Health** | Her usual steps, resting heart rate, effort range, sleep, and the `slow_week` signal | The `private_profile`, `private_wearable_day` and `private_signal` tables. The Thryve days are in `data/move-together/` | Load her days from the Thryve data in the seed (T1, T2); `slow_week` in plain code or seeded with `known_from` (T3); `GET signals` reads the store (still a stub). **No HealthKit today:** it needs a native module, so Alex and three phones, and no phone change after 17:00 | data |
+| **Health** | Her steps, sleep and resting heart rate (last 7 days against her usual), and the `slow_week` signal | `private_wearable_source` and `private_wearable_context`, filled by `import-context.ts` (decision 2026-11-28-1331; the old `private_profile`, `private_wearable_day` and `private_signal` are not seeded). `POST say` answers her questions from them in fixed sentences (`wearableAnswer()`) | The scripted `slow_start` card shows only when her snapshot says `detected` and `known_from_demo` has come; with no snapshot by that day it stands as scripted. Still to do: plain code picking the card's session and friend instead of the seed. No effort range in the snapshot. **No HealthKit today:** it needs a native module, so Alex and three phones, and no phone change after 17:00 | data |
 | **Booking** | Book, free a spot, swap for something gentler, tell the friend | Real: `book()` and `unbook()` in `move-together-bookings.ts`, shared with `POST /api/bookings`; `act()` and `swap()` in `move-together-act.ts`, with the log and undo. A yes on a card already goes through it | `POST say` through `act()` (still a stub after `careLevel()` and `decide()`); `move_booking`, `pause_week` and standing bookings (section 12, order of work) | Alex's lane |
 | **Remember** | Writes what she showed and told the companion | Real: `remember()` and `rememberWords()` in the private module, one row per event, once per moment or action. The answers route calls them for every answer, and `undo()` after an undone booking. The steps are plain code in `move-together-memory.ts` | Seeded history for the data lane, so step 8 has older lines too | ai |
 | **Recall** | What the companion knows about her, at `now()` | Real: `recall()` adds the rows and her check-ins up to `now()` (`fold()`), `GET memory`, and `PATCH` and `DELETE memory/[lineId]`. `memoryAllows()` is the filter before ranking | The sessions route and `moments()` call `recall()` and `memoryAllows()` once they're built (both still stubs) | ai |
