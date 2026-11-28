@@ -18,5 +18,6 @@
 
 - The model suggests, plain code decides. A red flag comes from the phrase list only, never from the model, and always gets the fixed sentences with no proposal. The lists are drafts until a clinician confirms them.
 - The model receives one moment at a time, with no name and no id, and never writes what another person reads.
+- `moments()` asks `backOff()` (`apps/web/src/server/move-together-backoff.ts`, plain code, already tested) before proposing: nothing before `quietUntil`, no dot while `silent`, `lessOf` lowers those activities in the ranking, `askWhy` gives the `two_declines` moment, `again` a "not now" proposal coming back once. Feed it her moments and answers from the private store, with `status` `ignored` once a proposal lapses unanswered.
 - The companion acts only through `act()` and `decide()` (Alex's lane, `companion.md` section 12). A moment carries the `action` a yes triggers.
 - After 17:00 no change to a response shape.

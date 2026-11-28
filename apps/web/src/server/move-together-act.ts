@@ -8,7 +8,8 @@ import type { Sql } from "@base/db";
 import type { AgentAction, Booking, CareLevel } from "@base/shared";
 import { book, unbook } from "./move-together-bookings.ts";
 import { decide, type Decision } from "./move-together-delegate.ts";
-import { findAction, logAction, mandateLevel, markUndone, type LoggedAction } from "./move-together-private.ts";
+import { dropsToAsk } from "./move-together-backoff.ts";
+import { findAction, listActions, logAction, mandateLevel, markUndone, type LoggedAction } from "./move-together-private.ts";
 import { dayName, refusalText, undoUntil } from "./move-together-stub.ts";
 import { say } from "./move-together-words.ts";
 
@@ -78,9 +79,11 @@ export async function act(sql: Sql, input: ActInput): Promise<ActResult | null> 
     if (!held) return null; // nothing to free, nothing to log
   }
 
+  let level = await mandateLevel(sql, input.memberId, input.action);
+  // Backing off: two of these done on its own and undone by her, and it asks first again.
+  if (level === "auto" && dropsToAsk(await listActions(sql, input.memberId, now())).includes(input.action)) level = "ask";
   const d = decide({
-    action: input.action, origin: input.origin, herYes: input.herYes,
-    level: await mandateLevel(sql, input.memberId, input.action), care: input.care,
+    action: input.action, origin: input.origin, herYes: input.herYes, level, care: input.care,
     incognito: f.incognito, sharing: f.sharing, inPlan: f.in_plan, doseLeft: f.dose_left,
     gentler: input.care === "ease_off" ? f.intensity === "low" : undefined,
   });

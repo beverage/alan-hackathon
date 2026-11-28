@@ -193,6 +193,18 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     expect(await act(sql, yes({ action: "release_spot", sessionId: fri }))).toBeNull();
   });
 
+  it("backing off: after she undoes two automatic bookings, the companion asks first again", async () => {
+    await sql`insert into private_mandate (member_id, action, level) values ('sophie', 'book', 'auto')`;
+    const auto = (sessionId: string) => act(sql, yes({ sessionId, origin: "standing", herYes: false }));
+    const one = (await auto(fri))!.line;
+    expect(one.outcome).toBe("done");
+    expect(await undo(sql, "sophie", one.id)).toBe("done");
+    const two = (await auto(fri))!.line;
+    expect(await undo(sql, "sophie", two.id)).toBe("done");
+    expect((await auto(fri))!.line.outcome).toBe("asked");
+    await sql`delete from private_mandate`;
+  });
+
   it("booking a session she already has is done, but leaves nothing to undo", async () => {
     await act(sql, yes({}));
     const twice = (await act(sql, yes({})))!.line;
