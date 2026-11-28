@@ -75,4 +75,13 @@ describe.skipIf(!url)("pair streaks", () => {
     await reset(); // the demo's check-ins go, the history stays
     expect((await streaks())["marc-sophie"]).toMatchObject({ weeks: 2, multiplier: 1.2 });
   });
+
+  it("a friendship that's gone takes its streak with it", async () => {
+    await sql`insert into friendship (a, b, since) values ('lea', 'marc', '2026-12-02')`;
+    await clock("2026-12-02T13:00:00");
+    expect(Object.keys(await streaks()).sort()).toEqual(["lea-marc", "lea-sophie", "marc-sophie"]);
+    await sql`delete from friendship where a = 'lea' and b = 'marc'`;
+    await clock("2026-12-02T13:05:00");
+    expect(Object.keys(await streaks()).sort()).toEqual(["lea-sophie", "marc-sophie"]);
+  });
 });
