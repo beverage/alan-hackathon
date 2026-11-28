@@ -1,0 +1,806 @@
+{
+  "meta": {
+    "name": "Move Together - demo seed data",
+    "version": "2026-11-27",
+    "disclaimer": "All clubs, prices and schedules are fictional demo data. Locations are real Paris parks and neighbourhoods with approximate coordinates. Say on stage that the data is made up.",
+    "currency": "EUR",
+    "price_tiers": {
+      "free": "0 EUR per session",
+      "affordable": "about 4-12 EUR per session",
+      "mid": "about 15-25 EUR per session (common sports)",
+      "expensive": "40 EUR or more per session (tennis, golf, fencing, riding, and elite clubs of any activity)"
+    },
+    "back_pain_status_values": {
+      "suitable": "listed as suitable in the HAS sheet on chronic low back pain",
+      "with_adaptation": "allowed by HAS with rigorous technique or adapted equipment",
+      "restricted": "HAS restricts it (trauma risk or high intensity)",
+      "not_listed": "not mentioned by HAS: needs explicit clinician approval"
+    },
+    "source_for_back_pain_status": "HAS, fiche APS lombalgie commune chronique (March 2024)",
+    "rewards_demo": {
+      "solo_session_berries": 10,
+      "together_session_berries": 20,
+      "weekly_dose_met_berries": 30
+    },
+    "hours_note": "Session days and start times were redistributed on 27 November so that they follow when effort bouts start in the hackathon wearable dataset (aggregate counts per weekday and quarter-hour only; no row of that dataset is in this file). Clubs, activities, durations, prices and places are unchanged. The Wednesday 12:30 Pilates session is kept for the demo."
+  },
+  "activity_types": [
+    {
+      "id": "walking",
+      "label": "Walking",
+      "intensity": "low",
+      "back_pain_status": "suitable"
+    },
+    {
+      "id": "nordic_walking",
+      "label": "Nordic walking",
+      "intensity": "moderate",
+      "back_pain_status": "suitable"
+    },
+    {
+      "id": "running_moderate",
+      "label": "Running, easy pace",
+      "intensity": "moderate",
+      "back_pain_status": "suitable",
+      "note": "HAS: moderate distance and frequency are acceptable"
+    },
+    {
+      "id": "running_intensive",
+      "label": "Running, intervals",
+      "intensity": "high",
+      "back_pain_status": "restricted",
+      "note": "HAS: intensive running is restricted"
+    },
+    {
+      "id": "yoga",
+      "label": "Yoga",
+      "intensity": "low",
+      "back_pain_status": "suitable"
+    },
+    {
+      "id": "pilates",
+      "label": "Pilates",
+      "intensity": "low",
+      "back_pain_status": "suitable"
+    },
+    {
+      "id": "tai_chi",
+      "label": "Tai chi",
+      "intensity": "low",
+      "back_pain_status": "suitable"
+    },
+    {
+      "id": "swimming",
+      "label": "Swimming",
+      "intensity": "moderate",
+      "back_pain_status": "suitable",
+      "note": "HAS: avoid butterfly stroke"
+    },
+    {
+      "id": "aqua_fitness",
+      "label": "Aqua fitness",
+      "intensity": "low",
+      "back_pain_status": "suitable"
+    },
+    {
+      "id": "cycling",
+      "label": "Cycling",
+      "intensity": "moderate",
+      "back_pain_status": "suitable",
+      "note": "HAS: if technique and bike are well adjusted"
+    },
+    {
+      "id": "judo",
+      "label": "Judo",
+      "intensity": "moderate",
+      "back_pain_status": "with_adaptation",
+      "note": "HAS: with rigorous technique"
+    },
+    {
+      "id": "golf",
+      "label": "Golf",
+      "intensity": "low",
+      "back_pain_status": "with_adaptation",
+      "note": "HAS: with rigorous technique"
+    },
+    {
+      "id": "tennis",
+      "label": "Tennis",
+      "intensity": "moderate",
+      "back_pain_status": "with_adaptation",
+      "note": "HAS: recreational, with adapted technique and equipment"
+    },
+    {
+      "id": "boxing",
+      "label": "Boxing",
+      "intensity": "high",
+      "back_pain_status": "restricted",
+      "note": "Combat sport with trauma risk"
+    },
+    {
+      "id": "horse_riding",
+      "label": "Horse riding",
+      "intensity": "moderate",
+      "back_pain_status": "restricted",
+      "note": "HAS: restricted because of trauma risk"
+    },
+    {
+      "id": "climbing",
+      "label": "Bouldering",
+      "intensity": "moderate",
+      "back_pain_status": "not_listed"
+    },
+    {
+      "id": "padel",
+      "label": "Padel",
+      "intensity": "moderate",
+      "back_pain_status": "not_listed"
+    },
+    {
+      "id": "fencing",
+      "label": "Fencing",
+      "intensity": "moderate",
+      "back_pain_status": "not_listed"
+    }
+  ],
+  "clubs": [
+    {
+      "id": "c01",
+      "name": "Montsouris Morning Walkers",
+      "activity": "walking",
+      "area": "Parc Montsouris, 14e",
+      "lat": 48.8222,
+      "lng": 2.338,
+      "price_tier": "free",
+      "price_eur": 0,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c01-s1",
+          "weekday": "sat",
+          "start": "10:00",
+          "duration_min": 45,
+          "spots_left": 15
+        },
+        {
+          "id": "c01-s2",
+          "weekday": "sun",
+          "start": "10:30",
+          "duration_min": 60,
+          "spots_left": 20
+        }
+      ]
+    },
+    {
+      "id": "c02",
+      "name": "Canal Easy Run Club",
+      "activity": "running_moderate",
+      "area": "Canal Saint-Martin, 10e",
+      "lat": 48.871,
+      "lng": 2.3655,
+      "price_tier": "free",
+      "price_eur": 0,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c02-s1",
+          "weekday": "wed",
+          "start": "17:00",
+          "duration_min": 45,
+          "spots_left": 25
+        },
+        {
+          "id": "c02-s2",
+          "weekday": "sat",
+          "start": "17:30",
+          "duration_min": 60,
+          "spots_left": 30
+        }
+      ]
+    },
+    {
+      "id": "c03",
+      "name": "Buttes-Chaumont Park Yoga",
+      "activity": "yoga",
+      "area": "Parc des Buttes-Chaumont, 19e",
+      "lat": 48.8809,
+      "lng": 2.3828,
+      "price_tier": "free",
+      "price_eur": 0,
+      "elite": false,
+      "beginner_friendly": true,
+      "notes": "Outdoor, donation optional",
+      "sessions": [
+        {
+          "id": "c03-s2",
+          "weekday": "thu",
+          "start": "12:30",
+          "duration_min": 60,
+          "spots_left": 12
+        },
+        {
+          "id": "c03-s1",
+          "weekday": "sat",
+          "start": "12:30",
+          "duration_min": 60,
+          "spots_left": 12
+        }
+      ]
+    },
+    {
+      "id": "c04",
+      "name": "Vincennes Nordic Walk",
+      "activity": "nordic_walking",
+      "area": "Bois de Vincennes, Lac Daumesnil, 12e",
+      "lat": 48.8338,
+      "lng": 2.4142,
+      "price_tier": "free",
+      "price_eur": 0,
+      "elite": false,
+      "beginner_friendly": true,
+      "notes": "Poles lent for free",
+      "sessions": [
+        {
+          "id": "c04-s2",
+          "weekday": "tue",
+          "start": "16:00",
+          "duration_min": 75,
+          "spots_left": 14
+        },
+        {
+          "id": "c04-s1",
+          "weekday": "sat",
+          "start": "16:00",
+          "duration_min": 60,
+          "spots_left": 10
+        }
+      ]
+    },
+    {
+      "id": "c05",
+      "name": "Tai Chi au Luxembourg",
+      "activity": "tai_chi",
+      "area": "Jardin du Luxembourg, 6e",
+      "lat": 48.8462,
+      "lng": 2.3372,
+      "price_tier": "free",
+      "price_eur": 0,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c05-s2",
+          "weekday": "mon",
+          "start": "14:00",
+          "duration_min": 45,
+          "spots_left": 18
+        },
+        {
+          "id": "c05-s1",
+          "weekday": "sun",
+          "start": "12:00",
+          "duration_min": 45,
+          "spots_left": 18
+        }
+      ]
+    },
+    {
+      "id": "c06",
+      "name": "Parmentier Lane Swim Group",
+      "activity": "swimming",
+      "area": "Parmentier, 11e",
+      "lat": 48.864,
+      "lng": 2.374,
+      "price_tier": "affordable",
+      "price_eur": 4,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c06-s1",
+          "weekday": "thu",
+          "start": "14:30",
+          "duration_min": 45,
+          "spots_left": 6
+        },
+        {
+          "id": "c06-s2",
+          "weekday": "fri",
+          "start": "14:30",
+          "duration_min": 45,
+          "spots_left": 8
+        }
+      ]
+    },
+    {
+      "id": "c07",
+      "name": "Paris Est Easy Rides",
+      "activity": "cycling",
+      "area": "Porte Doree, 12e",
+      "lat": 48.8355,
+      "lng": 2.406,
+      "price_tier": "affordable",
+      "price_eur": 8,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c07-s1",
+          "weekday": "sat",
+          "start": "14:00",
+          "duration_min": 90,
+          "spots_left": 9
+        },
+        {
+          "id": "c07-s2",
+          "weekday": "sun",
+          "start": "14:00",
+          "duration_min": 90,
+          "spots_left": 9
+        }
+      ]
+    },
+    {
+      "id": "c08",
+      "name": "Pilates Collective Republique",
+      "activity": "pilates",
+      "area": "Republique, 3e",
+      "lat": 48.8674,
+      "lng": 2.3636,
+      "price_tier": "affordable",
+      "price_eur": 12,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c08-s1",
+          "weekday": "mon",
+          "start": "18:30",
+          "duration_min": 50,
+          "spots_left": 4
+        },
+        {
+          "id": "c08-s2",
+          "weekday": "wed",
+          "start": "12:30",
+          "duration_min": 45,
+          "spots_left": 7
+        },
+        {
+          "id": "c08-s3",
+          "weekday": "fri",
+          "start": "17:00",
+          "duration_min": 50,
+          "spots_left": 5
+        }
+      ]
+    },
+    {
+      "id": "c09",
+      "name": "Aqua Bercy",
+      "activity": "aqua_fitness",
+      "area": "Bercy, 12e",
+      "lat": 48.8352,
+      "lng": 2.3858,
+      "price_tier": "affordable",
+      "price_eur": 10,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c09-s1",
+          "weekday": "mon",
+          "start": "16:30",
+          "duration_min": 45,
+          "spots_left": 10
+        },
+        {
+          "id": "c09-s2",
+          "weekday": "tue",
+          "start": "13:00",
+          "duration_min": 45,
+          "spots_left": 10
+        }
+      ]
+    },
+    {
+      "id": "c10",
+      "name": "Studio Yoga Oberkampf",
+      "activity": "yoga",
+      "area": "Oberkampf, 11e",
+      "lat": 48.8648,
+      "lng": 2.377,
+      "price_tier": "mid",
+      "price_eur": 20,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c10-s2",
+          "weekday": "wed",
+          "start": "14:00",
+          "duration_min": 60,
+          "spots_left": 3
+        },
+        {
+          "id": "c10-s1",
+          "weekday": "sun",
+          "start": "16:30",
+          "duration_min": 60,
+          "spots_left": 6
+        }
+      ]
+    },
+    {
+      "id": "c11",
+      "name": "Bloc Villette",
+      "activity": "climbing",
+      "area": "Parc de la Villette, 19e",
+      "lat": 48.8938,
+      "lng": 2.3907,
+      "price_tier": "mid",
+      "price_eur": 18,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c11-s1",
+          "weekday": "tue",
+          "start": "08:30",
+          "duration_min": 90,
+          "spots_left": 12
+        },
+        {
+          "id": "c11-s2",
+          "weekday": "sat",
+          "start": "08:30",
+          "duration_min": 90,
+          "spots_left": 15
+        }
+      ]
+    },
+    {
+      "id": "c12",
+      "name": "Judo Club Belleville",
+      "activity": "judo",
+      "area": "Belleville, 20e",
+      "lat": 48.8722,
+      "lng": 2.377,
+      "price_tier": "mid",
+      "price_eur": 15,
+      "elite": false,
+      "beginner_friendly": false,
+      "sessions": [
+        {
+          "id": "c12-s2",
+          "weekday": "thu",
+          "start": "16:00",
+          "duration_min": 75,
+          "spots_left": 8
+        },
+        {
+          "id": "c12-s1",
+          "weekday": "sat",
+          "start": "19:00",
+          "duration_min": 75,
+          "spots_left": 8
+        }
+      ]
+    },
+    {
+      "id": "c13",
+      "name": "Boxe Menilmontant",
+      "activity": "boxing",
+      "area": "Menilmontant, 20e",
+      "lat": 48.8668,
+      "lng": 2.3893,
+      "price_tier": "mid",
+      "price_eur": 18,
+      "elite": false,
+      "beginner_friendly": false,
+      "sessions": [
+        {
+          "id": "c13-s2",
+          "weekday": "sat",
+          "start": "11:30",
+          "duration_min": 60,
+          "spots_left": 10
+        },
+        {
+          "id": "c13-s1",
+          "weekday": "sun",
+          "start": "15:30",
+          "duration_min": 60,
+          "spots_left": 10
+        }
+      ]
+    },
+    {
+      "id": "c14",
+      "name": "Interval Run Bastille",
+      "activity": "running_intensive",
+      "area": "Bastille, 11e",
+      "lat": 48.8532,
+      "lng": 2.3692,
+      "price_tier": "mid",
+      "price_eur": 15,
+      "elite": false,
+      "beginner_friendly": false,
+      "sessions": [
+        {
+          "id": "c14-s1",
+          "weekday": "fri",
+          "start": "08:00",
+          "duration_min": 45,
+          "spots_left": 14
+        },
+        {
+          "id": "c14-s2",
+          "weekday": "sat",
+          "start": "15:00",
+          "duration_min": 45,
+          "spots_left": 14
+        }
+      ]
+    },
+    {
+      "id": "c15",
+      "name": "Padel Paris 15",
+      "activity": "padel",
+      "area": "Porte de Versailles, 15e",
+      "lat": 48.8322,
+      "lng": 2.2876,
+      "price_tier": "mid",
+      "price_eur": 22,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c15-s1",
+          "weekday": "thu",
+          "start": "08:00",
+          "duration_min": 90,
+          "spots_left": 4
+        },
+        {
+          "id": "c15-s2",
+          "weekday": "fri",
+          "start": "15:30",
+          "duration_min": 90,
+          "spots_left": 4
+        }
+      ]
+    },
+    {
+      "id": "c16",
+      "name": "Tennis Club des Pins",
+      "activity": "tennis",
+      "area": "Auteuil, 16e",
+      "lat": 48.847,
+      "lng": 2.257,
+      "price_tier": "expensive",
+      "price_eur": 60,
+      "elite": false,
+      "beginner_friendly": true,
+      "notes": "Group lesson with a coach",
+      "sessions": [
+        {
+          "id": "c16-s1",
+          "weekday": "mon",
+          "start": "15:00",
+          "duration_min": 60,
+          "spots_left": 3
+        },
+        {
+          "id": "c16-s2",
+          "weekday": "tue",
+          "start": "10:30",
+          "duration_min": 60,
+          "spots_left": 2
+        }
+      ]
+    },
+    {
+      "id": "c17",
+      "name": "Practice de la Cascade",
+      "activity": "golf",
+      "area": "Bois de Boulogne, 16e",
+      "lat": 48.8625,
+      "lng": 2.249,
+      "price_tier": "expensive",
+      "price_eur": 75,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c17-s1",
+          "weekday": "wed",
+          "start": "10:30",
+          "duration_min": 60,
+          "spots_left": 4
+        },
+        {
+          "id": "c17-s2",
+          "weekday": "fri",
+          "start": "10:00",
+          "duration_min": 90,
+          "spots_left": 4
+        }
+      ]
+    },
+    {
+      "id": "c18",
+      "name": "Salle d'Armes Saint-Germain",
+      "activity": "fencing",
+      "area": "Saint-Germain-des-Pres, 6e",
+      "lat": 48.854,
+      "lng": 2.333,
+      "price_tier": "expensive",
+      "price_eur": 45,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c18-s2",
+          "weekday": "thu",
+          "start": "19:30",
+          "duration_min": 90,
+          "spots_left": 5
+        },
+        {
+          "id": "c18-s1",
+          "weekday": "sun",
+          "start": "18:00",
+          "duration_min": 90,
+          "spots_left": 5
+        }
+      ]
+    },
+    {
+      "id": "c19",
+      "name": "Ecuries de Longchamp",
+      "activity": "horse_riding",
+      "area": "Longchamp, Bois de Boulogne, 16e",
+      "lat": 48.858,
+      "lng": 2.233,
+      "price_tier": "expensive",
+      "price_eur": 80,
+      "elite": false,
+      "beginner_friendly": true,
+      "sessions": [
+        {
+          "id": "c19-s2",
+          "weekday": "mon",
+          "start": "12:00",
+          "duration_min": 60,
+          "spots_left": 3
+        },
+        {
+          "id": "c19-s1",
+          "weekday": "wed",
+          "start": "15:30",
+          "duration_min": 60,
+          "spots_left": 3
+        }
+      ]
+    },
+    {
+      "id": "c20",
+      "name": "Cercle Monceau Reformer Pilates",
+      "activity": "pilates",
+      "area": "Parc Monceau, 8e",
+      "lat": 48.8797,
+      "lng": 2.3091,
+      "price_tier": "expensive",
+      "price_eur": 55,
+      "elite": true,
+      "beginner_friendly": true,
+      "notes": "Elite studio, reformer machines, small groups",
+      "sessions": [
+        {
+          "id": "c20-s1",
+          "weekday": "tue",
+          "start": "19:00",
+          "duration_min": 50,
+          "spots_left": 2
+        },
+        {
+          "id": "c20-s2",
+          "weekday": "fri",
+          "start": "12:30",
+          "duration_min": 50,
+          "spots_left": 3
+        }
+      ]
+    },
+    {
+      "id": "c21",
+      "name": "Aqua Club Trocadero",
+      "activity": "swimming",
+      "area": "Trocadero, 16e",
+      "lat": 48.8625,
+      "lng": 2.2875,
+      "price_tier": "expensive",
+      "price_eur": 70,
+      "elite": true,
+      "beginner_friendly": true,
+      "notes": "Elite club, coached lane sessions and spa",
+      "sessions": [
+        {
+          "id": "c21-s1",
+          "weekday": "tue",
+          "start": "14:30",
+          "duration_min": 45,
+          "spots_left": 4
+        },
+        {
+          "id": "c21-s2",
+          "weekday": "wed",
+          "start": "18:30",
+          "duration_min": 45,
+          "spots_left": 4
+        }
+      ]
+    },
+    {
+      "id": "c22",
+      "name": "Le Cercle Running Club",
+      "activity": "running_moderate",
+      "area": "Champ de Mars, 7e",
+      "lat": 48.8556,
+      "lng": 2.2986,
+      "price_tier": "expensive",
+      "price_eur": 50,
+      "elite": true,
+      "beginner_friendly": true,
+      "notes": "Elite club, private coach, easy-pace groups",
+      "sessions": [
+        {
+          "id": "c22-s2",
+          "weekday": "tue",
+          "start": "17:30",
+          "duration_min": 60,
+          "spots_left": 6
+        },
+        {
+          "id": "c22-s1",
+          "weekday": "thu",
+          "start": "18:00",
+          "duration_min": 50,
+          "spots_left": 6
+        }
+      ]
+    },
+    {
+      "id": "c23",
+      "name": "Maison Tai Chi du Marais",
+      "activity": "tai_chi",
+      "area": "Le Marais, 4e",
+      "lat": 48.8575,
+      "lng": 2.362,
+      "price_tier": "expensive",
+      "price_eur": 45,
+      "elite": true,
+      "beginner_friendly": true,
+      "notes": "Elite private courtyard studio",
+      "sessions": [
+        {
+          "id": "c23-s1",
+          "weekday": "wed",
+          "start": "08:30",
+          "duration_min": 60,
+          "spots_left": 5
+        },
+        {
+          "id": "c23-s2",
+          "weekday": "fri",
+          "start": "18:30",
+          "duration_min": 60,
+          "spots_left": 5
+        }
+      ]
+    }
+  ]
+}
