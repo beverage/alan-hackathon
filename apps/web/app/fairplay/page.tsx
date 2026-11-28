@@ -92,7 +92,7 @@ function Example() {
       </table>
       <p className={s.note}>
         Ranked by steps, {leader.name} wins and a 40% climb doesn&apos;t show. Against your own usual, {pct(WINNING_SHARE)} or more is a
-        winning week, so both of them have one.
+        winning week. With us they both win: nobody has to lose.
       </p>
     </section>
   );
@@ -124,7 +124,7 @@ function Page({ f }: { f: FairPlay }) {
             <div>
               <p className={s.group}>{PLAIN[c.name] ?? c.name}</p>
               <p className={s.caption}>
-                <b>{pct(c.shareOfUsers)} of people</b> · {c.name}
+                <b>{pct(c.shareOfUsers)} of people</b>
               </p>
             </div>
             <Bar value={c.winsGroupOfTen} kind="steps" />
@@ -149,8 +149,13 @@ function Page({ f }: { f: FairPlay }) {
       </div>
 
       <footer className={s.footer}>
-        <span>{f.source}</span>
-        <span>A hackathon prototype with made-up data. Not a product, not medical advice.</span>
+        <p className={s.footnote}>
+          Groups as the dataset names them: {f.clusters.map((c) => `${PLAIN[c.name] ?? c.name} = “${c.name}”`).join(" · ")}
+        </p>
+        <div className={s.footRow}>
+          <span>{f.source}</span>
+          <span>A hackathon prototype with made-up data. Not a product, not medical advice.</span>
+        </div>
       </footer>
     </div>
   );
