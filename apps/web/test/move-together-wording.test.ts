@@ -1,0 +1,154 @@
+// The companion's own words (companion.md, sections 4 and 8): the model words a card once, when the clock reaches it,
+// as a template with blanks; plain code fills them from the card. No name or value reaches the model, a refused
+// wording keeps the fixed text, "talk to a doctor" is never worded, and polls never call the model.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setNow, stubProvider, type ModelRequest, type Provider } from "@base/core";
+import { connect } from "@base/db";
+import { CurrentMoment, type Moment } from "@base/shared";
+import { migrate, seed } from "../../../db/run.ts";
+import { fillTemplate, wordTemplate } from "../src/server/move-together-ai.ts";
+import { setProvider } from "../src/server/model.ts";
+import { cardVars, wordDue, wordedText, type WordingStore } from "../src/server/move-together-wording.ts";
+
+const recording = (answer: string | ((req: ModelRequest) => string)) => {
+  const seen: ModelRequest[] = [];
+  const model: Provider = { name: "recording", generate: async (req) => (seen.push(req), typeof answer === "string" ? answer : answer(req)) };
+  return { seen, model, sent: () => seen.map((r) => `${r.system}\n${r.prompt}`).join("\n") };
+};
+
+const card = (over: Partial<Moment> = {}): Moment => ({
+  id: "mo-1", memberId: "sophie", kind: "slow_start", at: "2026-12-02T12:25:00",
+  text: "A slow start to the week. Marc is going to Pilates at 12:30. Want to go together?",
+  session: { id: "c08-s2@2026-12-02", name: "Pilates Collective République", activity: "Pilates", date: "2026-12-02", start: "12:30" },
+  friendName: "Marc", action: "book", replaces: null,
+  choices: [{ id: "yes", label: "Yes" }, { id: "not_now", label: "Not now" }], feeling: false, words: false, ...over,
+});
+const swap = card({
+  id: "mo-3", kind: "ease_off", friendName: "Léa", action: "swap_gentler",
+  session: { id: "c08-s3@2026-12-04", name: "Pilates Collective République", activity: "Pilates", date: "2026-12-04", start: "17:00" },
+  replaces: { id: "c06-s1@2026-12-03", name: "Parmentier Lane Swim", activity: "Swimming", date: "2026-12-03", start: "14:30", friendName: "Marc" },
+});
+
+describe("cardVars and wordedText", () => {
+  it("take each blank's value from the card itself", () => {
+    expect(cardVars(card())).toEqual({ friend: "Marc", activity: "Pilates", start: "12:30", day: "Wednesday" });
+    expect(cardVars(swap)).toMatchObject({ from: "Thursday's Swimming with Marc", to: "Friday's Pilates with Léa" });
+    expect(cardVars(card({ friendName: null, session: null }))).toEqual({});
+  });
+
+  it("fill the model's template from the card, and keep the stored text when a blank has no value", () => {
+    expect(wordedText(card(), "{friend} is off to {activity} at {start}. Come along?")).toBe("Marc is off to Pilates at 12:30. Come along?");
+    expect(wordedText(card({ friendName: null }), "{friend} is off to {activity}. Come along?")).toBe(card().text);
+    expect(wordedText(card(), null)).toBe(card().text);
+    expect(fillTemplate("{a} and {b}", { a: 1 })).toBeNull();
+  });
+});
+
+describe("wordTemplate", () => {
+  it("sends the blanks' names and the fixed line written with them, never a value", async () => {
+    const r = recording("{friend} is heading to {activity} at {start}. Want to join?");
+    const t = await wordTemplate(r.model, { kind: "slow_start", blanks: Object.keys(cardVars(card())), level: "carry_on" });
+    expect(t).toBe("{friend} is heading to {activity} at {start}. Want to join?");
+    for (const value of ["Marc", "Pilates", "12:30", "Wednesday"]) expect([value, r.sent().includes(value)]).toEqual([value, false]);
+    expect(r.sent()).toContain("{friend} is going to {activity} at {start}"); // the meaning to keep, with blanks
+  });
+
+  it("refuses an unknown blank, a medication or an empty answer; and asks nothing when the fixed line needs a missing blank", async () => {
+    const blanks = ["friend", "activity", "start"];
+    expect(await wordTemplate(recording("{name}, {friend} is going").model, { kind: "slow_start", blanks, level: "carry_on" })).toBeNull();
+    expect(await wordTemplate(recording("Take a painkiller and join {friend}").model, { kind: "slow_start", blanks, level: "carry_on" })).toBeNull();
+    expect(await wordTemplate(recording("  ").model, { kind: "slow_start", blanks, level: "carry_on" })).toBeNull();
+    const r = recording("anything");
+    expect(await wordTemplate(r.model, { kind: "dose_reached", blanks: [], level: "carry_on" })).toBeNull(); // needs {dose}
+    expect(r.seen).toHaveLength(0);
+  });
+});
+
+describe("wordDue: a step of the clock", () => {
+  const store = (cards: Moment[], care: "carry_on" | "ease_off" | "see_doctor" = "carry_on") => {
+    const saved = new Map<string, string>();
+    const s: WordingStore = {
+      toWord: async () => cards.map((c) => ({ memberId: c.memberId, momentId: c.id })),
+      cards: async () => cards,
+      care: async () => care,
+      save: async (_sql, id, w) => void saved.set(id, w),
+    };
+    return { s, saved };
+  };
+  const sql = undefined as never; // the store above never touches it
+
+  it("words each moment that came, once each, in parallel", async () => {
+    const r = recording((req) => (req.system.includes("I can free") ? "Gentler this week? I'll swap {from} for {to}." : "{friend} is at {activity} at {start}. Join?"));
+    const { s, saved } = store([card(), swap]);
+    expect(await wordDue(sql, r.model, s, "2026-12-02T12:00:00", "2026-12-04T09:00:00")).toBe(2);
+    expect(r.seen).toHaveLength(2);
+    expect(saved.get("mo-1")).toBe("{friend} is at {activity} at {start}. Join?");
+    expect(wordedText(swap, saved.get("mo-3")!)).toBe("Gentler this week? I'll swap Thursday's Swimming with Marc for Friday's Pilates with Léa.");
+  });
+
+  it("words nothing at 'talk to a doctor', with the stub provider, or when the clock doesn't move forward", async () => {
+    const r = recording("{friend} is at {activity}. Join?");
+    expect(await wordDue(sql, r.model, store([card()], "see_doctor").s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(0);
+    expect(await wordDue(sql, stubProvider(), store([card()]).s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(0);
+    expect(await wordDue(sql, r.model, store([card()]).s, "2026-12-02T12:30:00", "2026-12-02T12:00:00")).toBe(0);
+    expect(r.seen).toHaveLength(0);
+  });
+
+  it("keeps the fixed text when the model fails", async () => {
+    const down: Provider = { name: "down", generate: async () => Promise.reject(new Error("down")) };
+    const { s, saved } = store([card()]);
+    expect(await wordDue(sql, down, s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(0);
+    expect(saved.size).toBe(0);
+  });
+});
+
+const url = process.env.TEST_DATABASE_URL;
+const schema = `t_wording_${process.pid}`;
+
+describe.skipIf(!url)("through the clock and the moment route, against the database", () => {
+  const db = url ? connect(url, schema) : (undefined as never); // the body runs even when skipped
+  const r = recording("{friend} is heading to {activity} at {start}. Want to join?");
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url;
+    process.env.DB_SCHEMA = schema;
+    await migrate(db, schema);
+    await seed(db);
+    setProvider(r.model);
+  });
+  afterAll(async () => {
+    setProvider(null);
+    setNow(null);
+    await db.unsafe(`drop schema if exists "${schema}" cascade`);
+    await db.end();
+    const { db: pool } = await import("@base/db");
+    await pool().end();
+  });
+
+  const step = async (t: string) => {
+    const { POST } = await import("../app/api/demo/clock/route.ts");
+    await POST(new Request("http://t/api/demo/clock", { method: "POST", body: JSON.stringify({ now: t }) }));
+  };
+  const moment = async () => {
+    const { GET } = await import("../app/api/members/[id]/moment/route.ts");
+    return CurrentMoment.parse(await (await GET(new Request("http://t/x"), { params: Promise.resolve({ id: "sophie" }) })).json()).moment;
+  };
+
+  it("a step words the card that came; every poll then reads the same words with no model call; the reset clears them", async () => {
+    await step("2026-12-02T12:00:00");
+    const before = r.seen.length;
+    await step("2026-12-02T12:25:00");
+    const m = await moment();
+    expect(m?.id).toBe("mo-sophie-1");
+    expect(r.seen.length).toBeGreaterThan(before);
+    expect(m!.text).toBe(`${m!.friendName} is heading to ${m!.session!.activity} at ${m!.session!.start}. Want to join?`);
+    const calls = r.seen.length;
+    for (let i = 0; i < 3; i++) expect((await moment())!.text).toBe(m!.text);
+    await step("2026-12-02T12:25:00"); // the same time again: nothing new to word
+    expect(r.seen.length).toBe(calls);
+    const { POST: reset } = await import("../app/api/demo/reset/route.ts");
+    await reset();
+    const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from private_moment where wording is not null`;
+    expect(n).toBe(0);
+  });
+});

@@ -242,6 +242,9 @@ alter table private_moment add column if not exists replaces_friend_id text refe
 alter table private_moment add column if not exists choices jsonb not null default '[]';
 alter table private_moment add column if not exists feeling boolean not null default false;
 alter table private_moment add column if not exists words boolean not null default false;
+-- The model's wording of the card, with blanks ({friend}, {activity}, {start}…) that plain code fills on read from the
+-- card's own values. Written once when the clock reaches the moment (wordDue); null keeps `text`. The reset clears it.
+alter table private_moment add column if not exists wording text;
 alter table private_moment add column if not exists status text not null default 'open'
   check (status in ('open', 'accepted', 'declined', 'later', 'ignored', 'expired'));
 
