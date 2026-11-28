@@ -103,7 +103,7 @@ describe.skipIf(!url)("move-together memory against Postgres", () => {
   });
   beforeEach(async () => {
     setNow("2026-12-02T12:25:00");
-    for (const t of ["booking", "check_in", "invitation", "private_action", "private_memory"]) await sql`delete from ${sql(t)}`;
+    for (const t of ["booking", "check_in", "invitation", "private_action", "private_memory", "private_answer"]) await sql`delete from ${sql(t)}`;
   });
   afterAll(async () => {
     setNow(null);
