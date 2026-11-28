@@ -1,6 +1,6 @@
 import type { SayResult } from "@base/shared";
 import { expect, it, vi } from "vitest";
-import { playVoiceReply } from "../src/lib/voice-turn.ts";
+import { playVoiceReply, spokenChoice } from "../src/lib/voice-turn.ts";
 
 const reply: SayResult = { message: "A new reply.", level: "carry_on", help: ["Its own help."], actions: [], voiceTicket: "new-ticket" };
 function callbacks() {
@@ -50,4 +50,23 @@ it("discards synthesized audio and delayed errors after interruption", async () 
     expect(work.prepareOutput).not.toHaveBeenCalled();
     expect(work.failed).not.toHaveBeenCalled();
   }
+});
+
+const proposal = [{ id: "yes", label: "Yes" }, { id: "not_this_one", label: "Not this one" }, { id: "not_now", label: "Not now" }];
+const after = [{ id: "loved_it", label: "Loved it" }, { id: "fine", label: "It was fine" }, { id: "not_for_me", label: "Not for me" }];
+it("picks the card choice she names out loud, and none when it is unclear", () => {
+  expect(spokenChoice("Yes, please!", proposal)?.id).toBe("yes");
+  expect(spokenChoice("not now", proposal)?.id).toBe("not_now");
+  expect(spokenChoice("No, not this one.", proposal)?.id).toBe("not_this_one");
+  expect(spokenChoice("fine", after)?.id).toBe("fine");
+  expect(spokenChoice("I loved it but my knee hurt", after)?.id).toBe("loved_it");
+  expect(spokenChoice("yes every week", [{ id: "yes", label: "Yes, every week" }, { id: "not_now", label: "Not now" }])?.id).toBe("yes");
+  expect(spokenChoice("Yeah, go on then", proposal)?.id).toBe("yes");
+  expect(spokenChoice("Okay.", proposal)?.id).toBe("yes");
+  expect(spokenChoice("No thanks", proposal)?.id).toBe("not_now");
+  expect(spokenChoice("sure", after)).toBeNull();
+  expect(spokenChoice("not", proposal)).toBeNull();
+  expect(spokenChoice("yesterday was hard", proposal)).toBeNull();
+  expect(spokenChoice("what time is yoga", proposal)).toBeNull();
+  expect(spokenChoice("", proposal)).toBeNull();
 });
