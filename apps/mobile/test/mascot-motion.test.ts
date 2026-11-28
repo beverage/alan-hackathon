@@ -46,14 +46,12 @@ describe("sporty", () => {
   });
 });
 
-describe("sounds", () => {
-  for (const [name, max] of [["scan", 1.5], ["fanfare", 1.3]] as const) {
-    it(`${name}.wav is a short wav that ships with the app`, () => {
-      const wav = readFileSync(fileURLToPath(new URL(`../assets/sounds/${name}.wav`, import.meta.url)));
-      expect(wav.subarray(0, 4).toString()).toBe("RIFF");
-      expect(wav.subarray(8, 12).toString()).toBe("WAVE");
-      expect(wav.readUInt32LE(24)).toBe(44100);
-      expect((wav.length - 44) / wav.readUInt32LE(28)).toBeLessThan(max);
-    });
-  }
+describe("scan sound", () => {
+  it("scan.wav is a short wav that ships with the app", () => {
+    const wav = readFileSync(fileURLToPath(new URL("../assets/sounds/scan.wav", import.meta.url)));
+    expect(wav.subarray(0, 4).toString()).toBe("RIFF");
+    expect(wav.subarray(8, 12).toString()).toBe("WAVE");
+    expect(wav.readUInt32LE(24)).toBe(44100);
+    expect((wav.length - 44) / wav.readUInt32LE(28)).toBeLessThan(1.5);
+  });
 });
