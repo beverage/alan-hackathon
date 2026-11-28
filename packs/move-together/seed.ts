@@ -4,7 +4,8 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { seedAcceptedOffers } from "../../apps/web/src/server/move-together-private.ts";
+import type { Moment } from "@base/shared";
+import { seedAcceptedOffers, seedBusyBlock, seedMoment } from "../../apps/web/src/server/move-together-private.ts";
 import type { Sql } from "../../db/client.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,12 +32,6 @@ type Timetable = {
 type History = { acceptedOffers: Parameters<typeof seedAcceptedOffers>[1]; checkIns: { memberId: string; sessionId: string; at: string }[] };
 
 type ScriptedBooking = { memberId: string; sessionId: string; createdAt: string; source: "app" | "history" };
-
-type ScriptedMoment = {
-  id: string; memberId: string; kind: string; at: string; text: string; session: { id: string } | null;
-  friendName: string | null; action: string | null; replaces: { id: string; friendName: string | null } | null;
-  choices: { id: string; label: string }[]; feeling: boolean; words: boolean;
-};
 
 /** Made-up people: the screens' names, never a dataset id. */
 export const people = [
@@ -190,16 +185,10 @@ export async function seed(sql: Sql): Promise<void> {
     for (const week of [demoWeek, nextWeek, thirdWeek])
       for (const d of b.days) {
         const date = week[weekdays.indexOf(d)]!;
-        const row = {
+        await seedBusyBlock(sql, {
           id: `busy-${b.member}-${date}-${b.from.replace(":", "")}`,
-          member_id: b.member,
-          starts_at: `${date}T${b.from}:00`,
-          ends_at: `${date}T${b.to}:00`,
-          label: b.label,
-          source: "history",
-        };
-        await sql`insert into private_busy ${sql(row)} on conflict (id) do update set
-          starts_at = excluded.starts_at, ends_at = excluded.ends_at, label = excluded.label`;
+          member_id: b.member, starts_at: `${date}T${b.from}:00`, ends_at: `${date}T${b.to}:00`, label: b.label,
+        });
       }
 
   await seedMomentFixtures(sql, false);
@@ -208,30 +197,16 @@ export async function seed(sql: Sql): Promise<void> {
 
 /** Unit and route tests can opt into the scripted cards to exercise individual responses in isolation. */
 export async function seedMomentFixtures(sql: Sql, scripted: boolean) {
-  const moments = JSON.parse(await readFile(join(here, "fixtures/moments.json"), "utf8")) as { moment: ScriptedMoment }[];
+  const moments = JSON.parse(await readFile(join(here, "fixtures/moments.json"), "utf8")) as { moment: Moment }[];
   const byName = (name: string | null) => (name ? (people.find((p) => p.name === name)?.id ?? null) : null);
   for (const { moment: m } of moments) {
     if (!scripted && m.kind !== "slow_start") continue;
-    const row = {
-      id: m.id,
-      member_id: m.memberId,
-      kind: m.kind,
-      at: m.at,
-      text: m.text,
-      session_id: m.session?.id ?? null,
-      friend_id: byName(m.friendName),
-      action: m.action,
-      replaces_session_id: m.replaces?.id ?? null,
-      replaces_friend_id: byName(m.replaces?.friendName ?? null),
-      choices: sql.json(m.choices),
-      feeling: m.feeling,
-      words: m.words,
-      source: "history",
-    };
-    await sql`insert into private_moment ${sql(row)} on conflict (id) do update set kind = excluded.kind, at = excluded.at,
-      text = excluded.text, session_id = excluded.session_id, friend_id = excluded.friend_id, action = excluded.action,
-      replaces_session_id = excluded.replaces_session_id, replaces_friend_id = excluded.replaces_friend_id,
-      choices = excluded.choices, feeling = excluded.feeling, words = excluded.words`;
+    await seedMoment(sql, m, byName(m.friendName), byName(m.replaces?.friendName ?? null));
   }
+}
 
+/** Add the new fictional history on existing demo installations without reapplying their seed. */
+export async function upgrade(sql: Sql): Promise<void> {
+  const history: History = JSON.parse(await readFile(join(here, "fixtures/history.json"), "utf8"));
+  await seedAcceptedOffers(sql, history.acceptedOffers);
 }

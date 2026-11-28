@@ -228,15 +228,42 @@ export async function writeMoment(sql: Sql, m: Moment, friendId: string | null =
     on conflict (id) do nothing`;
 }
 
+export async function seedBusyBlock(sql: Sql, block: { id: string; member_id: string; starts_at: string; ends_at: string; label: string }) {
+  await sql`insert into private_busy ${sql({ ...block, source: "history" })} on conflict (id) do update set
+    starts_at = excluded.starts_at, ends_at = excluded.ends_at, label = excluded.label where private_busy.source = 'history'`;
+}
+
+export async function seedMoment(sql: Sql, m: Moment, friendId: string | null, replacesFriendId: string | null) {
+  const row = {
+    id: m.id, member_id: m.memberId, kind: m.kind, at: m.at, text: m.text, session_id: m.session?.id ?? null,
+    friend_id: friendId, action: m.action, replaces_session_id: m.replaces?.id ?? null, replaces_friend_id: replacesFriendId,
+    choices: sql.json(m.choices), feeling: m.feeling, words: m.words, source: "history",
+  };
+  await sql`insert into private_moment ${sql(row)} on conflict (id) do update set kind = excluded.kind, at = excluded.at,
+    text = excluded.text, session_id = excluded.session_id, friend_id = excluded.friend_id, action = excluded.action,
+    replaces_session_id = excluded.replaces_session_id, replaces_friend_id = excluded.replaces_friend_id,
+    choices = excluded.choices, feeling = excluded.feeling, words = excluded.words where private_moment.source = 'history'`;
+}
+
 /** Two earlier, explicitly accepted proposals in the made-up demo history. These are inputs to the standing rule. */
 export async function seedAcceptedOffers(sql: Sql, offers: { memberId: string; friendId: string; sessionId: string; at: string }[]) {
   for (const o of offers) {
     const id = `accepted/${o.memberId}/${o.sessionId}`;
-    await sql`insert into private_moment (id, member_id, friend_id, session_id, at, kind, action, text, source)
-      values (${id}, ${o.memberId}, ${o.friendId}, ${o.sessionId}, ${o.at}, 'friend_going', 'book', 'Join this session?', 'history')
-      on conflict (id) do nothing`;
-    await sql`insert into private_answer (id, member_id, moment_id, at, kind, choice, level, source)
-      values (${id}, ${o.memberId}, ${id}, ${o.at}, 'friend_going', 'yes', 'carry_on', 'history') on conflict (id) do nothing`;
+    await sql.begin(async (tx) => {
+      // Older demo databases already have the two fictional check-ins. Leave other installations untouched.
+      const [history] = await tx`select 1 from check_in where session_id = ${o.sessionId} and source = 'history'
+        and member_id in (${o.memberId}, ${o.friendId}) having count(distinct member_id) = 2`;
+      if (!history) return;
+      await tx`insert into private_moment (id, member_id, friend_id, session_id, at, kind, action, text, source)
+        values (${id}, ${o.memberId}, ${o.friendId}, ${o.sessionId}, ${o.at}, 'friend_going', 'book', 'Join this session?', 'history')
+        on conflict (id) do nothing`;
+      await tx`insert into private_answer (id, member_id, moment_id, at, kind, choice, level, source)
+        select m.id, m.member_id, m.id, m.at, m.kind, 'yes', 'carry_on', 'history'
+        from private_moment m where m.id = ${id} and m.source = 'history' and m.member_id = ${o.memberId}
+          and m.friend_id = ${o.friendId} and m.session_id = ${o.sessionId} and m.kind = 'friend_going' and m.action = 'book'
+          and not exists (select 1 from private_answer a where a.moment_id = m.id)
+        on conflict (id) do nothing`;
+    });
   }
 }
 

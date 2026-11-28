@@ -13,11 +13,11 @@ import {
   type NudgeOutput,
   type SessionInstance,
 } from "@base/shared";
-import draftPlanFixture from "@packs/move-together/fixtures/draft-plan.json" with { type: "json" };
-import rankFixture from "@packs/move-together/fixtures/rank-sessions.json" with { type: "json" };
-import feedbackFixture from "@packs/move-together/fixtures/read-feedback.json" with { type: "json" };
-import nudgeFixture from "@packs/move-together/fixtures/nudge.json" with { type: "json" };
-import intentFixture from "@packs/move-together/fixtures/read-intent.json" with { type: "json" };
+import draftPlanFixture from "../../../../packs/move-together/fixtures/draft-plan.json" with { type: "json" };
+import rankFixture from "../../../../packs/move-together/fixtures/rank-sessions.json" with { type: "json" };
+import feedbackFixture from "../../../../packs/move-together/fixtures/read-feedback.json" with { type: "json" };
+import nudgeFixture from "../../../../packs/move-together/fixtures/nudge.json" with { type: "json" };
+import intentFixture from "../../../../packs/move-together/fixtures/read-intent.json" with { type: "json" };
 import { hasCompanionNever, hasHealthWord, momentLine, say } from "./move-together-words.ts";
 
 addStubAnswers({

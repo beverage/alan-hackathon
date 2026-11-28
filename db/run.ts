@@ -27,14 +27,17 @@ export async function migrate(sql: Sql, schema: string): Promise<string[]> {
   return files;
 }
 
+type PackSeed = { seed(sql: Sql): Promise<void>; upgrade?(sql: Sql): Promise<void> };
+
+async function packSeed(): Promise<PackSeed | null> {
+  return pack.seed ? import(pathToFileURL(join(root, pack.seed)).href) : null;
+}
+
 export async function seed(sql: Sql): Promise<void> {
   for (const u of demoUsers) {
     await sql`insert into app_user ${sql(u)} on conflict (id) do update set name = excluded.name, role = excluded.role`;
   }
-  if (pack.seed) {
-    const mod = (await import(pathToFileURL(join(root, pack.seed)).href)) as { seed: (sql: Sql) => Promise<void> };
-    await mod.seed(sql);
-  }
+  await (await packSeed())?.seed(sql);
 }
 
 /**
@@ -44,7 +47,10 @@ export async function seed(sql: Sql): Promise<void> {
 export async function setup(sql: Sql, schema: string): Promise<"seeded" | "kept"> {
   await migrate(sql, schema);
   const users = (await sql`select count(*)::int as n from app_user`)[0]?.n ?? 0;
-  if (users > 0) return "kept";
+  if (users > 0) {
+    await (await packSeed())?.upgrade?.(sql);
+    return "kept";
+  }
   await seed(sql);
   return "seeded";
 }

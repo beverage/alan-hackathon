@@ -27,6 +27,22 @@ COPY --from=build /repo/db ./db
 COPY --from=build /repo/pack.config.ts ./pack.config.ts
 COPY --from=build /repo/packs ./packs
 COPY --from=build /repo/node_modules/postgres ./node_modules/postgres
+# db/cli.ts seeds through the same private store as the app. Node loads its TypeScript source at startup.
+COPY --from=build \
+    /repo/apps/web/src/server/move-together-private.ts \
+    /repo/apps/web/src/server/move-together-delegate.ts \
+    /repo/apps/web/src/server/move-together-friends.ts \
+    /repo/apps/web/src/server/move-together-memory.ts \
+    /repo/apps/web/src/server/move-together-words.ts \
+    /repo/apps/web/src/server/move-together-wording.ts \
+    /repo/apps/web/src/server/move-together-ai.ts \
+    ./apps/web/src/server/
+COPY --from=build /repo/packages/core/src ./packages/core/src
+COPY --from=build /repo/packages/core/package.json ./packages/core/package.json
+COPY --from=build /repo/packages/shared/src ./packages/shared/src
+COPY --from=build /repo/packages/shared/package.json ./packages/shared/package.json
+COPY --from=build /repo/node_modules/zod ./node_modules/zod
+COPY --from=build /repo/node_modules/@base ./node_modules/@base
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
