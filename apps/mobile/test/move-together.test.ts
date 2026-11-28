@@ -1,0 +1,21 @@
+// The wording helpers the Move Together screens share (logic only; screens are checked on the phone).
+import { describe, expect, it } from "vitest";
+import { clock, longDate, names, price } from "../src/lib/move-together.ts";
+
+describe("move together wording", () => {
+  it("names the demo day in full", () => {
+    expect(longDate("2026-12-02T12:25:00")).toBe("Wednesday 2 December");
+    expect(longDate("2026-11-28")).toBe("Saturday 28 November");
+  });
+  it("reads the wall clock", () => expect(clock("2026-12-02T12:27:00")).toBe("12:27"));
+  it("joins names the way a person would", () => {
+    expect(names([])).toBe("");
+    expect(names(["Marc"])).toBe("Marc");
+    expect(names(["Marc", "Léa"])).toBe("Marc and Léa");
+    expect(names(["Marc", "Léa", "Tom"])).toBe("Marc, Léa and Tom");
+  });
+  it("says Free rather than 0 €", () => {
+    expect(price(0)).toBe("Free");
+    expect(price(12)).toBe("12 €");
+  });
+});

@@ -1,4 +1,5 @@
 // What one Move Together screen hands the next: the last booking and the last check-in. Kept in memory only.
+// Also the small wording helpers the screens share (plain code, no locale lookup: times are wall clock).
 import type { BookingCreated, CheckInResult } from "@base/shared";
 
 export const last: { booking: BookingCreated | null; checkIn: CheckInResult | null } = { booking: null, checkIn: null };
@@ -8,3 +9,25 @@ export const NOTICE = "A hackathon prototype with made-up data. Not a product, n
 /** The same words as say("companionLimits") on the server, shown on the companion card. */
 export const COMPANION_LIMITS =
   "The companion never names a condition, never interprets a symptom, never mentions medication and never changes your plan.";
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "2026-12-02" or "2026-12-02T12:25:00" → "Wednesday 2 December". */
+export function longDate(wall: string): string {
+  const [y, m, d] = wall.slice(0, 10).split("-").map(Number) as [number, number, number];
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${WEEKDAYS[weekday]} ${d} ${MONTHS[m - 1]}`;
+}
+
+/** "2026-12-02T12:27:00" → "12:27". */
+export const clock = (wall: string) => wall.slice(11, 16);
+
+/** ["Marc"] → "Marc"; ["Marc", "Léa"] → "Marc and Léa"; three or more → "A, B and C". */
+export function names(list: string[]): string {
+  if (list.length <= 1) return list[0] ?? "";
+  return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+}
+
+/** 0 → "Free", 12 → "12 €". */
+export const price = (eur: number) => (eur === 0 ? "Free" : `${eur} €`);

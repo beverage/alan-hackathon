@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { Text } from "react-native";
 import { loadApiUrl } from "../lib/api.ts";
 import { loadUser } from "../lib/session.ts";
-import { colors } from "../lib/ui.tsx";
+import { colors, theme } from "../lib/ui.tsx";
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
@@ -19,6 +19,7 @@ export default function RootLayout() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.bg },
           headerTintColor: colors.fg,
+          headerShadowVisible: false,
           headerRight: () => (
             <Link href="/settings">
               <Text style={{ color: colors.accent }}>Settings</Text>
@@ -34,9 +35,17 @@ export default function RootLayout() {
         <Stack.Screen name="settings" options={{ title: "Settings", headerRight: () => null }} />
         <Stack.Screen name="home" options={{ title: "Move Together" }} />
         <Stack.Screen name="sessions" options={{ title: "Today" }} />
-        <Stack.Screen name="confirm" options={{ title: "Book" }} />
+        <Stack.Screen name="confirm" options={{ title: "Your session" }} />
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
-        <Stack.Screen name="together" options={{ title: "Checked in" }} />
+        <Stack.Screen
+          name="together"
+          options={{
+            title: "",
+            headerStyle: { backgroundColor: theme.color.primary },
+            headerTintColor: theme.color.onPrimary,
+            headerRight: () => null,
+          }}
+        />
         <Stack.Screen name="companion" options={{ title: "Companion" }} />
         <Stack.Screen name="memory" options={{ title: "What it remembers" }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />
