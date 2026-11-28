@@ -82,7 +82,7 @@ export async function standingMandates(sql: Sql): Promise<({ memberId: string } 
   const rows = await sql<{ member_id: string; pattern_id: string; friend_id: string | null }[]>`
     select member_id, standing_pattern_id as pattern_id, standing_friend_id as friend_id from private_mandate
     where action = 'book' and level = 'auto' and standing_pattern_id is not null`;
-  return rows.map((r) => ({ memberId: r.member_id, patternId: r.pattern_id, friendId: r.friend_id }));
+  return rows.map((r) => ({ memberId: r.member_id, patternId: r.pattern_id, friendId: r.friend_id, weeklyDose: r.weekly_dose }));
 }
 
 /** Sessions the standing booking has already handled for her, whatever came of it: done, refused or undone. So a step
@@ -102,7 +102,7 @@ type MomentRow = {
   choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null; friend_id: string | null;
   s_id: string | null; s_name: string | null; s_activity: string | null; s_date: string | null; s_start: string | null;
   r_id: string | null; r_name: string | null; r_activity: string | null; r_date: string | null; r_start: string | null; r_friend: string | null;
-  answered: boolean;
+  answered: boolean; weekly_dose: number | null;
 };
 
 const toMoment = (r: MomentRow): Moment => ({
@@ -120,11 +120,14 @@ const toMoment = (r: MomentRow): Moment => ({
  *  and the one a yes gives up, read from the sessions, so the card shows what the session is now. */
 async function momentRows(
   sql: Sql, memberId: string, now: string, momentId?: string,
-): Promise<(Moment & { answered: boolean; friendId: string | null })[]> {
+): Promise<(Moment & { answered: boolean; friendId: string | null; weeklyDose: number | null })[]> {
   const rows = await sql<MomentRow[]>`
     select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
       s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
       r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
+      case when m.kind = 'dose_reached' then
+        (select p.weekly_dose from plan p where p.member_id = m.member_id and p.status = 'approved'
+         order by p.approved_at desc nulls last, p.id limit 1) end as weekly_dose,
       exists (select 1 from private_answer a where a.moment_id = m.id and a.member_id = m.member_id and a.at <= ${now}) as answered
     from private_moment m
     left join app_user f on f.id = m.friend_id
@@ -135,11 +138,15 @@ async function momentRows(
     order by m.at`;
   const kept: MomentRow[] = [];
   for (const r of rows) {
+    if (r.kind === "dose_reached") {
+      if (r.weekly_dose !== null) kept.push({ ...r, text: momentLine("dose_reached", { dose: r.weekly_dose }) });
+      continue;
+    }
     if (r.kind !== "slow_start") { kept.push(r); continue; }
     const card = await slowStartCard(sql, memberId, r);
     if (card) kept.push(card);
   }
-  return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id }));
+  return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose }));
 }
 
 /** A slow_start card follows her data (decision 2026-11-28-1331). With no snapshot by that day, the scripted card
@@ -219,10 +226,15 @@ export const wordingStore: WordingStore = {
   care: (sql, memberId, to) => latestCare(sql, memberId, to),
   names: async (sql) =>
     (await sql<{ name: string }[]>`select u.name from member m join app_user u on u.id = m.id`).map((r) => r.name),
-  save: async (sql, momentId, wording) => {
-    // Only the first wording counts: a second step that overlaps this one words nothing over it.
-    await sql`update private_moment set wording = ${wording} where id = ${momentId} and wording is null`;
-  },
+  wordOnce: (sql, momentId, generate) => sql.begin(async (tx) => {
+    // Wait for an overlapping step before publishing its clock, and reuse the winner's wording.
+    const [card] = await tx`select wording from private_moment where id = ${momentId} for update`;
+    if (!card || card.wording !== null) return false;
+    const wording = await generate();
+    if (!wording) return false;
+    await tx`update private_moment set wording = ${wording} where id = ${momentId}`;
+    return true;
+  }),
 };
 
 /** Keeps her answer as she gave it, with the care level plain code read from it. Every answer is kept, a second one to

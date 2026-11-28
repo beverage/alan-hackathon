@@ -149,6 +149,7 @@ export async function wordTemplate(
   });
   const text = answer.value.trim();
   if (answer.source === "fallback" || !text) return null;
+  if (input.kind === "dose_reached" && !text.includes("{dose}")) return null;
   if (blanksIn(text).some((b) => !allowed.includes(b)) || hasCompanionNever(text)) return null;
   if (/^\W*(?:(?:hey|hi|hello|dear)\W+)?\{friend\}\s*[,!:]/i.test(text)) return null; // greets the friend, not her
   if (meaning.includes("?") && !text.includes("?")) return null; // her answer buttons need the question kept
