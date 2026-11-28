@@ -79,6 +79,9 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
     await look("2026-12-03T09:00:00");
     await look("2026-12-04T17:50:00");
     await look("2026-12-08T09:00:00");
+    // Step 4: she agrees to the standing booking. Left unanswered too, it and Thursday's ignored walk would be two
+    // ignored proposals in a row, and the companion would be silent until the 15th (section 12, backing off).
+    await answer("2026-12-08T09:01:00", { momentId: "mo-sophie-5", choice: "yes" });
     await look("2026-12-14T09:00:00");
     expect(seen).toEqual([
       ["2026-12-02T12:25:00", "slow_start", "carry_on"],
