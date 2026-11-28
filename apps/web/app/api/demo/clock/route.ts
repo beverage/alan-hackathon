@@ -29,9 +29,13 @@ export async function POST(req: Request) {
     return ok(DemoClock, { now: now() });
   }
   const from = now();
+  // The companion's words for the moments that come in this step (ai lane), before the clock moves: a poll then never
+  // shows a card's fixed text and, seconds later, the model's. A wording failure keeps the fixed text, never the step.
+  const word = (to: string) => wordDue(db(), provider(), wordingStore, from, to).catch(() => 0);
+  if (input.now !== null) await word(input.now);
   await saveClock(db(), input.now);
+  if (input.now === null) await word(now()); // back to DEMO_NOW or the wall clock: known only once it is set
   await dueStanding(db(), from, now());
-  await wordDue(db(), provider(), wordingStore, from, now()); // the companion's words for the moments that came (ai lane)
   await saveStreaks(db()); // the week may have turned
   return ok(DemoClock, { now: now() });
 }

@@ -143,6 +143,7 @@ export async function wordTemplate(
   if (answer.source === "fallback" || !text) return null;
   if (blanksIn(text).some((b) => !allowed.includes(b)) || hasCompanionNever(text)) return null;
   if (/^\W*(?:(?:hey|hi|hello|dear)\W+)?\{friend\}\s*[,!:]/i.test(text)) return null; // greets the friend, not her
+  if (meaning.includes("?") && !text.includes("?")) return null; // her answer buttons need the question kept
   return text;
 }
 
@@ -153,7 +154,9 @@ export function fillTemplate(template: string, vars: Record<string, string | num
   return missing ? null : text;
 }
 
-/** wordTemplate, filled at once; the fixed line when the model's wording is refused. */
+/** wordTemplate, filled at once; the fixed line when the model's wording is refused. For a caller that words a line
+ *  and shows it straight away, with no card to store it on (the tests use it to check what reaches the model). The
+ *  companion's cards go through wordDue (move-together-wording.ts), which stores the template instead. */
 export async function wordMoment(
   model: Provider,
   input: { kind: MomentKind; vars: Record<string, string | number>; level: "carry_on" | "ease_off" },

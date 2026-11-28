@@ -205,8 +205,11 @@ export const wordingStore: WordingStore = {
     where at > ${from} and at <= ${to} and wording is null order by at`,
   cards: (sql, memberId, to) => momentRows(sql, memberId, to),
   care: (sql, memberId, to) => latestCare(sql, memberId, to),
+  names: async (sql) =>
+    (await sql<{ name: string }[]>`select u.name from member m join app_user u on u.id = m.id`).map((r) => r.name),
   save: async (sql, momentId, wording) => {
-    await sql`update private_moment set wording = ${wording} where id = ${momentId}`;
+    // Only the first wording counts: a second step that overlaps this one words nothing over it.
+    await sql`update private_moment set wording = ${wording} where id = ${momentId} and wording is null`;
   },
 };
 

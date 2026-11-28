@@ -57,6 +57,16 @@ describe("meaningOf: the card's own text, values taken out", () => {
 
   it("gives up when a name would stay in it, so no name reaches the model", () => {
     expect(meaningOf(swap, cardVars(swap))).toBeNull(); // "swim with Marc" isn't one of its values
+    // Any member's name counts, not only the card's friends: here a card with no friend that names Sophie.
+    const own = card({ friendName: null, text: "Sophie, Pilates at 12:30 is still on?" });
+    expect(meaningOf(own, cardVars(own), ["Sophie Martin", "Marc"])).toBeNull();
+    expect(meaningOf(own, cardVars(own), ["Marc"])).toBe("Sophie, {activity} at {start} is still on?");
+  });
+
+  it("takes values out as whole words only", () => {
+    const al = card({ friendName: "Al", text: "Also, Al is going to Running club. Join?",
+      session: { id: "s@2026-12-02", name: "Run club", activity: "Run", date: "2026-12-02", start: "18:00" } });
+    expect(meaningOf(al, cardVars(al))).toBe("Also, {friend} is going to Running club. Join?");
   });
 });
 
@@ -91,6 +101,12 @@ describe("wordTemplate", () => {
     expect(await wordTemplate(recording("Hi {friend}! How was {activity}?").model, withFriend)).toBeNull();
     expect(await wordTemplate(recording("How was {activity} with {friend}?").model, withFriend)).toBe("How was {activity} with {friend}?");
   });
+
+  it("refuses a wording that drops the question her buttons answer", async () => {
+    const ask = { kind: "friend_going" as const, blanks: ["friend", "activity"], level: "carry_on" as const, meaning: "{friend} is going to {activity}. Join?" };
+    expect(await wordTemplate(recording("{friend} is off to {activity} today.").model, ask)).toBeNull();
+    expect(await wordTemplate(recording("{friend} is off to {activity}. Coming?").model, ask)).toBe("{friend} is off to {activity}. Coming?");
+  });
 });
 
 describe("wordDue: a step of the clock", () => {
@@ -100,6 +116,7 @@ describe("wordDue: a step of the clock", () => {
       toWord: async () => cards.map((c) => ({ memberId: c.memberId, momentId: c.id })),
       cards: async () => cards,
       care: async () => care,
+      names: async () => ["Sophie", "Marc", "Léa"],
       save: async (_sql, id, w) => void saved.set(id, w),
     };
     return { s, saved };
@@ -121,6 +138,22 @@ describe("wordDue: a step of the clock", () => {
     expect(await wordDue(sql, stubProvider(), store([card()]).s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(0);
     expect(await wordDue(sql, r.model, store([card()]).s, "2026-12-02T12:30:00", "2026-12-02T12:00:00")).toBe(0);
     expect(r.seen).toHaveLength(0);
+  });
+
+  it("never words a card whose yes changes the mandate (the standing offer)", async () => {
+    const r = recording("{friend} is at {activity} at {start}. Want to come?");
+    const offer = card({ id: "mo-5", kind: "standing_offer", text: "Shall I just book Wednesday Pilates with Marc every week from now on? You can undo each one." });
+    const { s, saved } = store([offer, card()]);
+    expect(await wordDue(sql, r.model, s, "2026-12-02T12:00:00", "2026-12-08T09:00:00")).toBe(1);
+    expect([...saved.keys()]).toEqual(["mo-1"]);
+  });
+
+  it("a failing store or model for one card never fails the step", async () => {
+    const r = recording("{friend} is at {activity} at {start}. Join?");
+    const { s } = store([card(), card({ id: "mo-2" })]);
+    let first = true;
+    s.save = async () => { if (first) { first = false; throw new Error("db down"); } };
+    expect(await wordDue(sql, r.model, s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(1);
   });
 
   it("keeps the fixed text when the model fails", async () => {
@@ -175,6 +208,9 @@ describe.skipIf(!url)("through the clock and the moment route, against the datab
     for (let i = 0; i < 3; i++) expect((await moment())!.text).toBe(m!.text);
     await step("2026-12-02T12:25:00"); // the same time again: nothing new to word
     expect(r.seen.length).toBe(calls);
+    const { wordingStore } = await import("../src/server/move-together-private.ts");
+    await wordingStore.save(db, "mo-sophie-1", "A second wording that came too late. Join?"); // an overlapping step
+    expect((await moment())!.text).toBe(m!.text);
     const { POST: reset } = await import("../app/api/demo/reset/route.ts");
     await reset();
     const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from private_moment where wording is not null`;
