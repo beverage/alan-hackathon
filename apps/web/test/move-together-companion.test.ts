@@ -7,7 +7,7 @@ import { connect } from "@base/db";
 import { CurrentMoment, Moment, type DelegateAction, type MomentKind } from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import {
-  addHours, isNight, moments, type CompanionMember, type DueMoment, type HerAnswer,
+  isNight, moments, type CompanionMember, type DueMoment, type HerAnswer,
 } from "../src/server/move-together-companion.ts";
 import type { Weights } from "../src/server/move-together-memory.ts";
 import fixture from "@packs/move-together/fixtures/moments.json" with { type: "json" };
@@ -91,7 +91,7 @@ describe("moments(member, now): one unprompted a day, none once answered", () =>
   });
 });
 
-describe("moments(member, now): backing off, companion.md section 12", () => {
+describe("moments(member, now): backing off through backOff(), companion.md section 12", () => {
   const day = [
     card("u1", "slow_start", "2026-12-02T10:00:00"),
     card("f1", "afterwards", "2026-12-02T11:00:00"),
@@ -99,9 +99,12 @@ describe("moments(member, now): backing off, companion.md section 12", () => {
     card("u4", "friend_going", "2026-12-04T11:00:00"),
   ];
 
-  it("after one 'not this one', nothing new before the next day", () => {
+  it("after one 'not this one', no new proposal before the next day; a follow-up still comes", () => {
     const no = [ans("u1", "not_this_one", "2026-12-02T10:05:00")];
-    expect(moments(her(day, no), "2026-12-02T11:00:00")).toBeNull();
+    const withLater = [...day, card("u2", "week_at_risk", "2026-12-02T15:00:00")];
+    expect(moments(her(withLater, no), "2026-12-02T10:30:00")).toBeNull();
+    expect(moments(her(day, no), "2026-12-02T11:00:00")?.id).toBe("f1");
+    expect(moments(her(withLater, [...no, ans("f1", "fine", "2026-12-02T11:05:00")]), "2026-12-02T15:00:00")).toBeNull();
     expect(moments(her(day, no), "2026-12-03T10:00:00")?.id).toBe("u3");
   });
 
@@ -130,15 +133,15 @@ describe("moments(member, now): backing off, companion.md section 12", () => {
     card("p1", "slow_start", "2026-12-02T10:00:00"),
     card("p2", "friend_going", "2026-12-03T10:00:00"),
     card("p3", "friend_going", "2026-12-04T10:00:00"),
-    card("p4", "friend_going", "2026-12-10T10:00:00"),
-    card("p5", "friend_going", "2026-12-11T10:00:00"),
+    card("p4", "friend_going", "2026-12-10T09:00:00"),
+    card("p5", "friend_going", "2026-12-10T10:00:00"),
   ];
 
-  it("after two ignored proposals in a row, silent for seven days", () => {
-    expect(moments(her(week), "2026-12-03T10:00:00")?.id).toBe("p2");
-    expect(moments(her(week), "2026-12-04T10:00:00")).toBeNull();
-    expect(moments(her(week), "2026-12-10T10:00:00")).toBeNull();
-    expect(moments(her(week), "2026-12-11T10:00:00")?.id).toBe("p5");
+  it("after two proposals left unanswered past their day, silent for seven days from the second", () => {
+    expect(moments(her(week), "2026-12-03T10:00:00")?.id).toBe("p2"); // p1 ignored: only one
+    expect(moments(her(week), "2026-12-04T10:00:00")).toBeNull(); // p1 and p2 ignored
+    expect(moments(her(week), "2026-12-10T09:00:00")).toBeNull();
+    expect(moments(her(week), "2026-12-10T10:00:00")?.id).toBe("p5");
   });
 
   it("an answer in between breaks the run, and a stub run without her history never counts ignores", () => {
@@ -146,8 +149,9 @@ describe("moments(member, now): backing off, companion.md section 12", () => {
     expect(moments(her(week, null), "2026-12-04T10:00:00")?.id).toBe("p3");
   });
 
-  it("adds hours on the wall clock, across midnight", () => {
-    expect(addHours("2026-12-02T22:30:00", 3)).toBe("2026-12-03T01:30:00");
+  it("a card that is not a proposal, left unanswered, is never counted as ignored", () => {
+    const quiet = [card("f1", "afterwards", "2026-12-02T11:00:00"), card("f2", "afterwards", "2026-12-03T11:00:00"), ...week.slice(2)];
+    expect(moments(her(quiet), "2026-12-04T10:00:00")?.id).toBe("p3");
   });
 });
 
@@ -228,12 +232,12 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
     await admin`update member set incognito = false where id = 'sophie'`;
   });
 
-  it("after 'not this one', stops showing it and says nothing new before the next day", async () => {
+  it("after 'not this one', stops showing it; follow-ups still come, and the next proposal the day after", async () => {
     expect((await answer("2026-12-02T12:27:00", { momentId: "mo-sophie-1", choice: "not_this_one" })).status).toBe(201);
     expect(await admin`select moment_id, choice from private_answer where member_id = 'sophie'`)
       .toEqual([{ moment_id: "mo-sophie-1", choice: "not_this_one" }]);
     expect((await get("2026-12-02T12:30:00")).moment).toBeNull();
-    expect((await get("2026-12-02T13:45:00")).moment).toBeNull();
+    expect((await get("2026-12-02T13:45:00")).moment?.kind).toBe("afterwards");
     expect((await get("2026-12-03T09:00:00")).moment?.kind).toBe("friend_going");
   });
 
@@ -248,7 +252,7 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
     await admin`insert into private_memory (id, member_id, kind, key, text, weight, at)
       values ('mem-test-lea', 'sophie', 'friend', 'lea', '', -0.3, '2026-12-02T18:00:00')`;
     expect((await get("2026-12-03T09:00:00")).moment).toBeNull();
-    expect((await get("2026-12-02T17:00:00")).moment).toBeNull(); // Wednesday is still quiet after "not this one"
+    expect((await get("2026-12-02T17:00:00")).moment?.kind).toBe("ease_off"); // memory only judges friend_going
     await admin`delete from private_memory where id = 'mem-test-lea'`;
     expect((await get("2026-12-03T09:00:00")).moment?.kind).toBe("friend_going");
   });

@@ -1,10 +1,12 @@
-// The companion's moment engine (packs/move-together/companion.md, sections 4 and 12): plain code decides whether
-// there is a moment and which one, and how it backs off after her answers. No model call here. moments() touches no
-// database: the caller reads her moments and answers from the private store (move-together-private.ts) and passes
-// them in, so it stays a pure function of her data and the clock. The memory weights are move-together-memory.ts
-// (section 13); moments() only reads them. Owner: the ai lane (cards/ai.md). Only the member's own routes may import it.
+// The companion's moment engine (packs/move-together/companion.md, sections 4, 12 and 13): plain code decides whether
+// there is a moment and which one. No model call here. moments() touches no database: the caller reads her moments,
+// answers and memory from the private store (move-together-private.ts) and passes them in, so it stays a pure
+// function of her data and the clock. Backing off is Alex's backOff() (move-together-backoff.ts), asked before each
+// card; the memory weights are move-together-memory.ts, only read here. Owner: the ai lane (cards/ai.md).
+// Only the member's own routes may import it.
 import type { Sql } from "@base/db";
 import type { Answer, Member, Moment, MomentKind } from "@base/shared";
+import { backOff, type Proposal } from "./move-together-backoff.ts";
 import { KEEP_OUT, type Weights } from "./move-together-memory.ts";
 
 /** Her incognito switch, from the member row (server data, not the private store). False when she is unknown. */
@@ -13,21 +15,14 @@ export async function readIncognito(sql: Sql, memberId: string): Promise<boolean
   return m?.incognito ?? false;
 }
 
-// ── Moments ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** Quiet hours (*proposed*): the companion says nothing unprompted from 21:00 until 08:00. */
 export const NIGHT_FROM = "21:00";
 export const DAY_FROM = "08:00";
 
 /** Moments that follow something she just did (a session, an answer), so they do not count against the budget of
- *  one unprompted message a day and still come while she is easing off (*proposed*). Every other kind is the
- *  companion speaking first. */
+ *  one unprompted message a day and still come while backOff() holds new proposals back (*proposed*). Every other
+ *  kind is the companion speaking first. */
 export const FOLLOW_UPS: ReadonlySet<MomentKind> = new Set<MomentKind>(["afterwards", "ease_off"]);
-
-/** Backing off (companion.md, section 12). */
-export const NOT_NOW_BACK_AFTER_HOURS = 3;
-export const UNWELL_QUIET_DAYS = 2;
-export const IGNORED_QUIET_DAYS = 7;
 
 export type HerAnswer = Pick<Answer, "momentId" | "choice" | "feeling" | "at">;
 /** A moment with the id of the friend it names, which memory's friend weights are keyed by. Never sent out. */
@@ -36,12 +31,18 @@ export type DueMoment = Moment & { friendId?: string | null };
 /** What moments() needs to know about her: who she is, whether incognito is on, the moments plain code's triggers
  *  have produced for her, every answer she gave, and what the companion remembers (recall()'s weights), from the
  *  private store. `answers: null` means there is no private store (a stub run): her history is unknown, so nothing
- *  counts as ignored. No `weights` means no memory yet, which keeps nothing out. */
+ *  counts as answered or ignored. No `weights` means no memory yet, which keeps nothing out. */
 export type CompanionMember = Pick<Member, "id" | "incognito"> & {
   due: readonly DueMoment[];
   answers: readonly HerAnswer[] | null;
   weights?: Weights | null;
 };
+
+/** True from NIGHT_FROM until DAY_FROM. `now` is wall clock, "YYYY-MM-DDTHH:mm:ss". */
+export function isNight(now: string): boolean {
+  const hhmm = now.slice(11, 16);
+  return hhmm >= NIGHT_FROM || hhmm < DAY_FROM;
+}
 
 /** Memory's say over a moment (companion.md, section 13, "In moments()"): `friend_going` only for a friend at 0 or
  *  above and an hour above KEEP_OUT (−0.5). Other kinds, and a moment with no friend or no session, pass on that part. */
@@ -52,84 +53,63 @@ export function memoryLets(m: DueMoment, w: Weights | null | undefined): boolean
   return friendOk && hourOk;
 }
 
-/** True from NIGHT_FROM until DAY_FROM. `now` is wall clock, "YYYY-MM-DDTHH:mm:ss". */
-export function isNight(now: string): boolean {
-  const hhmm = now.slice(11, 16);
-  return hhmm >= NIGHT_FROM || hhmm < DAY_FROM;
-}
-
-/** Wall clock plus some hours, still wall clock (no time zone: the arithmetic is done as if in UTC). */
-export function addHours(wall: string, hours: number): string {
-  return new Date(Date.parse(`${wall}Z`) + hours * 3_600_000).toISOString().slice(0, 19);
-}
-
 const day = (wall: string) => wall.slice(0, 10);
-const unprompted = (m: Moment) => !FOLLOW_UPS.has(m.kind);
-const isUnwell = (a: HerAnswer) => a.choice === "not_feeling_well" || (a.feeling !== null && a.feeling <= 4);
+const plusHours = (wall: string, hours: number) => new Date(Date.parse(`${wall}Z`) + hours * 3_600_000).toISOString().slice(0, 19);
+const STATUS: Record<string, Proposal["status"]> = { yes: "accepted", not_this_one: "declined", not_now: "later" };
 
-type Replay = { shown: Moment[]; silentUntil: string; unwellUntil: string };
-
-/** Replays her moments and answers up to `now`, in time order, and tells which moments were shown. A moment is shown
- *  at its own time unless: it came at night; she is silent after two ignored proposals; it is unprompted while she
- *  eases off; she said "not this one" earlier that day; memory keeps it out; or it is unprompted and the day's one
- *  has already come. A shown proposal (a moment whose yes acts) that a newer shown moment replaces before she
- *  answered was ignored. Memory is what she has at `now`: a weight learnt today also keeps an older card out. */
-function replay(member: CompanionMember, now: string): Replay {
-  const mine = member.due.filter((m) => m.memberId === member.id && m.at <= now);
-  const ids = new Set(mine.map((m) => m.id));
-  const answers = (member.answers ?? []).filter((a) => ids.has(a.momentId) && a.at <= now);
-  type Event = { at: string; m?: DueMoment; a?: HerAnswer };
-  const events: Event[] = [...mine.map((m) => ({ at: m.at, m })), ...answers.map((a) => ({ at: a.at, a }))];
-  // in time order; at the same time the moment comes before an answer to it
-  events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.m ? -1 : y.m ? 1 : 0));
-
-  const r: Replay = { shown: [], silentUntil: "", unwellUntil: "" };
-  const answered = new Set<string>();
-  let declinedOn = "";
-  let budgetDay = "";
-  let pending: Moment | null = null; // the last shown proposal
-  let ignored = 0; // proposals ignored in a row
-  for (const e of events) {
-    if (e.a) {
-      answered.add(e.a.momentId);
-      ignored = 0;
-      if (e.a.choice === "not_this_one") declinedOn = day(e.a.at);
-      if (isUnwell(e.a)) r.unwellUntil = addHours(e.a.at, 24 * UNWELL_QUIET_DAYS);
+/** The history backOff() reads at `t`: each card she was shown, with her first answer by `t`. Any other answer
+ *  ("loved it", "fine", a reason) counts as taken up. Unanswered once its day is over: a proposal (a card whose yes
+ *  acts) was ignored, any other card expired. A second answer after "not now" is the card shown again (`repeatOf`),
+ *  so it never comes back a third time. */
+function history(shown: readonly DueMoment[], answers: readonly HerAnswer[] | null, t: string): Proposal[] {
+  const out: Proposal[] = [];
+  for (const m of shown) {
+    const hers = (answers ?? []).filter((a) => a.momentId === m.id && a.at <= t);
+    const base = { kind: m.kind, activity: m.session?.activity ?? null, start: m.session?.start ?? null };
+    const lapsed = answers !== null && day(m.at) < day(t);
+    const [first, again] = hers;
+    if (!first) {
+      out.push({ ...base, id: m.id, at: m.at, status: lapsed ? (m.action ? "ignored" : "expired") : "open", choice: null, feeling: null, answeredAt: null });
       continue;
     }
-    const m = e.m!;
-    const blocked =
-      isNight(m.at) || m.at < r.silentUntil || declinedOn === day(m.at) || !memoryLets(m, member.weights) ||
-      (unprompted(m) && (m.at < r.unwellUntil || budgetDay === day(m.at)));
-    if (blocked) continue;
-    if (member.answers && pending && !answered.has(pending.id) && ++ignored >= 2) {
-      r.silentUntil = addHours(m.at, 24 * IGNORED_QUIET_DAYS);
-      ignored = 0;
-      pending = null;
-      continue; // this one is the first the silence keeps back
+    out.push({ ...base, id: m.id, at: m.at, status: STATUS[first.choice] ?? "accepted", choice: first.choice, feeling: first.feeling, answeredAt: first.at });
+    if (first.choice === "not_now" && again) {
+      out.push({
+        ...base, id: `${m.id}#again`, at: plusHours(first.at, 3), repeatOf: m.id,
+        status: STATUS[again.choice] ?? "accepted", choice: again.choice, feeling: again.feeling, answeredAt: again.at,
+      });
     }
-    r.shown.push(m);
-    if (unprompted(m)) budgetDay = day(m.at);
-    pending = m.action !== null ? m : null;
   }
-  return r;
+  return out;
 }
 
-/** At most one moment: none at night, none in incognito. Otherwise the latest moment shown today, so stepping the
- *  demo clock is what makes the companion speak, and only while she has not answered it. One unprompted a day;
- *  follow-ups still come. Backing off, as companion.md section 12 has it: after "not this one", nothing new before
- *  the next day; after "not now", the same moment may come back once, not before three hours; after "not feeling
- *  well" or a feeling of 4 or lower, only follow-ups for two days; after two ignored proposals in a row, silent for
- *  seven days. Nothing carries over from an earlier day, and another member's moments are ignored. */
+/** At most one moment: none at night, none in incognito, none while backOff() says she is silent. Otherwise the
+ *  latest card shown today, and only while she has not answered it, or while "not now" lets it come back once.
+ *  A card is shown at its own time unless it came at night, memory keeps it out, or it is unprompted and either the
+ *  day's one has already come or backOff() holds new proposals back. Nothing carries over from an earlier day, and
+ *  another member's moments are ignored. Memory is what she has at `now`. */
 export function moments(member: CompanionMember, now: string): Moment | null {
   if (member.incognito || isNight(now)) return null;
-  const r = replay(member, now);
-  if (now < r.silentUntil) return null;
-  const latest = r.shown.filter((m) => day(m.at) === day(now)).at(-1);
-  if (!latest || (unprompted(latest) && now < r.unwellUntil)) return null;
-  const hers = (member.answers ?? []).filter((a) => a.momentId === latest.id && a.at <= now);
-  if (hers.length === 0) return latest;
-  const [only] = hers;
-  const backOnce = hers.length === 1 && only!.choice === "not_now" && now >= addHours(only!.at, NOT_NOW_BACK_AFTER_HOURS);
-  return backOnce ? latest : null;
+  const mine = member.due
+    .filter((m) => m.memberId === member.id && m.at <= now)
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+
+  const shown: DueMoment[] = [];
+  let budgetDay = "";
+  for (const m of mine) {
+    if (isNight(m.at) || !memoryLets(m, member.weights)) continue;
+    const held = backOff(history(shown, member.answers, m.at), m.at);
+    const unprompted = !FOLLOW_UPS.has(m.kind);
+    if (held.silent || (unprompted && (held.quietUntil !== null || budgetDay === day(m.at)))) continue;
+    shown.push(m);
+    if (unprompted) budgetDay = day(m.at);
+  }
+
+  const held = backOff(history(shown, member.answers, now), now);
+  if (held.silent) return null;
+  const latest = shown.filter((m) => day(m.at) === day(now)).at(-1);
+  if (!latest) return null;
+  const answered = (member.answers ?? []).some((a) => a.momentId === latest.id && a.at <= now);
+  if (!answered) return latest;
+  return held.again?.id === latest.id && now >= held.again.from ? latest : null;
 }
