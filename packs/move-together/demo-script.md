@@ -17,7 +17,7 @@ The big screen shows the landing-page QR, one lane each for Sophie, Marc and Lé
 
 ## The beats
 
-The clock column is what "Next step" moves to. *Live* means a presenter does it on a phone at that moment; *scripted* means a seeded row appears when the clock reaches it.
+Use the desk to advance to each time. The friends’ initial bookings are seeded. Check-ins, answers and pauses during the rehearsal determine which cards appear.
 
 ### Week 1: a slow start (30 November to 6 December)
 
@@ -26,7 +26,7 @@ The clock column is what "Next step" moves to. *Live* means a presenter does it 
 | 1 | Wed 2 Dec 12:25 | Her Monday and Tuesday were well under her usual, from her own watch data. The toy has a dot: "A slow start to the week. Marc is going to Pilates at 12:30. Want to go together?" The pairing is picked in plain code (`slowStartPick()`): Marc's booking (seeded), her plan, her calendar, her memory. Léa is booked on the same Pilates in her history; the card names Marc because her memory says she likes going with him, and it names one friend. She taps yes. The companion books it and tells Marc | Sophie, live | Wearable signal, the pick, the moment engine, the toy, `book` and `tell_friend` through `act()`, her calendar left 12:30 free |
 | 2 | Wed 12:30 | Sophie and Marc check in together: Marc scans her QR. The screen chimes: "Sophie and Marc showed up together · week 3", 12 Berries (10 × their ×1.2). Léa is in the class too; she doesn't scan, so the room follows one pair, and her week with Sophie comes on Friday | Sophie and Marc, live | Check-in, pair streaks, Berries (10 × the highest multiplier among the friends there) |
 | 3 | Wed 13:45 | "How did it go?" She holds to talk: loved it, back a bit stiff. Ease off: the companion offers to free Thursday's swim with Marc and book Friday's 17:00 Pilates with Léa instead. Yes: Thursday freed, Marc told she can't make it, Friday booked, Léa told. It skipped the 14:00 yoga because of her team meeting | Sophie, live | Voice, `readFeedback`, `careLevel()` at ease off, `release_spot`, `swap_gentler`, the calendar filter |
-| 4 | Thu 3 Dec 09:00, then Fri 17:00 and 17:50 | Thursday: "Léa is walking at Montsouris on Saturday at 10:00. Join her?" Yes: booked, Léa told. Friday 17:00: Sophie and Léa check in together. At 17:50 her weekly dose is done: "With Saturday's walk, that's your 3 sessions this week. Rest counts too", and nothing more is proposed | Sophie and Léa, live | `friend_going`, a second pair streak, `dose_reached`, Berries capped at the dose |
+| 4 | Thu 3 Dec 09:00, Fri 17:00, then Sat 10:00 and 10:45 | Thursday: "Léa is walking at Montsouris on Saturday at 10:00. Join her?" Yes: booked, Léa told. Friday 17:00: Sophie and Léa check in together. Saturday at 10:00, Sophie checks in to the walk. Advance to 10:45, when her third attended session finishes. Mo acknowledges the completed week and leaves room for rest | Sophie and Léa, live | `friend_going`, a second pair streak, `dose_reached`, Berries capped at the dose |
 
 ### Week 2: it becomes a habit (7 to 13 December)
 
@@ -75,7 +75,7 @@ Checked against `main` after #72, and against the deployed database on 28 Novemb
 - **The cast's snapshot is in the deployed database**, one per member per demo Wednesday, with the history (bookings, check-ins, streaks, Berries) behind it. Sophie's Wednesday 2 December snapshot says `slow_week` is detected, and the pick finds Marc: beat 1 holds.
 - **The friends' side of each booking.** The history books Léa on Friday's 17:00 Pilates and Saturday's 10:00 Montsouris walk, and Marc on Wednesday 9 December, so no check-in hangs on a tap.
 - **The streaks add up.** Sophie and Marc start the demo at 2 weeks, so beat 2 is week 3 and beat 8 week 4.
-- **PR 65 is merged**: every moment in the script is scripted.
+- Clock steps derive cards from the rehearsal’s database events. Skipping a check-in also skips its attendance follow-up.
 - **The deployed database is at `main`** (28 November, with #75): migrated, seeded and reset, and the import untouched. The sessions for 14 to 20 December are in (beats 9 to 12), Sophie's Thursday swim with Marc is back (beat 3 frees it), and the leftover booking on Wednesday's 14:00 yoga is gone. After the reset, the deployed app gives the slow-start card naming Marc at Wednesday 12:25.
 - **Mandate changes are kept** (beat 6). `PATCH mandate` now writes to the private store.
 - **Standing bookings happen on their own** (beat 7). When the clock moves, `POST /api/demo/clock` makes them (`dueStanding`) and works the streaks out again.
