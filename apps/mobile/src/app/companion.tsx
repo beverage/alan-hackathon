@@ -81,6 +81,7 @@ export default function Companion() {
         <Button title="Back home" variant={booking && !doctor ? "secondary" : "primary"} onPress={() => router.back()} />
         <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
         <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
+        <Button title="What I may do for you" variant="text" onPress={() => router.push("/mandate")} />
         <Limits />
         <Notice>{NOTICE}</Notice>
       </Screen>
@@ -98,6 +99,23 @@ export default function Companion() {
       {moment && (
         <>
           <Bubble>{moment.text}</Bubble>
+          {moment.replaces && (
+            <Pill tone="neutral" big>
+              <Text
+                style={{
+                  fontSize: theme.font.size.small,
+                  fontWeight: theme.font.weight.bold,
+                  color: theme.color.textSecondary,
+                  textDecorationLine: "line-through",
+                  flexShrink: 1,
+                }}
+              >
+                {`${moment.replaces.activity} · ${longDate(moment.replaces.date)}, ${moment.replaces.start}${
+                  moment.replaces.friendName ? ` · with ${moment.replaces.friendName}` : ""
+                }`}
+              </Text>
+            </Pill>
+          )}
           {moment.session && (
             <Pill tone="primary" big>
               {`${moment.session.activity} · ${moment.session.start}${moment.friendName ? ` · with ${moment.friendName}` : ""}`}

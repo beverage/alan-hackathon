@@ -4,7 +4,8 @@ import { Pressable, Text } from "react-native";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { setUser, useUser } from "../lib/session.ts";
-import { Button, Card, Muted, Screen } from "../lib/ui.tsx";
+import { NOTICE } from "../lib/move-together.ts";
+import { Button, Card, Muted, Notice, Screen } from "../lib/ui.tsx";
 
 export default function Picker() {
   const { data: users, error } = usePoll(() => api().users(), 10_000);
@@ -23,6 +24,7 @@ export default function Picker() {
       <Button title="Notes (the base slice)" onPress={() => router.push("/notes")} />
       <Button title="Scan a code" onPress={() => router.push("/scan")} />
       <Button title="Hold to talk" onPress={() => router.push("/record")} />
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }
