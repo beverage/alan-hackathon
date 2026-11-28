@@ -52,9 +52,20 @@ Check the idea against the challenges and criteria. One person writes them into 
 | 10:50 to 11:00 | Lanes picked, PR merged, deployed |
 | 11:00 | **Fan out** onto a base that has been live since 10:30 |
 
-## Before the fan-out: everyone runs it
+## Before the fan-out: everyone runs it, and `main` takes only pull requests
 
 Each person has run `npm run doctor -- --full` in their clone and opened the deployed app, on their phone if they have the app. Anyone who can't by then takes a lane that needs no build: the pitch and the demo script, acceptance runs on the deployed address and the phones, or the data.
+
+Alex pushes straight to `main` while working alone. His last step before the fan-out is the rule on `main`. From then on GitHub refuses direct pushes to `main` from everyone, Alex included. A pull request merges once CI's `check` job passes, with no approval needed. From the repo root:
+```
+gh api -X POST repos/<owner>/<name>/rulesets --input .github/rulesets/main.json
+gh api repos/<owner>/<name>/rules/branches/main --jq '.[].type'   # deletion, non_fast_forward, pull_request, required_status_checks
+```
+If CI itself breaks and nothing can merge, turn the rule off while it's fixed, then back on:
+```
+id=$(gh api repos/<owner>/<name>/rulesets --jq '.[] | select(.name=="main") | .id')
+gh api -X PUT repos/<owner>/<name>/rulesets/$id -f enforcement=disabled   # back on: -f enforcement=active
+```
 
 ## The three Qovery challenges (we take all three)
 

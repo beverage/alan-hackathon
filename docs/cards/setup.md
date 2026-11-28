@@ -61,7 +61,7 @@ git worktree add ../4kthisrepo-<task2> -b <task2>       # a second agent session
 cd ../4kthisrepo-<task2> && npm install && cp ../4kthisrepo/.env .env   # ../4kthisrepo = your main clone
 ```
 
-The guard hooks refuse edits on `main`, a second agent session in the same checkout, `.env` writes, and anything that looks like a key. When done: `git push -u origin HEAD`, `gh pr create --fill`, merge when CI is green. Pull `main` often.
+The guard hooks refuse edits on `main`, a second agent session in the same checkout, `.env` writes, and anything that looks like a key. When done: `git push -u origin HEAD`, `gh pr create --fill`, merge when CI is green. From the fan-out, GitHub refuses direct pushes to `main`, and a pull request merges only once CI's `check` job passes. Pull `main` often.
 
 ## 5. Your agent
 
