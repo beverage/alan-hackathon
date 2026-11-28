@@ -32,7 +32,8 @@ const schemaOf: Record<string, z.ZodType> = {
   clinician: S.ClinicianView,
   projector: S.ProjectorCurrent,
   "demo-clock": S.DemoClock,
-  signals: S.MemberSignals,
+  // No route serves it: moments() reads her signal from the private store.
+  signals: z.object({ now: S.WallTime, signals: z.array(S.Signal) }),
   fairplay: S.FairPlay,
   moments: z.array(z.object({ level: S.CareLevel, moment: S.Moment })),
   memory: S.MemoryList,
@@ -83,7 +84,6 @@ describe("move-together stub routes", () => {
       sessions: await (await import("../app/api/members/[id]/sessions/route.ts")).GET(get(), id("sophie")),
       profile: await (await import("../app/api/members/[id]/profile/route.ts")).GET(get(), id("sophie")),
       sharing: await (await import("../app/api/members/[id]/sharing/route.ts")).PATCH(post({ incognito: true }, "PATCH"), id("sophie")),
-      signals: await (await import("../app/api/members/[id]/signals/route.ts")).GET(get(), id("sophie")),
       moment: await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id("sophie")),
       answer: await (await import("../app/api/members/[id]/answers/route.ts")).POST(post({ momentId: "mo-sophie-2", choice: "loved_it" }), id("sophie")),
       memory: await (await import("../app/api/members/[id]/memory/route.ts")).GET(get(), id("sophie")),
