@@ -157,7 +157,7 @@
       "memberId": "sophie",
       "kind": "dose_reached",
       "at": "2026-12-04T17:50:00",
-      "text": "That's your 3 sessions this week. Rest counts too: nothing more to plan until Monday.",
+      "text": "You reached your weekly session target of 3. Rest counts too, so there's nothing more to plan until Monday.",
       "session": null,
       "friendName": null,
       "action": null,

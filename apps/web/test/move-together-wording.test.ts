@@ -148,6 +148,7 @@ describe("wordDue: a step of the clock", () => {
     expect(r.sent()).not.toContain("5");
     expect(wordedText(dose, saved.get(dose.id)!)).toBe("You've completed 5 sessions. Time to rest.");
     expect(wordedText(dose, "You did 3 sessions.")).toBe(dose.text);
+    expect(wordedText({ ...dose, weeklyDose: 1 }, template)).toBe("You've completed 1 session. Time to rest.");
     expect(await wordDue(sql, recording("You did 3 sessions.").model, store([dose]).s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(0);
   });
 

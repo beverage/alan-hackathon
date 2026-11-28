@@ -60,7 +60,7 @@ export const say = sentences({
   "choice.not_for_me": "Not for me",
   "choice.bad_time": "Bad time",
   "choice.not_feeling_well": "Not feeling well",
-  "moment.dose_reached": "That's your {dose} sessions this week. Rest counts too: nothing more to plan until Monday.",
+  "moment.dose_reached": "You reached your weekly session target of {dose}. Rest counts too, so there's nothing more to plan until Monday.",
   "moment.week_at_risk": "No session together yet this week. One last one with {friend}, or a pause?",
   "moment.welcome_back": "{friend} is back this week. {activity} together at {start}?",
   "moment.ease_off": "Take it easier this week? I can free {from} and book {to} instead.",

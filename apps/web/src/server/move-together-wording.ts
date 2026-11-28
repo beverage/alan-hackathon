@@ -54,7 +54,11 @@ export function meaningOf(m: Moment, vars: Record<string, string>, names: readon
 /** The card's text: the model's wording filled from the card, or the stored text when there is none or a blank has no
  *  value on this card (say the friend changed). */
 export function wordedText(m: Moment & { weeklyDose?: number | null }, wording: string | null): string {
-  if (m.kind === "dose_reached" && !wording?.includes("{dose}")) return m.text;
+  if (m.kind === "dose_reached") {
+    if (!wording?.includes("{dose}")) return m.text;
+    // The approved target can change after the template was generated.
+    wording = wording.replace(/\{dose\} sessions?\b/gi, m.weeklyDose === 1 ? "{dose} session" : "{dose} sessions");
+  }
   return (wording && fillTemplate(wording, cardVars(m))) ?? m.text;
 }
 
