@@ -8,9 +8,10 @@ const FONTS =
   "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;800&family=Inter:wght@400;500&display=swap";
 
 const FEATURES = [
-  { title: "See who's going", body: "Your friends' sessions this week, at clubs near you. Join one with a tap, and they get a single invitation." },
-  { title: "Check in together", body: "Scan a friend's phone when you arrive. Showing up together grows your streak and your Berries." },
-  { title: "A companion that books for you", body: "It books, frees a spot and tells your friends, only within what you've allowed. You can undo anything it does." },
+  { title: "Mo speaks first", body: "Mo notices a slow week on your watch, or a friend heading to a class, and offers one session that fits your plan and your calendar. Answer with a tap or by voice." },
+  { title: "Mo does the booking", body: "It books, moves or frees a spot and tells your friends, only within what you've allowed. Everything it does is in a log, and you can undo it." },
+  { title: "Check in together", body: "Scan a friend's phone when you arrive. Showing up together grows your shared streak and earns Berries." },
+  { title: "You stay in charge", body: "Read and delete what Mo remembers, pause a week, or go incognito. Friends never see a reason." },
 ];
 
 export default function Landing() {
@@ -24,8 +25,8 @@ export default function Landing() {
       </header>
       <h1 className={`${s.h} ${s.headline}`}>Keep moving, together.</h1>
       <p className={s.lede}>
-        Alan&apos;s back programme gets you moving in 14 days at home. Move Together keeps you going for months: with friends,
-        at clubs near you, and a companion that does the booking.
+        A social app for moving with friends at clubs near you, with Mo: a companion that speaks first, remembers what
+        suits you and does the booking.
       </p>
       <ol className={s.steps}>
         {FEATURES.map((st, i) => (
