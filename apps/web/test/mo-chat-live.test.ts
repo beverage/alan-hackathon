@@ -43,6 +43,8 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     await sql`insert into check_in (id, member_id, session_id, at, method)
       values ('mo-eval-checkin', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T12:23:00', 'code')`;
     await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-02T12:24:00", "mo-eval-preference");
+    const introduction = await answerSpeech(sql, "sophie", "Who are you?", provider);
+    assert.match(introduction?.message ?? "", /\bMo\b/i);
     let swimmingCommand: string | undefined;
     for (const scenario of scenarios) {
       const calls: string[] = [];
@@ -60,6 +62,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
         if (!scenario.ask.startsWith("Book ")) assert(calls.includes("mo.chat.plan"), "Expected a successful Claude tool-selection call");
         assert(calls.includes("mo.chat.compose"), "Expected a successful Claude reply-composition call");
         assert.match(member.message, scenario.expect);
+        assert.doesNotMatch(member.message, /\b(?:i am mo|i['’]m mo|my name is mo|mo here|your alan companion|i can help you (?:book|find|with (?:activities|bookings)))\b/i);
         if (scenario.ask.includes("for swimming")) swimmingCommand = member.message.match(/Book Swimming on [0-9-]+ at [0-9:]+ at "[^"]+"/i)?.[0];
         if (scenario.ask === "When is my next session?") assert.doesNotMatch(member.message, /Swimming|18:30|14:30|17:00/);
         if (scenario.ask === "Suggest something based on my preferences") {

@@ -374,11 +374,12 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
   }
   if (/^(?:please )?(?:stop(?: the (?:nudges|reminders))?|stop nudging me|quiet this week|leave me alone)[.!]?$/.test(words))
     return result(say("speechQuiet"));
-  const greeting = /^(?:hello|hi|hey|good (?:afternoon|evening))(?:[, ]+mo)?[!.?]*$/.test(words)
-    || /^(?:who are you|what is your name|what's your name)[!?.]*$/.test(words);
+  const greeting = /^(?:hello|hi|hey|good (?:afternoon|evening))(?:[, ]+mo)?[!.?]*$/.test(words);
+  const identity = /^(?:who are you|what is your name|what's your name)[!?.]*$/.test(words);
   const thanks = /^(?:thanks|thank you)[!.]?$/.test(words);
   const localReply = (fallback: string) => care === "see_doctor" ? doctor() : result(care === "ease_off" ? say("easeOff") : fallback);
-  if (greeting || thanks) return localReply(say(greeting ? "introMo" : "welcomeMo"));
+  if (identity) return localReply(say("introMo"));
+  if (greeting || thanks) return localReply(say(greeting ? "helloMo" : "welcomeMo"));
 
   if (/^(?:(?:hey )?mo[, ]+)?(?:tell me )?(?:what (?:you can(?: do)?|(?:can you|do you) do)(?: for me)?|how can you help(?: me)?)[?!.]*$/.test(words))
     return result(say("speechCapabilities"));

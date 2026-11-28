@@ -118,6 +118,7 @@ export const say = sentences({
   mentalAlternative: "If a break feels hard to start, write down one thing that can wait until later. What would you like to put aside for a moment?",
   socialAlternative: "If sending a message feels like a lot, you could start with someone you already see regularly. Would saying hello next time feel manageable?",
   speechCapabilities: "I can find activities, help you book a session, or check your weekly progress. Try “Help me move more” or ask “How am I doing this week?”",
+  helloMo: "Hi! What’s on your mind?",
   introMo: "Hi, I’m Mo, your Alan companion. What’s on your mind today?",
   welcomeMo: "You’re welcome.",
   whichSessionDay: "Which day should I look up for that activity?",
