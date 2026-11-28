@@ -22,6 +22,7 @@ describe.skipIf(!url)("POST /api/bookings", () => {
     process.env.DB_SCHEMA = schema;
     await migrate(admin, schema);
     await seed(admin);
+    await admin`delete from booking`; // the seed books Marc on this Pilates for demo step 1; these tests book it fresh
     await admin`update pair_streak set multiplier = 1.2 where a = 'marc' and b = 'sophie'`;
     await admin`update pair_streak set multiplier = 1.3 where a = 'lea' and b = 'sophie'`;
     setNow("2026-12-02T12:00:00");

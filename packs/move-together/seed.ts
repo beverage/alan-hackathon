@@ -193,6 +193,11 @@ export async function seed(sql: Sql): Promise<void> {
       choices = excluded.choices, feeling = excluded.feeling, words = excluded.words`;
   }
 
+  // Marc is booked on Wednesday's 12:30 Pilates (data/move-together/cast.md: his data shows effort there), so the
+  // slow-start pick finds him for Sophie's demo step 1 (slowStartPick in the private module).
+  await sql`insert into booking (id, member_id, session_id, created_at, source)
+    values ('bk-marc-c08-s2', 'marc', 'c08-s2@2026-12-02', '2026-11-30T19:00:00', 'history') on conflict (id) do nothing`;
+
   // T2: history goes here. Server data: bookings, check-ins, pauses, ledger, fair play. The private store (private_*):
   // her profile, wearable days, signals, the companion's moments, her answers and memory.
 }
