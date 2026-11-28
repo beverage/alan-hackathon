@@ -1,14 +1,15 @@
 // Answers a moment. Owners: ai (reading the answer, the care level, the memory) and Alex's lane (act()).
 // Real: careLevel() puts the red-flag phrases first, and a yes to a booking goes through act() (decide(), then the
 // booking and the friend's card through the same functions the manual routes use, then her private log).
-// STUB still: the moment comes from fixtures/moments.json, the answer and memory weights aren't stored, and the
-// gentler swap only logs (stubAct). shortcut: replace stubAct with act() once release_spot is built (section 12, step 3).
+// The answer is kept in the private store when there is a database. STUB still: the moment comes from
+// fixtures/moments.json, the memory weights aren't stored, and the gentler swap only logs (stubAct). shortcut: replace stubAct with act() once release_spot is built (section 12, step 3).
 import { now } from "@base/core";
-import { db } from "@base/db";
-import { AnswerMoment, AnswerResult, type AgentAction, type Booking, type DelegateAction } from "@base/shared";
+import { db, isConfigured } from "@base/db";
+import { Answer, AnswerMoment, AnswerResult, type AgentAction, type Booking, type DelegateAction } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
 import { act, friendIdByName } from "@/server/move-together-act.ts";
 import { decide } from "@/server/move-together-delegate.ts";
+import { saveAnswer } from "@/server/move-together-private.ts";
 import { dayName, levelOf, planHasLabel, refusalText, stubMember, undoUntil } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
 import moments from "@packs/move-together/fixtures/moments.json" with { type: "json" };
@@ -80,10 +81,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     : last.booking ? say("booked", { start: last.start })
     : care === "ease_off" ? say("easeOff")
     : say("noted");
+  const answer = Answer.parse({
+    id: `an-${moment.id}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at,
+  });
+  // Kept as she gave it, so moments() stops showing the moment she answered.
+  if (isConfigured()) await saveAnswer(db(), answer, care);
   return fixture(
     AnswerResult,
     {
-      answer: { id: `an-${moment.id}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at },
+      answer,
       level: care,
       message,
       help: care === "see_doctor" ? [say("doctorToday"), say("emergency")] : [],

@@ -5,7 +5,7 @@
 // walks the imports to check. Today it lives on the server, beside the rest, because the data is made up.
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
 import type { Sql } from "@base/db";
-import type { AgentAction, DelegateAction, MandateLevel } from "@base/shared";
+import type { AgentAction, Answer, CareLevel, DelegateAction, MandateLevel } from "@base/shared";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 
 export const PRIVATE_TABLES = [
@@ -59,6 +59,21 @@ export async function listActions(sql: Sql, memberId: string, until: string): Pr
 
 export async function markUndone(sql: Sql, actionId: string, text: string): Promise<void> {
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
+}
+
+/** Her answer to a moment, kept as she gave it. Answering the same moment again keeps the latest answer. */
+export async function saveAnswer(sql: Sql, a: Answer, level: CareLevel): Promise<void> {
+  await sql`insert into private_answer (id, member_id, moment_id, kind, choice, feeling, words, level, at)
+    values (${a.id}, ${a.memberId}, ${a.momentId}, ${a.kind}, ${a.choice}, ${a.feeling}, ${a.words}, ${level}, ${a.at})
+    on conflict (id) do update set choice = excluded.choice, feeling = excluded.feeling, words = excluded.words,
+      level = excluded.level, at = excluded.at`;
+}
+
+/** The ids of the moments she has answered by `until`: moments() stops showing them. */
+export async function answeredMoments(sql: Sql, memberId: string, until: string): Promise<string[]> {
+  const rows = await sql<{ moment_id: string }[]>`
+    select distinct moment_id from private_answer where member_id = ${memberId} and at <= ${until}`;
+  return rows.map((r) => r.moment_id);
 }
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
