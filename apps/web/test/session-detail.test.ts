@@ -48,6 +48,8 @@ describe.skipIf(!url)("GET /api/members/:id/sessions/:sessionId", () => {
     });
     expect(d.session).toMatchObject({ id: PILATES, start: "12:30" });
     expect(d.privateReason).toEqual(expect.any(String)); // her plan's reason for Pilates
+    setNow("2026-12-02T09:00:00"); // Marc books at 09:40: the clock isn't there yet
+    expect(await detail()).toMatchObject({ friendsGoing: [], expected: { amount: 10 } });
   });
 
   it("after the check-in: when, who she showed up with and what it paid", async () => {
