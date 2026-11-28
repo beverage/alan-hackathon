@@ -682,3 +682,26 @@ export async function storeWearableContext(tx: postgres.TransactionSql, source: 
     if (!assigned.length) throw new Error("Source already belongs to a different member");
   }
 }
+
+// Read only the member's observed days available at this point in the demo.
+export async function walkingObservations(sql: Sql, member: string, today: string): Promise<WearableDay[]> {
+  const rows = await sql`select data_through::text as day, metrics from private_wearable_context
+    join private_wearable_source using (source_id) where member_id = ${member}
+    and demo_day <= ${today} and data_through = demo_day - 1 order by demo_day desc limit 3`;
+  return rows.reverse().flatMap(row => {
+    const parsed = WearableMetrics.safeParse(row.metrics);
+    return parsed.success ? [{ day: String(row.day), metrics: parsed.data }] : [];
+  });
+}
+
+export async function walkingCalendar(sql: Sql, member: string, at: string, monday: string, sunday: string) {
+  const start = monday + "T00:00:00", end = sunday + "T23:59:59";
+  return sql<{ starts: string; ends: string }[]>`
+    select starts_at as starts, ends_at as ends from private_busy where member_id = ${member}
+      and starts_at <= ${end} and ends_at > ${start}
+    union all
+    select s.date || 'T' || s.start || ':00',
+      to_char((s.date || ' ' || s.start)::timestamp + make_interval(mins => s.duration_min), 'YYYY-MM-DD"T"HH24:MI:SS')
+    from booking b join session_instance s on s.id = b.session_id
+    where b.member_id = ${member} and b.created_at <= ${at} and s.date::date between (${monday}::date - 1) and ${sunday}::date`;
+}

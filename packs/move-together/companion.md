@@ -4,6 +4,8 @@ Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45
 
 ## Where it stands
 
+- [x] Members can preview next week’s walks from chat or Profile, check recorded clashes and view fictional demo labs (`move-together-speech.test.ts`).
+
 The checks below include the merged wording, model-input privacy and backoff changes (#79, #74, #56). Phone acceptance is tracked separately.
 
 **Checks of section 10**

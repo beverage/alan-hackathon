@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { now, type Provider } from "@base/core";
 import type { Sql } from "@base/db";
 import type { SayResult } from "@base/shared";
+import { demoLabHistory, walkingRequest, walkingPreview } from "./walking-twin.ts";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
@@ -147,6 +148,14 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     if (previousTopic === "social") return result(say("socialAlternative"));
     if (coaching === "physical" && !previousTopic && reading !== "ease_off") return result((await morningSummary(sql, memberId, at)).text);
     if (coaching !== "physical" && coaching !== "sessions") return result(say(coaching === "mental" ? "mentalStep" : coaching === "social" ? "socialStep" : "wellbeingHelp"));
+  }
+  if (/^show my demo lab history[.!?]?$/.test(words)) return result(demoLabHistory(memberId, at.slice(0, 10)));
+  const walking = walkingRequest(words);
+  if (walking) {
+    if (care === "see_doctor") return doctor();
+    if (care === "ease_off") return result(say("easeOff"));
+    if (walking.help !== undefined) return result(walking.help);
+    return result(await walkingPreview(sql, memberId, at, walking));
   }
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
