@@ -4,6 +4,7 @@ import type { Sql } from "@base/db";
 import type { SayResult } from "@base/shared";
 import { demoLabHistory, walkingRequest, walkingPreview } from "./walking-twin.ts";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
+import { everydayIdea, readingResult, receiptResult } from "./mo-chat-tools.ts";
 import { moChatSignals, runMoChat, type MoReadTool } from "./mo-chat.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
@@ -116,29 +117,31 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     // Only the original utterance is eligible to change state. Wait for the transaction before wording its receipt.
     const confirmed = await groundedSpeech(sql, memberId, text, model, state, true);
     if (!confirmed || !provider || confirmed.help.length) return confirmed;
-    const receipt = await runMoChat(provider, ["receipt"], async tool => tool === "receipt" ? confirmed.message : null);
+    const receipt = await runMoChat(provider, ["receipt"], async tool => tool === "receipt" ? receiptResult(confirmed, words) : null);
     return receipt?.includes(confirmed.message) ? { ...confirmed, message: receipt } : confirmed;
   }
   if (provider) {
     const readTopics = new Set<MoReadTool>();
     const activities = sql ? await sql<Activity[]>`select id, label from activity_type` : [];
     const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
-    const signals = moChatSignals([words, previous?.topic, activity?.id].filter(Boolean).join(" "));
+    const signals = moChatSignals([words, previous?.topic === "physical" ? "movement" : previous?.topic, activity?.id].filter(Boolean).join(" "));
     const read = async (tool: MoReadTool) => {
       const question = toolQuestion(tool, words, activity, followDay);
       if (!question) return null;
       readTopics.add(tool);
       if (tool === "mental" && previous?.topic === "mental") return say("mentalAlternative");
       if (tool === "social" && previous?.topic === "social") return say("socialAlternative");
+      const idea = everydayIdea(tool, words);
+      if (idea) return idea;
       // Questions are constructed entirely from fixed read-only prefixes and parsed filters.
       const fact = await groundedSpeech(sql, memberId, question, model, {
         ...state, previous: null, followUp: false, followDay: undefined,
       }, false);
-      return fact?.message ?? null;
+      return fact ? readingResult(fact.message) : null;
     };
     const message = await runMoChat(provider, signals, read);
     if (message) {
-      if (sql && !previous) {
+      if (sql) {
         for (const topic of ["mental", "social", "physical", "sessions"] as const) {
           if (!readTopics.has(topic)) continue;
           await keepCoachingContext(sql, memberId, topic, at, topic === "sessions" ? activity?.id ?? null : null);
@@ -158,9 +161,12 @@ type SpeechState = {
 
 function protectedRequest(words: string) {
   // Includes uncertain, conditional and negated commands. Only the original utterance can reach dispatch.
-  return /\b(?:book|reserve|cancel|release|unbook|invite|reschedule|pause|stop|disable|enable|remove|delete|set|completed|finished|report|diagnos\w*|medication|suicid\w*)\b/.test(words)
-    || /\b(?:turn (?:on|off)|send me (?:a |my )?morning|move my|bad time|doesn't work|never works)\b/.test(words)
-    || /^(?:i (?:did my|like|love|dislike|don't like)\b|remember |leave me alone|quiet this week)/.test(words);
+  const command = words.replace(/^(?:(?:can|could|would) you )?(?:please )?/, "");
+  return /^(?:book|reserve|cancel|release|unbook|invite|reschedule|stop|quiet this week|leave me alone)\b/.test(command)
+    || /^(?:move my|pause (?:my|this|the) week|(?:disable|enable|turn on|turn off|send me) (?:my |the |a |daily )?morning|(?:set|remove|delete) my (?:mental|social) goal)\b/.test(command)
+    || /^(?:remember |i (?:like|love|dislike|don't like|did my|completed my|finished my)\b)/.test(words)
+    || /^(?:[01]?\d|2[0-3]):[0-5]\d (?:is (?:always )?a bad time|never works for me)\b/.test(words)
+    || /\b(?:diagnos\w*|medication|suicid\w*)\b/.test(words);
 }
 
 function toolQuestion(tool: MoReadTool, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
