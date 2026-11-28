@@ -85,7 +85,6 @@ describe("move-together stub routes", () => {
       moment: await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id("sophie")),
       feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
       say: await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text: "hello" }), id("sophie")),
-      pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
       clinician: await (await import("../app/api/clinician/members/[id]/route.ts")).GET(get(), id("sophie")),
       plan: await (await import("../app/api/plans/[id]/route.ts")).PATCH(post({ weeklyDose: 2 }, "PATCH"), id("plan-sophie")),
       approve: await (await import("../app/api/plans/[id]/approve/route.ts")).POST(post({ clinicianId: "claire" }), id("plan-sophie")),

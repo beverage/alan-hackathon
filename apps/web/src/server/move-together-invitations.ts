@@ -20,14 +20,15 @@ export async function inviteFriends(sql: Sql, bookerId: string, sessionId: strin
   if (!b || !s) return [];
   const { monday, sunday } = weekOf(s.date);
   const weekday = WEEKDAYS[new Date(`${s.date}T12:00:00Z`).getUTCDay()]!;
-  const friends = await sql<{ id: string; already_booked: boolean; rest_day: boolean; invited_today: number; declined: boolean }[]>`
+  const friends = await sql<{ id: string; already_booked: boolean; rest_day: boolean; invited_today: number; declined: boolean; paused: boolean }[]>`
     select fm.id,
       exists (select 1 from booking x where x.member_id = fm.id and x.session_id = ${sessionId}) as already_booked,
       coalesce(p.rest_days @> jsonb_build_array(${weekday}::text), false) as rest_day,
       (select count(*) from invitation i where i.for_member = fm.id and left(i.at, 10) = ${today()})::int as invited_today,
       exists (select 1 from invitation i join session_instance w on w.id = i.session_id
         where i.for_member = fm.id and i.state = 'declined' and w.activity = ${s.activity}
-          and w.date between ${monday} and ${sunday}) as declined
+          and w.date between ${monday} and ${sunday}) as declined,
+      exists (select 1 from pause pa where pa.member_id = fm.id and pa.week = ${monday}) as paused
     from friendship f
     join member fm on fm.id = case when f.a = ${bookerId} then f.b else f.a end
     left join plan p on p.member_id = fm.id and p.status = 'approved'
@@ -39,7 +40,7 @@ export async function inviteFriends(sql: Sql, bookerId: string, sessionId: strin
   for (const f of friends) {
     const go = shouldNotify({
       bookerShares: b.shares, alreadyBooked: f.already_booked, restDay: f.rest_day, invitedToday: f.invited_today,
-      declinedThisWeek: f.declined,
+      declinedThisWeek: f.declined, pausedWeek: f.paused,
       // shortcut: her care level isn't stored anywhere yet (careLevel() runs per answer). Once it is, pass ease_off
       // here through a flag with no reason in it, since this module may not read the private store.
       easeOff: false,

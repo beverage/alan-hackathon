@@ -41,12 +41,14 @@ export type InviteFacts = {
   invitedToday: number;
   /** She answered "Not this week" to this activity this week. */
   declinedThisWeek: boolean;
+  /** She paused the week the session falls in. */
+  pausedWeek: boolean;
 };
 
 /** Spec 3, check 4: whether a friend's booking becomes an invitation for her. A booking is the only trigger. At most
  *  one open card at a time is a display rule (Home shows the oldest; a newer one waits), not a reason to drop one. */
 export const shouldNotify = (f: InviteFacts): boolean =>
-  f.bookerShares && !f.alreadyBooked && !f.restDay && !f.easeOff && f.invitedToday < 1 && !f.declinedThisWeek;
+  f.bookerShares && !f.alreadyBooked && !f.restDay && !f.easeOff && f.invitedToday < 1 && !f.declinedThisWeek && !f.pausedWeek;
 
 /** What earned Berries: a session (alone or with friends there) or an answer to the companion. */
 export type RewardEvent = { kind: "session"; friends: FriendThere[]; beyondDose: boolean } | { kind: "answer" };

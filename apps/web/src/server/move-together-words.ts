@@ -23,6 +23,7 @@ export const say = sentences({
   checkInNotYet: "Check-in opens at {opens}, 15 minutes before the start.",
   checkInOver: "This session is over.",
   noSessionForCode: "No session you booked is open for check-in with that code right now.",
+  weekOver: "That week is over.",
   sessionStarted: "This session has already started.",
   // The companion's lines when the model is slow or its words fail a guard (companion.md, section 4).
   "moment.slow_start": "A slow start to the week. {friend} is going to {activity} at {start}. Want to go together?",

@@ -27,7 +27,7 @@ describe("weekOf", () => {
 });
 
 describe("shouldNotify (spec 3, check 4)", () => {
-  const ok: InviteFacts = { bookerShares: true, alreadyBooked: false, restDay: false, easeOff: false, invitedToday: 0, declinedThisWeek: false };
+  const ok: InviteFacts = { bookerShares: true, alreadyBooked: false, restDay: false, easeOff: false, invitedToday: 0, declinedThisWeek: false, pausedWeek: false };
   it("invites a friend when nothing stands in the way", () => expect(shouldNotify(ok)).toBe(true));
   it("not from a booker with sharing off or in incognito", () => expect(shouldNotify({ ...ok, bookerShares: false })).toBe(false));
   it("not when she's already booked on it", () => expect(shouldNotify({ ...ok, alreadyBooked: true })).toBe(false));
@@ -35,6 +35,7 @@ describe("shouldNotify (spec 3, check 4)", () => {
   it("not while she's easing off", () => expect(shouldNotify({ ...ok, easeOff: true })).toBe(false));
   it("at most one invitation a day", () => expect(shouldNotify({ ...ok, invitedToday: 1 })).toBe(false));
   it("not for an activity she said Not this week to, this week", () => expect(shouldNotify({ ...ok, declinedThisWeek: true })).toBe(false));
+  it("not in a week she paused", () => expect(shouldNotify({ ...ok, pausedWeek: true })).toBe(false));
 });
 
 describe("rewardFor (spec 4, check 3; companion.md check 5)", () => {
