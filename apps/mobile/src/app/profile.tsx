@@ -95,7 +95,10 @@ export default function Profile() {
             <Stat value={String(p.sessionsThisMonth)} label="Sessions this month" />
           </Row>
 
-          {p.member.id === me?.id && <WeeklyMovement />}
+          {p.member.id === me?.id && <>
+            <WeeklyMovement />
+            <WalkingPreview key={me.id} memberId={me.id} />
+          </>}
 
           <Card tone="primary" style={{ borderRadius: theme.radius.card, gap: 6 }}>
             <Label onPrimary>My code</Label>
@@ -328,6 +331,38 @@ function SwitchRow({ title, caption, value, onChange }: { title: string; caption
       <Toggle value={value} onValueChange={onChange} accessibilityLabel={title} />
     </Row>
   );
+}
+
+function WalkingPreview({ memberId }: { memberId: string }) {
+  const [minutes, setMinutes] = useState("20");
+  const [reply, setReply] = useState("");
+  const [loading, setLoading] = useState(false);
+  async function preview(text: string) {
+    setLoading(true);
+    setReply("");
+    try {
+      const result = await api().say(memberId, { text });
+      setReply([result.message, ...result.help].join("\n"));
+    } catch {
+      setReply("The preview couldn’t load. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  return <Section title="My digital twin">
+    <Card style={{ gap: 12 }}>
+      <Body>What if I added a walk on Monday, Wednesday and Friday at 12:30 next week?</Body>
+      <Label>Minutes per walk</Label>
+      <Input accessibilityLabel="Minutes per walk" keyboardType="number-pad" value={minutes} maxLength={3} editable={!loading}
+        onChangeText={value => { setMinutes(value); setReply(""); }} />
+      <Button title={loading ? "Loading…" : "Preview my week"} variant="secondary"
+        disabled={loading || !/^\d+$/.test(minutes) || Number(minutes) < 1 || Number(minutes) > 120}
+        onPress={() => void preview(`What if I add three ${minutes}-minute walks next week?`)} />
+      <Button title="View demo lab history" variant="text" disabled={loading}
+        onPress={() => void preview("Show my demo lab history")} />
+      {!!reply && <Body>{reply}</Body>}
+    </Card>
+  </Section>;
 }
 
 function Stat({ value, label }: { value: string; label: string }) {

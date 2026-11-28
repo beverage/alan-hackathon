@@ -4,6 +4,7 @@ import { SayResult } from "@base/shared";
 import { POST } from "../app/api/members/[id]/say/route.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, seed } from "../../../db/run.ts";
+import { walkingRequest, demoLabHistory } from "../src/server/walking-twin.ts";
 import { bookingCommand } from "../src/server/move-together-speech.ts";
 import { listActions, recall, setMandate } from "../src/server/move-together-private.ts";
 
@@ -20,6 +21,20 @@ describe("booking consent", () => {
     expect(bookingCommand("Can you book me yoga on Friday at 9:30?", activities)).toEqual({
       activity: activities[1], day: "friday", start: "09:30",
     });
+  });
+});
+describe("walking scenario boundaries", () => {
+  it("leaves everyday speech alone and asks for supported constraints", () => {
+    expect(walkingRequest("book a walk")).toBeNull();
+    expect(walkingRequest("what if i add two 20-minute walks on monday and monday?")).toHaveProperty("help");
+    expect(walkingRequest("what if i add three 20-minute walks at 23:50?")).toHaveProperty("help");
+    expect(walkingRequest("what if walking changes my hba1c?")?.help).toContain("cannot predict");
+  });
+  it("shows only the selected member’s demo labs available by the simulated date", () => {
+    const early = demoLabHistory("sophie", "2026-10-06");
+    expect(early).toContain("2026-10-05");
+    expect(early).not.toContain("2026-11-16");
+    expect(demoLabHistory("marc", "2026-12-01")).toContain("No demo lab");
   });
 });
 const url = process.env.TEST_DATABASE_URL;
@@ -48,6 +63,22 @@ describe.skipIf(!url)("member speech service", () => {
     await sql.end();
     await db().end();
   });
+  it("previews walking time and private clashes without booking, even on repeat", async () => {
+    await sql`insert into private_busy (id, member_id, starts_at, ends_at, label)
+      values ('twin-block', 'sophie', '2026-12-07T12:30:00', '2026-12-07T13:00:00', 'private label')`;
+    for (let i = 0; i < 2; i++) {
+      const response = await ask("What if I add three 20-minute walks next week?");
+      expect(response.message).toMatch(/60 minutes.*monday 12:30 · calendar clash. 13:00/s);
+      expect(response.message).not.toContain("private label");
+      expect(response.actions).toEqual([]);
+    }
+    expect(await sql`select id from booking where member_id = 'sophie'`).toEqual([]);
+    expect((await ask("What if I add two 15-minute walks on Tuesday and Friday at 09:15?")).message)
+      .toMatch(/30 minutes.*tuesday 09:15.*friday 09:15/s);
+    expect((await ask("What if I walk more?")).message).toContain("Try");
+    expect((await ask("Show my demo lab history")).message).toContain("Fictional demo");
+  });
+
   it("sends one private session invitation on an explicit request, respecting the recipient and the mandate", async () => {
     const request = "Invite Léa to my Pilates today at 12:30";
     await sql`delete from invitation`;

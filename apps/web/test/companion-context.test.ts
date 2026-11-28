@@ -63,6 +63,19 @@ describe.skipIf(!url)("POST say: her wearable questions", () => {
     await db().end();
   });
 
+  it("dates the twin baseline, omits missing metrics and excludes future observations", async () => {
+    const question = "What if I add three 20-minute walks next week?";
+    const preview = await sayIt("sophie", question);
+    expect(preview.message).toContain("week ending 2026-12-01: 6123 steps/day (7/7 days)");
+    expect(preview.message).not.toContain("bpm resting");
+    setNow("2026-12-01T12:25:00");
+    try {
+      expect((await sayIt("sophie", question)).message).toContain("No wearable averages");
+    } finally {
+      setNow("2026-12-02T12:25:00");
+    }
+  });
+
   it("steps: her last 7 days against her usual, and nothing booked", async () => {
     const r = await sayIt("sophie", "How many steps have I done?");
     expect(r.message).toBe(`${say("wearableLast7", { topic: "Steps", value: "6,123 a day" })} ${say("wearableUsual", { usual: "8,410 a day" })} ${through}`);
