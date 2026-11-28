@@ -117,6 +117,8 @@ export const say = sentences({
   introMo: "Hi, I’m Mo, your Alan companion. What’s on your mind today?",
   welcomeMo: "You’re welcome.",
   whichSessionDay: "Which day should I look up for that activity?",
+  selectedProfile: "You’re using {name}’s profile. Booking requests here are for {name}.",
+  bookingHelp: "Yes, I can help you book an eligible session for you, {name}. Which activity and day would you like?",
   bookingClarifier: "Which activity, day and start time do you mean? I’ll need an exact match before I book it.",
   heardPilatesDay: "Did you mean Pilates on {day}? You can check times by asking “When is Pilates on {day}?”",
   heardPilatesHour: "Did you mean Pilates on {day}? Was {hour} AM or PM? To book, include Pilates, the day and the start time in 24-hour format.",

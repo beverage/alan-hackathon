@@ -47,7 +47,7 @@ export function bookingCommand(words: string, activities: Activity[]) {
   const command = clean(words).match(/^(?:(?:can|could|would) you )?(?:please )?(?:book|reserve) (?:me )?(?:the |a )?(.+?)[?!.]?$/);
   if (!command) return null;
   for (const activity of activities) {
-    const match = command[1]!.match(new RegExp(`^(?:${names(activity).map(escaped).join("|")})(?: (?:on )?(${whenPattern}))?(?: at (${timePattern}))?(?: at "([^"]+)")?(?: please)?$`));
+    const match = command[1]!.match(new RegExp(`^(?:${names(activity).map(escaped).join("|")})(?: (?:class|session))?(?: (?:on )?(${whenPattern}))?(?: at (${timePattern}))?(?: at "([^"]+)")?(?: please)?$`));
     if (match) return { activity, day: match[1], start: match[2]?.padStart(5, "0"), venue: match[3] };
   }
   return null;
@@ -102,7 +102,8 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   const at = now();
   const words = clean(text);
   const reading = careLevel({ words, feelings: [], read: null });
-  if (sql && !(await sql`select 1 from member where id = ${memberId}`).length) return null;
+  const [profile] = sql ? await sql<{ name: string }[]>`select u.name from member m join app_user u on u.id = m.id where m.id = ${memberId}` : [];
+  if (sql && !profile) return null;
   const followDay = words.match(new RegExp(`^(?:(?:and )?what about |how about |and |on )?(${whenPattern})[?!.,]*$`))?.[1];
   const followUp = !!followDay || /^(?:(?:and |okay,? )?(?:anything else|what else(?: can i (?:do|try))?|(?:can (?:you|i) (?:suggest|try) )?(?:another|a different) (?:one|idea|option)|tell me more))[?!.,]*$/.test(words);
   const previous = sql ? await coachingContext(sql, memberId, at, followUp) : null;
@@ -111,6 +112,12 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   // Care decisions and explicit requests to change member data remain authoritative.
   // A model tool receives no executable text; it selects only a read operation.
   if (care === "see_doctor") return groundedSpeech(sql, memberId, text, model, state, true);
+  const question = words.replace(/^(?:(?:hey|hi|okay|ok)[, ]+)?mo[, ]+/, "").replace(/[.!?]+$/, "");
+  if (/^(?:(?:do you know|can you tell me|tell me) (?:who i am|my name)|who am i|what(?:'s| is) my name|(?:which|what) (?:member|profile) (?:is selected|am i using)|who are you booking for)$/.test(question)) {
+    return { level: care, message: profile ? say("selectedProfile", { name: profile.name }) : say("speechUnavailable"), actions: [], help: [] };
+  }
+  if (/^(?:(?:can|could|do) you (?:help (?:me )?(?:to )?)?(?:book|reserve)(?: (?:me )?(?:(?:a|an|my) )?(?:class|session|activity|booking|classes|sessions|activities))?(?: for me)?|are you able to (?:book|make a booking)(?: (?:a )?(?:class|session))?)$/.test(question))
+    return { level: care, message: profile ? say("bookingHelp", { name: profile.name }) : say("speechUnavailable"), actions: [], help: [] };
   let provider: Provider | undefined;
   try { provider = model(); } catch { /* local actions and facts also work offline */ }
   if (protectedRequest(words) || care === "ease_off") {
