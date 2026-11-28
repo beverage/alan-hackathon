@@ -6,7 +6,7 @@
 
 - `packs/move-together/seed.ts`: people, friendships, the timetable as dated sessions for the demo week, and Sophie's plan. History goes where it says `T2`.
 - `packs/move-together/schema.sql`: server data (no prefix) and the private store (`private_profile`, `private_wearable_day`, `private_signal`, `private_moment`, `private_answer`, `private_memory`). Every history row carries `source = 'history'`. The file runs at every server start, so keep each statement safe to run twice.
-- `apps/web/app/api/members/[id]/signals/route.ts` (stub). It may import `move-together-private.ts`; nothing outside `/api/members/[id]` and the demo reset may.
+- Her `slow_week` signal goes in `private_signal` (the shape is `Signal`, the example `fixtures/signals.json`), read and written only through `move-together-private.ts`. No route serves it: `moments()` reads it to raise the `slow_start` card (decision `2026-11-28-1300`).
 - The demo clock is real: `POST /api/demo/clock {"now": "…"}` moves it, and the deployed service starts at `2026-12-02T12:25:00`.
 
 **First check to make pass:** with the clock at `2026-12-02T12:25:00`, Sophie has one open `slow_week` signal in the private store, and her moment route gives the slow start with Marc's 12:30 Pilates. *Proven by:* a route test, then the phones. Before that, the totals over all users match section 6 of `thryve-plan.md`.

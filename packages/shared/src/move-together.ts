@@ -487,8 +487,6 @@ export type ProjectorCurrent = z.infer<typeof ProjectorCurrent>;
 export const DemoClock = z.object({ now: WallTime });
 export type DemoClock = z.infer<typeof DemoClock>;
 
-export const MemberSignals = z.object({ now: WallTime, signals: z.array(Signal) });
-export type MemberSignals = z.infer<typeof MemberSignals>;
 
 const BackTest = z.object({ weeks: z.number().int(), lowRate: z.number(), flagRate: z.number(), caught: z.number(), right: z.number() });
 

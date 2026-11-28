@@ -7,6 +7,8 @@ import { advanceStreaks, weekOf } from "./move-together-game.ts";
 
 /** Recomputes every friendship's streak as it stands at the start of `week` (default: this week). Safe to run again. */
 export async function saveStreaks(sql: Sql, week = weekOf(today()).monday): Promise<void> {
+  // A friendship the demo reset took away takes its streak with it.
+  await sql`delete from pair_streak p where not exists (select 1 from friendship f where f.a = p.a and f.b = p.b)`;
   const pairs = await sql<{ a: string; b: string }[]>`select a, b from friendship`;
   const met = await sql<{ a: string; b: string; date: string }[]>`
     select ca.member_id as a, cb.member_id as b, si.date

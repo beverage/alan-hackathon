@@ -1,5 +1,5 @@
 // Profile (spec 3, mandatory): Berries, sessions this month, friends, the member's code, sharing, nudges to friends
-// and incognito (companion.md, section 3). Owner: screens.
+// and incognito (companion.md, section 3), and pausing this week (spec 4). Owner: screens.
 // No "Best streak": each pair shows its own streak and nothing ranks friends (tone check). The code stays as text
 // (a QR needs react-native-svg, a native module): a friend types it under "Add a friend" (spec 3, check 7).
 import { useEffect, useState } from "react";
@@ -14,6 +14,7 @@ import {
   Body,
   Button,
   Card,
+  ChoiceRow,
   Divider,
   Heading,
   Input,
@@ -135,6 +136,8 @@ export default function Profile() {
             </Card>
           </Section>
 
+          {me && <PauseWeek memberId={me.id} />}
+
           {p.friends.length > 0 && (
             <Section title="Friends">
               <Card style={{ gap: 14 }}>
@@ -209,6 +212,47 @@ function AddFriend({ memberId }: { memberId: string }) {
           accessibilityLabel="Your friend's code"
         />
         <Button title={busy ? "Adding…" : "Add friend"} disabled={busy || digits.length !== 6} onPress={() => void add()} />
+        {said && <Muted>{said}</Muted>}
+      </Card>
+    </Section>
+  );
+}
+
+// Pauses the week holding the demo clock's today; the server stores its Monday. Asks once first: there is no undo yet.
+function PauseWeek({ memberId }: { memberId: string }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+
+  async function pause() {
+    setAsking(false);
+    setBusy(true);
+    setSaid(null);
+    try {
+      const { now } = await api().demoClock();
+      await api().createPause({ memberId, week: now.slice(0, 10) });
+      setSaid("This week is paused. Nothing is lost.");
+    } catch (e) {
+      // 409 carries the server's fixed sentence (the week is already over).
+      const status = e instanceof ApiCallError ? e.status : 0;
+      setSaid(status === 409 ? (e as Error).message : `That didn't go through. Try again in a moment. (${(e as Error).message})`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section title="Pause this week">
+      <Card style={{ gap: 12 }}>
+        <Muted>Nothing is lost: your streaks wait for you. Friends see &quot;paused&quot;, never why.</Muted>
+        {asking ? (
+          <>
+            <Body>Pause the rest of this week?</Body>
+            <ChoiceRow yes="Pause it" onYes={() => void pause()} no="Keep going" onNo={() => setAsking(false)} />
+          </>
+        ) : (
+          <Button title={busy ? "Pausing…" : "Pause this week"} variant="secondary" disabled={busy} onPress={() => setAsking(true)} />
+        )}
         {said && <Muted>{said}</Muted>}
       </Card>
     </Section>

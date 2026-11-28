@@ -12,8 +12,8 @@
   "expected": {
     "base": 10,
     "multiplier": 1.2,
-    "amount": 22,
-    "formula": "10 for showing up + 10 × 1.2 with Marc"
+    "amount": 12,
+    "formula": "10 × 1.2 with Marc"
   },
   "price": "12 € paid at the club",
   "friendsWillSee": "Marc will see that you're going. Nobody sees why."

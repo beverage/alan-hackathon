@@ -70,8 +70,8 @@ Berries reward showing up, never volume or intensity. Nothing is ever lost. An a
 
 | Earned for | Berries | Limit |
 | --- | --- | --- |
-| A session attended, inside the plan | 10 | Up to the weekly dose, nothing beyond it |
-| The same session with a friend | 10 times the pair multiplier | 1.0 in the first week together, plus 0.1 a week, up to 2.0 |
+| A session attended alone, inside the plan | 10 | Up to the weekly dose, nothing beyond it |
+| The same session with friends | 10 times the highest pair multiplier among her friends present, instead of the 10 above | 1.0 in the first week together, plus 0.1 a week, up to 2.0. Up to the dose too |
 | The week's plan completed | 10 | Once a week |
 | Answering the companion after a session | 2 | Once per session, the same for any answer |
 | A first session at a new club | 5 | Once per club, once a week |
@@ -258,3 +258,25 @@ Weights stay between −1 and 1. Each line carries `at`, so stepping the clock b
 6. A friend's busy blocks reach her routes as free or busy only, never with their label, and no friend, club or clinician route reads `private_busy`. *Proven by:* a unit test on `isFree`, and the import test as for the rest of the private store.
 
 **Order of work.** (1) The busy blocks in the seed and the filter, since the ranker needs them; (2) `remember` on yes, decline and check-in, and `recall` before ranking; (3) `GET memory` from the store, and delete; (4) the "bad time" and "not for me" answers; (5) the Thryve days and `slow_week` from the store. Nice to have: memory lines she edits, a tool loop for free speech, writing bookings to her real calendar.
+
+## 14. Stretch goal: measuring the effect
+
+Alex's lane, after the demo works. The question for the pitch: does taking part change how much members move, and how they feel? The headline measures and the list stay those of `specs.md`, "Engagement signals to collect"; this section says how to build them on what exists now, and what the pivot changed.
+
+**The rules stay.** Health-linked numbers only in aggregate. Friends, clubs and the club screen never receive any of it. In production it needs the member's consent and a legal basis.
+
+**Where the numbers come from:**
+
+| Measure | From |
+| --- | --- |
+| The five headline measures (weekly active, dose met, together rate, booked to attended, completion at 12 weeks) | `booking`, `check_in`, `pair_streak`, `pause`, `plan`, as the specs say. "Weekly active" now counts a check-in or an answer to the companion, since the check-up is gone |
+| What the companion did, and how members took it | The private log: actions done, asked and refused (by reason), undone; proposals accepted, declined, "not now" and ignored; backing off triggered; standing bookings made and dropped |
+| Movement, the closest thing to a health effect | `private_wearable_day` against bookings and check-ins: steps in weeks with a session together against weeks without, and against the member's own baseline before she joined. Totals only, as `fairplay` already does for the dataset |
+| How members feel | The 1 to 10 feeling scores and the care levels from `careLevel()`, in aggregate; how often the doctor line is shown |
+| What is stored nowhere yet | A shortlist shown with each session's rank, an invitation shown, a button used: one append-only `event` table (member, kind, subject, time) and a one-line `track` call where they happen |
+
+**Changed by the pivot:** the specs' "Check-ups and safety" rows now read the companion's answers, the care levels and the doctor line; "flags" and their review are gone.
+
+**Shape.** One route, `GET /api/metrics`, outside `/api/members/[id]`, returning totals and rates only, never a member id. It may not import the private module (the private-store test checks), so the private store gets one sanctioned way out: an aggregate function in `move-together-private.ts` that returns counts over all members and nothing per member, with a test that its output holds no id. A page for the pitch can read the route; nothing a friend or a club sees may.
+
+**The data caveat.** The demo's history is made up and marked simulated, so any effect it shows is illustrative. Say so on the page, beside the line "A hackathon prototype with made-up data. Not a product, not medical advice."
