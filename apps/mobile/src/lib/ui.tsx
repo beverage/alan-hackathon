@@ -154,6 +154,9 @@ export function Screen({
   );
 }
 
+/** Clear space kept between the message box and the keyboard. */
+const KEYBOARD_GAP = 16;
+
 function ChatFrame({ body, bottom, children }: { body: ReactNode; bottom: number; children: ReactNode }) {
   const root = useRef<ComponentRef<typeof View>>(null);
   const keyboardTop = useRef<number | undefined>(undefined);
@@ -172,9 +175,11 @@ function ChatFrame({ body, bottom, children }: { body: ReactNode; bottom: number
       measure();
     };
     const hidden = () => { keyboardTop.current = undefined; setInset(null); };
+    // An iOS sheet can still shift while the keyboard comes up: measure again once it has settled.
+    const settled = (event: KeyboardEvent) => { keyboardTop.current = event.endCoordinates.screenY; measure(); };
     const subs = Platform.OS === "ios"
-      ? [Keyboard.addListener("keyboardWillChangeFrame", shown), Keyboard.addListener("keyboardWillHide", hidden),
-        Keyboard.addListener("keyboardDidHide", hidden)]
+      ? [Keyboard.addListener("keyboardWillChangeFrame", shown), Keyboard.addListener("keyboardDidShow", settled),
+        Keyboard.addListener("keyboardWillHide", hidden), Keyboard.addListener("keyboardDidHide", hidden)]
       : [Keyboard.addListener("keyboardDidShow", shown), Keyboard.addListener("keyboardDidHide", hidden)];
     keyboardTop.current = Keyboard.metrics()?.screenY;
     measure();
@@ -182,7 +187,7 @@ function ChatFrame({ body, bottom, children }: { body: ReactNode; bottom: number
   }, [measure]);
   return <View ref={root} collapsable={false} onLayout={measure} style={s.screen}>
     {body}
-    <View style={[s.footer, { paddingBottom: inset === null ? Math.max(bottom, 12) : inset + 8 }]}>{children}</View>
+    <View style={[s.footer, { paddingBottom: inset === null ? Math.max(bottom, 12) : inset + KEYBOARD_GAP }]}>{children}</View>
   </View>;
 }
 
