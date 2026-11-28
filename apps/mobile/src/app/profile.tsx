@@ -1,4 +1,5 @@
-// Profile (spec 3, mandatory): Berries, sessions this month, best streak, friends, the member's code, sharing.
+// Profile (spec 3, mandatory): Berries, sessions this month, best streak, friends, the member's code, sharing,
+// nudges to friends and incognito (companion.md, section 3).
 // Shell — owner: screens. "Show my code" as a QR and "Scan a friend" are the screens lane's (no new native module).
 import { Text } from "react-native";
 import { usePoll } from "@base/shared/poll";
@@ -33,6 +34,14 @@ export default function Profile() {
           <Button
             title={p.member.sharing ? "Sharing is on" : "Sharing is off"}
             onPress={() => void api().updateSharing(p.member.id, { sharing: !p.member.sharing })}
+          />
+          <Button
+            title={p.member.nudgeFriends ? "Friends may nudge me: on" : "Friends may nudge me: off"}
+            onPress={() => void api().updateSharing(p.member.id, { nudgeFriends: !p.member.nudgeFriends })}
+          />
+          <Button
+            title={p.member.incognito ? "Incognito is on" : "Incognito is off"}
+            onPress={() => void api().updateSharing(p.member.id, { incognito: !p.member.incognito })}
           />
         </>
       )}

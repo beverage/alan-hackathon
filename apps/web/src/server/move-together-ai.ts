@@ -1,25 +1,28 @@
-// Move Together's four AI functions. Each is one model call through extract or reply in @base/core (8 s timeout,
+// Move Together's AI functions. Each is one model call through extract or reply in @base/core (8 s timeout,
 // fallback, schema check), followed by the plain-code guard its spec names. The model suggests; this code decides.
+// The model receives one moment at a time, with no name and no id (companion.md, section 3).
 // With MODEL_PROVIDER=stub the fixtures registered below answer, so every lane works without a key.
 import { addStubAnswers, extract, reply, type Provider, type Result } from "@base/core";
 import {
-  CheckupSignals,
   DraftPlanOutput,
   RankSessionsOutput,
+  ReadFeedbackOutput,
   type ActivityType,
+  type MomentKind,
   type NudgeOutput,
   type SessionInstance,
 } from "@base/shared";
 import draftPlanFixture from "@packs/move-together/fixtures/draft-plan.json" with { type: "json" };
 import rankFixture from "@packs/move-together/fixtures/rank-sessions.json" with { type: "json" };
-import checkupFixture from "@packs/move-together/fixtures/read-checkup.json" with { type: "json" };
+import feedbackFixture from "@packs/move-together/fixtures/read-feedback.json" with { type: "json" };
 import nudgeFixture from "@packs/move-together/fixtures/nudge.json" with { type: "json" };
-import { hasHealthWord, hasWorryingPhrase, say } from "./move-together-words.ts";
+import { hasCompanionNever, hasHealthWord, momentLine, say } from "./move-together-words.ts";
 
 addStubAnswers({
   "move-together.draftPlan": JSON.stringify(draftPlanFixture),
   "move-together.rankSessions": JSON.stringify(rankFixture),
-  "move-together.readCheckup": JSON.stringify(checkupFixture),
+  "move-together.readFeedback": JSON.stringify(feedbackFixture),
+  "move-together.wordMoment": "{friend} is going to {activity} at {start}. Want to go together?",
   "move-together.writeNudge.member": nudgeFixture.forMember,
   "move-together.writeNudge.friend": nudgeFixture.forFriend,
 });
@@ -86,24 +89,46 @@ export async function rankSessions(
   return { value: items, source: "model" };
 }
 
-// ── readCheckup (spec 5) — owner: ai ─────────────────────────────────────────────────────────────────────────────
+// ── readFeedback (companion.md, section 4) — owner: ai ───────────────────────────────────────────────────────────
 
-/** The model reads the words; the phrase list always wins for a worrying symptom. Whether to flag is decided by the
- *  caller in plain code (a rise of 2 or more, or painUp), never here. */
-export async function readCheckup(
+/** The model reads her answer. It never decides the care level: careLevel() in move-together-words.ts does, and checks
+ *  the red-flag phrases before anything the model says. */
+export async function readFeedback(
   model: Provider,
-  input: { pain: number; previousPain: number | null; words: string },
-): Promise<Result<CheckupSignals>> {
-  const fallback: CheckupSignals = { painUp: false, wantsChange: false, worryingSymptom: false, nothingToDo: false };
-  const answer = await extract(model, {
-    task: "move-together.readCheckup",
+  input: { kind: MomentKind; activity: string | null; choice: string; words: string },
+): Promise<Result<ReadFeedbackOutput>> {
+  const fallback: ReadFeedbackOutput = { liked: null, pain: "unknown", tired: false, timeConflict: false };
+  return extract(model, {
+    task: "move-together.readFeedback",
     instructions:
-      "Read a weekly check-up from a member with chronic low back pain. Say whether pain went up, whether they want a change, whether they describe a worrying symptom, or whether there is nothing to do. Negations count: 'no pain' is not pain up.",
+      "Read a member's short answer after a question from an activity companion. Say whether she liked the session, whether pain went up, down or stayed the same, whether she is tired, and whether the time did not suit her. Negations count: 'no pain' is not pain up. Never diagnose.",
     input: JSON.stringify(input),
-    schema: CheckupSignals,
+    schema: ReadFeedbackOutput,
     fallback,
   });
-  return hasWorryingPhrase(input.words) ? { ...answer, value: { ...answer.value, worryingSymptom: true } } : answer;
+}
+
+// ── wordMoment (companion.md, section 4) — owner: ai ─────────────────────────────────────────────────────────────
+
+/** Plain code has decided the moment. The model words it with blanks ({friend}, {activity}, {start}, {dose}) that
+ *  plain code fills, so no name reaches the model. Guard: no condition, no medication, no unknown blank; else the
+ *  fixed line. */
+export async function wordMoment(
+  model: Provider,
+  input: { kind: MomentKind; vars: Record<string, string | number>; level: "carry_on" | "ease_off" },
+): Promise<string> {
+  const fallback = momentLine(input.kind, input.vars);
+  const answer = await reply(model, {
+    task: "move-together.wordMoment",
+    instructions: `One short, warm sentence from an activity companion. Moment: ${input.kind}. ${input.level === "ease_off" ? "She is taking it gently this week. " : ""}Use only these blanks, written in braces: ${Object.keys(input.vars).join(", ")}. No guilt, no health advice, never a condition or a medication.`,
+    input: JSON.stringify({ kind: input.kind, blanks: Object.keys(input.vars) }),
+    fallback,
+    maxLength: 160,
+  });
+  if (answer.source === "fallback") return fallback;
+  const blanks = [...answer.value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+  if (blanks.some((b) => !(b in input.vars)) || hasCompanionNever(answer.value)) return fallback;
+  return answer.value.replace(/\{(\w+)\}/g, (_, b: string) => String(input.vars[b]));
 }
 
 // ── writeNudge (thryve-plan.md, T3) — owner: ai ──────────────────────────────────────────────────────────────────

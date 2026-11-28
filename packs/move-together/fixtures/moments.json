@@ -1,0 +1,192 @@
+[
+  {
+    "level": "carry_on",
+    "moment": {
+      "id": "mo-sophie-1",
+      "memberId": "sophie",
+      "kind": "slow_start",
+      "at": "2026-12-02T12:25:00",
+      "text": "A slow start to the week. Marc is going to Pilates at 12:30. Want to go together?",
+      "session": {
+        "id": "c08-s2@2026-12-02",
+        "name": "Pilates Collective Republique",
+        "activity": "Pilates",
+        "date": "2026-12-02",
+        "start": "12:30"
+      },
+      "friendName": "Marc",
+      "choices": [
+        {
+          "id": "yes",
+          "label": "Yes, book it"
+        },
+        {
+          "id": "bad_time",
+          "label": "Bad time"
+        },
+        {
+          "id": "not_for_me",
+          "label": "Not for me"
+        }
+      ],
+      "feeling": false,
+      "words": false
+    }
+  },
+  {
+    "level": "carry_on",
+    "moment": {
+      "id": "mo-sophie-2",
+      "memberId": "sophie",
+      "kind": "afterwards",
+      "at": "2026-12-02T13:45:00",
+      "text": "How did Pilates with Marc go?",
+      "session": {
+        "id": "c08-s2@2026-12-02",
+        "name": "Pilates Collective Republique",
+        "activity": "Pilates",
+        "date": "2026-12-02",
+        "start": "12:30"
+      },
+      "friendName": "Marc",
+      "choices": [
+        {
+          "id": "loved_it",
+          "label": "Loved it"
+        },
+        {
+          "id": "fine",
+          "label": "It was fine"
+        },
+        {
+          "id": "not_for_me",
+          "label": "Not for me"
+        }
+      ],
+      "feeling": false,
+      "words": true
+    }
+  },
+  {
+    "level": "ease_off",
+    "moment": {
+      "id": "mo-sophie-3",
+      "memberId": "sophie",
+      "kind": "friend_going",
+      "at": "2026-12-03T09:00:00",
+      "text": "Something easy today: Marc is swimming at Parmentier at 14:30. Join him?",
+      "session": {
+        "id": "c06-s1@2026-12-03",
+        "name": "Parmentier Lane Swim Group",
+        "activity": "Swimming",
+        "date": "2026-12-03",
+        "start": "14:30"
+      },
+      "friendName": "Marc",
+      "choices": [
+        {
+          "id": "yes",
+          "label": "Yes, book it"
+        },
+        {
+          "id": "bad_time",
+          "label": "Bad time"
+        },
+        {
+          "id": "not_for_me",
+          "label": "Not for me"
+        }
+      ],
+      "feeling": false,
+      "words": false
+    }
+  },
+  {
+    "level": "ease_off",
+    "moment": {
+      "id": "mo-sophie-4",
+      "memberId": "sophie",
+      "kind": "welcome_back",
+      "at": "2026-12-04T09:00:00",
+      "text": "Léa is back this week. Pilates together at République at 17:00?",
+      "session": {
+        "id": "c08-s3@2026-12-04",
+        "name": "Pilates Collective Republique",
+        "activity": "Pilates",
+        "date": "2026-12-04",
+        "start": "17:00"
+      },
+      "friendName": "Léa",
+      "choices": [
+        {
+          "id": "yes",
+          "label": "Yes, book it"
+        },
+        {
+          "id": "bad_time",
+          "label": "Bad time"
+        },
+        {
+          "id": "not_for_me",
+          "label": "Not for me"
+        }
+      ],
+      "feeling": false,
+      "words": false
+    }
+  },
+  {
+    "level": "carry_on",
+    "moment": {
+      "id": "mo-lea-1",
+      "memberId": "lea",
+      "kind": "afterwards",
+      "at": "2026-12-04T18:20:00",
+      "text": "How did Pilates with Sophie go?",
+      "session": {
+        "id": "c08-s3@2026-12-04",
+        "name": "Pilates Collective Republique",
+        "activity": "Pilates",
+        "date": "2026-12-04",
+        "start": "17:00"
+      },
+      "friendName": "Sophie",
+      "choices": [
+        {
+          "id": "loved_it",
+          "label": "Loved it"
+        },
+        {
+          "id": "fine",
+          "label": "It was fine"
+        },
+        {
+          "id": "not_for_me",
+          "label": "Not for me"
+        }
+      ],
+      "feeling": false,
+      "words": true
+    }
+  },
+  {
+    "level": "carry_on",
+    "moment": {
+      "id": "mo-sophie-5",
+      "memberId": "sophie",
+      "kind": "dose_reached",
+      "at": "2026-12-06T10:00:00",
+      "text": "That's your 3 sessions this week. Rest counts too: nothing more to plan until Monday.",
+      "session": null,
+      "friendName": null,
+      "choices": [
+        {
+          "id": "ok",
+          "label": "Thanks"
+        }
+      ],
+      "feeling": false,
+      "words": false
+    }
+  }
+]

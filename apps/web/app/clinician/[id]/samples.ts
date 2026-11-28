@@ -2,7 +2,7 @@ import type { ClinicianView } from "@base/shared";
 
 /** Viewing only (`?sample=first`): the first-approval state, which the stub route does not return. */
 export const firstApprovalSample: ClinicianView = {
-  member: { id: "sophie", name: "Sophie", role: "member", sharing: true },
+  member: { id: "sophie", name: "Sophie", role: "member", sharing: true, nudgeFriends: false, incognito: false },
   plan: {
     id: "plan-sophie",
     memberId: "sophie",
@@ -18,8 +18,6 @@ export const firstApprovalSample: ClinicianView = {
     approvedBy: null,
     approvedAt: null,
   },
-  flags: [],
-  checkups: [],
   pauses: [],
   weeks: [],
   standsOut: [],

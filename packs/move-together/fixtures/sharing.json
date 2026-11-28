@@ -2,5 +2,7 @@
   "id": "sophie",
   "name": "Sophie",
   "role": "member",
-  "sharing": true
+  "sharing": true,
+  "nudgeFriends": false,
+  "incognito": false
 }

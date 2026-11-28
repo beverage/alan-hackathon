@@ -1,6 +1,7 @@
-// Every fixed sentence a member, a friend or the club screen reads, and the word lists the guards check against.
-// The model never writes these (AGENTS.md, rule 4). Tone rules: packs/move-together/README.md.
+// Every fixed sentence a member, a friend or the club screen reads, the word lists the guards check against, and the
+// doctor boundary. The model never writes these (AGENTS.md, rule 4). Tone rules: packs/move-together/README.md.
 import { sentences } from "@base/core";
+import type { CareLevel, MomentKind, ReadFeedbackOutput } from "@base/shared";
 
 export const say = sentences({
   invitation: "{friend} is going to {activity} today at {start}. Join if you're up for it",
@@ -8,32 +9,79 @@ export const say = sentences({
   nudgeFriend: "Keep your streak with {member} going: ask them along to {activity} at {start}?",
   rankFallback: "Sorted by spots left, then friends going",
   notPersonalised: "General suggestions, not personalised yet",
-  checkupThanks: "Thanks. {clinician} will look at your plan before your next session.",
-  checkupNoChange: "Thanks. Nothing changes this week.",
-  // Placeholder until a clinician gives us theirs on the day (spec 5).
-  contactDoctor: "What you describe needs a doctor. Call your doctor today, or 15 in an emergency.",
-  whoSees: "Your clinician sees this answer. Your friends never do.",
   paused: "Streak paused",
   friendsWillSee: "{friends} will see that you're going. Nobody sees why.",
   pricePaidAtClub: "{price} € paid at the club",
+  // The companion's lines when the model is slow or its words fail a guard (companion.md, section 4).
+  "moment.slow_start": "A slow start to the week. {friend} is going to {activity} at {start}. Want to go together?",
+  "moment.friend_going": "{friend} is going to {activity} at {start}. Join?",
+  "moment.tomorrow": "{activity} tomorrow at {start}: still on? And how do you feel, from 1 to 10?",
+  "moment.afterwards": "How did {activity} go?",
+  "moment.two_declines": "You've passed on {activity} twice. Can I ask why?",
+  "moment.dose_reached": "That's your {dose} sessions this week. Rest counts too: nothing more to plan until Monday.",
+  "moment.week_at_risk": "No session together yet this week. One last one with {friend}, or a pause?",
+  "moment.welcome_back": "{friend} is back this week. {activity} together at {start}?",
+  booked: "Booked. See you at {start}.",
+  noted: "Thanks, noted.",
+  easeOff: "Let's take it gently: easier sessions first, and no invitations go out for now. You can also pause the week.",
+  // The doctor boundary. Draft wording: a clinician has to confirm it before the demo (companion.md, section 5).
+  seeDoctor: "What you describe should be checked by a doctor. I won't suggest any activity for now.",
+  doctorToday: "Call your doctor or book a teleconsultation today.",
+  emergency: "In an emergency, call 15 or 112.",
+  companionLimits:
+    "The companion never names a condition, never interprets a symptom, never mentions medication and never changes your plan.",
+  answersPrivate: "Only you see your answers. Your friends never do.",
+  incognito: "Incognito: friends see nothing of yours, and the companion stays quiet until you open it.",
 });
 
-/** Words that must never reach a friend, the club screen or a shared reason (specs 2, 3 and 6). Placeholder list. */
+/** The fallback line for a moment, with its blanks filled. */
+export const momentLine = (kind: MomentKind, vars: Record<string, string | number>): string =>
+  say(`moment.${kind}` as Parameters<typeof say>[0], vars);
+
+/** Words that must never reach a friend, the club screen or a shared reason. Placeholder list. */
 export const HEALTH_WORDS = [
-  "pain", "back", "spine", "lumbar", "sciatica", "injury", "injured", "hurt", "ache", "sore", "physio", "clinician",
-  "doctor", "diagnosis", "condition", "treatment", "therapy", "rehab", "heart", "sleep", "slow week", "strain",
-  "douleur", "dos", "mal", "blessure", "kiné", "médecin",
+  "pain", "back", "spine", "lumbar", "sciatica", "injury", "injured", "hurt", "ache", "sore", "stiff", "physio",
+  "clinician", "doctor", "diagnosis", "condition", "treatment", "therapy", "rehab", "heart", "sleep", "slow week",
+  "slow start", "tired", "exhausted", "douleur", "dos", "mal", "blessure", "kiné", "médecin",
 ];
 
-/** Phrases that always count as a worrying symptom, whatever the model says (spec 5, check 4). Placeholder list. */
-export const WORRYING_PHRASES = [
-  "numb", "tingling", "can't feel", "cannot feel", "leg gave way", "bladder", "bowel", "fever", "chest pain",
-  "night pain", "engourdi", "fourmillement", "fièvre",
+/** Talk to a doctor, whatever the model says. Draft from companion.md, section 5: numbness in a leg or the groin, a leg
+ *  getting weaker, trouble passing urine, fever with back pain, pain after a fall. A clinician has to confirm it. */
+export const RED_FLAG_PHRASES = [
+  "numb", "numbness", "can't feel", "cannot feel", "pins and needles", "groin", "saddle", "leg is weaker",
+  "leg getting weaker", "leg feels weak", "weak leg", "leg gave way", "can't pee", "cannot pee", "trouble peeing",
+  "passing urine", "bladder", "bowel", "fever", "temperature", "after a fall", "i fell", "fell over", "since my fall",
+  "engourdi", "engourdie", "fourmillement", "jambe faible", "fièvre", "uriner", "après une chute",
 ];
 
-const words = (list: string[]) => new RegExp(`(^|[^\\p{L}])(${list.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})($|[^\\p{L}])`, "iu");
+/** Ease off: gentler sessions first, no invitations sent, a pause offered. */
+export const EASE_OFF_WORDS = ["stiff", "sore", "exhausted", "aching", "hurts", "raide", "courbatu", "épuisé", "épuisée"];
+
+/** The companion's own lines never carry these: no condition named, no medication. */
+export const COMPANION_NEVER = [
+  "diagnosis", "diagnose", "sciatica", "hernia", "disc", "arthritis", "inflammation", "medication", "medicine",
+  "painkiller", "pill", "ibuprofen", "paracetamol", "doliprane",
+];
+
+const words = (list: string[]) =>
+  new RegExp(`(^|[^\\p{L}])(${list.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})($|[^\\p{L}])`, "iu");
 const health = words(HEALTH_WORDS);
-const worrying = words(WORRYING_PHRASES);
+const redFlag = words(RED_FLAG_PHRASES);
+const easeOff = words(EASE_OFF_WORDS);
+const never = words(COMPANION_NEVER);
 
 export const hasHealthWord = (text: string): boolean => health.test(text);
-export const hasWorryingPhrase = (text: string): boolean => worrying.test(text);
+export const hasRedFlag = (text: string): boolean => redFlag.test(text);
+export const hasEaseOffWord = (text: string): boolean => easeOff.test(text);
+export const hasCompanionNever = (text: string): boolean => never.test(text);
+
+/** The doctor boundary in plain code (companion.md, section 5). The phrase list comes first, so the model can neither
+ *  raise nor lower a red flag; its reading can only make the next list gentler.
+ *  `feelings` is her daily 1 to 10 score, oldest first. */
+export function careLevel(input: { words: string; feelings: number[]; read: ReadFeedbackOutput | null }): CareLevel {
+  if (hasRedFlag(input.words)) return "see_doctor";
+  const [before, last] = input.feelings.slice(-2);
+  const lowTwoDays = before !== undefined && last !== undefined && before <= 4 && last <= 4;
+  if (lowTwoDays || hasEaseOffWord(input.words) || input.read?.pain === "up" || input.read?.tired) return "ease_off";
+  return "carry_on";
+}

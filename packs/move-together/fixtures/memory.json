@@ -1,0 +1,50 @@
+{
+  "memberId": "sophie",
+  "lines": [
+    {
+      "id": "mem-1",
+      "memberId": "sophie",
+      "kind": "answer",
+      "key": "mo-sophie-2",
+      "text": "“Loved it, my back is a bit stiff” (Wednesday, after Pilates)",
+      "weight": 0,
+      "at": "2026-12-02T13:47:00"
+    },
+    {
+      "id": "mem-2",
+      "memberId": "sophie",
+      "kind": "activity",
+      "key": "pilates",
+      "text": "You like Pilates",
+      "weight": 0.6,
+      "at": "2026-12-02T13:47:00"
+    },
+    {
+      "id": "mem-3",
+      "memberId": "sophie",
+      "kind": "friend",
+      "key": "marc",
+      "text": "You like going with Marc",
+      "weight": 0.5,
+      "at": "2026-12-02T13:47:00"
+    },
+    {
+      "id": "mem-4",
+      "memberId": "sophie",
+      "kind": "hour",
+      "key": "14:30",
+      "text": "14:30 on a weekday is a bad time",
+      "weight": -0.5,
+      "at": "2026-12-03T09:02:00"
+    },
+    {
+      "id": "mem-5",
+      "memberId": "sophie",
+      "kind": "friend",
+      "key": "lea",
+      "text": "You said yes to Léa on Friday",
+      "weight": 0.4,
+      "at": "2026-12-04T09:01:00"
+    }
+  ]
+}

@@ -52,13 +52,5 @@
     "flagRate": 0.14,
     "caught": 0.66,
     "right": 0.43
-  },
-  "strain": {
-    "episodes": 1715,
-    "users": 663
-  },
-  "drift": {
-    "rising": 149,
-    "measured": 786
   }
 }

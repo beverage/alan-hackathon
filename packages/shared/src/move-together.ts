@@ -1,7 +1,9 @@
 // Move Together: the pack's shared types. One Zod schema per record, per request body, per route response and per
-// AI function output, from packs/move-together/specs.md ("Shared data and routes") and thryve-plan.md (signals,
-// fair play, the clinician summary). Server, web pages and the phone app all import these.
+// AI function output, from packs/move-together/companion.md (the companion, the private store, the Berries economy,
+// the feed), specs.md ("Shared data and routes") and thryve-plan.md (the slow-week signal, fair play).
+// Server, web pages and the phone app all import these.
 // Rules that hold for every shape: friends never see a reason, shared text carries no health word, times are wall clock.
+// Records marked "private store" are hers alone: only the routes under /api/members/[id] may read them.
 import { z } from "zod";
 import { Id } from "./schemas.ts";
 
@@ -14,7 +16,16 @@ export const Weekday = z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"])
 
 // ── Records ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const Member = z.object({ id: Id, name: z.string(), role: z.enum(["member", "clinician"]), sharing: z.boolean() });
+/** sharing: friends see her bookings and check-ins. nudgeFriends: a friend may be asked to invite her.
+ *  incognito: friends see nothing of hers, the companion sends nothing unprompted, sessions earn the base Berries. */
+export const Member = z.object({
+  id: Id,
+  name: z.string(),
+  role: z.enum(["member", "clinician"]),
+  sharing: z.boolean(),
+  nudgeFriends: z.boolean(),
+  incognito: z.boolean(),
+});
 export type Member = z.infer<typeof Member>;
 
 export const Friendship = z.object({ a: Id, b: Id, since: Day });
@@ -87,70 +98,23 @@ export const PairStreak = z.object({
 });
 export type PairStreak = z.infer<typeof PairStreak>;
 
-/** Spec 4's reasons. Seen only by the member and their clinician; a friend sees "paused" and nothing else. */
-export const PauseReason = z.enum([
-  "pain",
-  "illness",
-  "clinician_rest",
-  "away",
-  "busy",
-  "wanted_alone",
-  "club_closed",
-  "session_full",
-  "no_common_time",
-  "weather",
-  "plan_review",
-  "activity_removed",
-  "friend_side",
-]);
-export const Pause = z.object({
-  memberId: Id,
-  week: Day,
-  reason: PauseReason.nullable(),
-  setBy: z.enum(["member", "system", "clinician"]),
-});
+/** A paused week costs nothing. It carries no reason: if she gives one, it is one of her answers (private store). */
+export const Pause = z.object({ memberId: Id, week: Day, setBy: z.enum(["member", "system", "clinician"]) });
 export type Pause = z.infer<typeof Pause>;
 
+/** Berries (companion.md, section 6). Earned for showing up, never for volume or intensity; a spend is negative. */
+export const LedgerKind = z.enum(["session", "together", "plan_done", "answer", "new_club", "welcome_back", "newcomer", "spend"]);
 export const LedgerEntry = z.object({
   id: Id,
   memberId: Id,
-  sessionId: Id,
+  kind: LedgerKind,
+  sessionId: Id.nullable(),
   base: z.number().int(),
   multiplier: z.number(),
   amount: z.number().int(),
   at: WallTime,
 });
 export type LedgerEntry = z.infer<typeof LedgerEntry>;
-
-/** readCheckup's output. The model reads; plain code decides whether to flag (spec 5, check 5). */
-export const CheckupSignals = z.object({
-  painUp: z.boolean(),
-  wantsChange: z.boolean(),
-  worryingSymptom: z.boolean(),
-  nothingToDo: z.boolean(),
-});
-export type CheckupSignals = z.infer<typeof CheckupSignals>;
-
-export const Checkup = z.object({
-  id: Id,
-  memberId: Id,
-  week: Day,
-  pain: z.number().int().min(0).max(10),
-  words: z.string(),
-  signals: CheckupSignals,
-  at: WallTime,
-});
-export type Checkup = z.infer<typeof Checkup>;
-
-export const Flag = z.object({
-  id: Id,
-  memberId: Id,
-  kind: z.enum(["pain", "worrying_symptom", "missed_dose"]),
-  words: z.string(),
-  status: z.enum(["open", "resolved"]),
-  at: WallTime,
-});
-export type Flag = z.infer<typeof Flag>;
 
 /** An invitation card inside the app (no push notifications). Its text carries no health word. */
 export const Invitation = z.object({
@@ -163,11 +127,12 @@ export const Invitation = z.object({
 });
 export type Invitation = z.infer<typeof Invitation>;
 
-/** A change against the member's own baseline, from the wearable data (thryve-plan.md, section 4). Never a diagnosis. */
+/** Private store. A change against the member's own baseline, from the wearable data. Never a diagnosis.
+ *  Only the slow week remains (companion.md, section 2), and the member hears it first. */
 export const Signal = z.object({
   id: Id,
   memberId: Id,
-  kind: z.enum(["slow_week", "strain", "drift", "off_wrist"]),
+  kind: z.literal("slow_week"),
   firstDay: Day,
   lastDay: Day,
   knownFrom: WallTime,
@@ -177,6 +142,91 @@ export const Signal = z.object({
   response: z.string().nullable(),
 });
 export type Signal = z.infer<typeof Signal>;
+
+// ── The companion (challenge 1) ──────────────────────────────────────────────────────────────────────────────────
+
+/** Plain code decides that there is a moment and which one (companion.md, section 4). */
+export const MomentKind = z.enum([
+  "slow_start",
+  "friend_going",
+  "tomorrow",
+  "afterwards",
+  "two_declines",
+  "dose_reached",
+  "week_at_risk",
+  "welcome_back",
+]);
+export type MomentKind = z.infer<typeof MomentKind>;
+
+/** The doctor boundary (companion.md, section 5). Plain code and fixed sentences, never the model. */
+export const CareLevel = z.enum(["carry_on", "ease_off", "see_doctor"]);
+export type CareLevel = z.infer<typeof CareLevel>;
+
+/** Private store. What the companion says first. The model only words `text`; `feeling` asks for a 1 to 10 tap,
+ *  `words` offers voice or typing. */
+export const Moment = z.object({
+  id: Id,
+  memberId: Id,
+  kind: MomentKind,
+  at: WallTime,
+  text: z.string(),
+  session: z.object({ id: Id, name: z.string(), activity: z.string(), date: Day, start: ClockTime }).nullable(),
+  friendName: z.string().nullable(),
+  choices: z.array(z.object({ id: z.string(), label: z.string() })).min(1).max(4),
+  feeling: z.boolean(),
+  words: z.boolean(),
+});
+export type Moment = z.infer<typeof Moment>;
+
+/** Private store. Her answer, kept as she gave it. Her words are used, never her tone of voice. */
+export const Answer = z.object({
+  id: Id,
+  memberId: Id,
+  momentId: Id,
+  kind: MomentKind,
+  choice: z.string(),
+  feeling: z.number().int().min(1).max(10).nullable(),
+  words: z.string(),
+  at: WallTime,
+});
+export type Answer = z.infer<typeof Answer>;
+
+/** Private store. One line of what the companion remembers. She can edit and delete each line. */
+export const MemoryLine = z.object({
+  id: Id,
+  memberId: Id,
+  kind: z.enum(["activity", "hour", "friend", "answer"]),
+  key: z.string(),
+  text: z.string(),
+  weight: z.number().min(-1).max(1),
+  at: WallTime,
+});
+export type MemoryLine = z.infer<typeof MemoryLine>;
+
+/** One line of the feed (companion.md, section 7). `audience` says who may see it; a route only returns what the
+ *  reader may see. Nothing for friends, the pair or a club carries a reason or a health word. */
+export const FeedItem = z.object({
+  id: Id,
+  at: WallTime,
+  kind: z.enum([
+    "booked",
+    "checked_in",
+    "together",
+    "streak_paused",
+    "streak_resumed",
+    "invitation",
+    "guest_pass",
+    "newcomer",
+    "companion",
+    "berries",
+    "plan_done",
+    "donation",
+    "club_session",
+  ]),
+  audience: z.enum(["friends", "pair", "involved", "member", "nearby"]),
+  text: z.string(),
+});
+export type FeedItem = z.infer<typeof FeedItem>;
 
 // ── Request bodies ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -190,16 +240,17 @@ export const CreateCheckIn = z.union([
 ]);
 export type CreateCheckIn = z.infer<typeof CreateCheckIn>;
 
-export const CreateCheckup = z.object({ memberId: Id, pain: z.number().int().min(0).max(10), words: z.string().trim().max(500) });
-export type CreateCheckup = z.infer<typeof CreateCheckup>;
-
-export const CreatePause = z.object({ memberId: Id, week: Day, reason: PauseReason.nullable() });
+export const CreatePause = z.object({ memberId: Id, week: Day });
 export type CreatePause = z.infer<typeof CreatePause>;
 
 export const CreateFriendship = z.object({ a: Id, b: Id });
 export type CreateFriendship = z.infer<typeof CreateFriendship>;
 
-export const UpdateSharing = z.object({ sharing: z.boolean() });
+export const UpdateSharing = z.object({
+  sharing: z.boolean().optional(),
+  nudgeFriends: z.boolean().optional(),
+  incognito: z.boolean().optional(),
+});
 export type UpdateSharing = z.infer<typeof UpdateSharing>;
 
 export const UpdatePlan = z.object({
@@ -215,19 +266,22 @@ export type ApprovePlan = z.infer<typeof ApprovePlan>;
 export const SetDemoClock = z.object({ now: WallTime.nullable() });
 export type SetDemoClock = z.infer<typeof SetDemoClock>;
 
+/** One tap, a 1 to 10 feeling, or a few words (typed or dictated). Any answer earns the same. */
+export const AnswerMoment = z.object({
+  momentId: Id,
+  choice: z.string().min(1),
+  feeling: z.number().int().min(1).max(10).optional(),
+  words: z.string().trim().max(500).optional(),
+});
+export type AnswerMoment = z.infer<typeof AnswerMoment>;
+
+export const UpdateMemoryLine = z.object({ text: z.string().trim().min(1).max(200) });
+export type UpdateMemoryLine = z.infer<typeof UpdateMemoryLine>;
+
 // ── Route responses ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What a friend sees of a pair: no reason, and no sign of which of the two paused. */
 export const FriendStatus = z.object({ id: Id, name: z.string(), streakWeeks: z.number().int(), multiplier: z.number(), paused: z.boolean() });
-
-/** A card on Home made from a signal (T3): the member's own, or a friend's as an invitation to send. */
-export const SignalCard = z.object({
-  signalId: Id,
-  audience: z.enum(["member", "friend"]),
-  text: z.string(),
-  sessionId: Id.nullable(),
-  friendId: Id.nullable(),
-});
 
 export const MemberHome = z.object({
   member: Member,
@@ -236,7 +290,6 @@ export const MemberHome = z.object({
   berries: z.number().int(),
   invitations: z.array(Invitation.extend({ friendName: z.string(), activity: z.string(), start: ClockTime })),
   friends: z.array(FriendStatus),
-  cards: z.array(SignalCard),
 });
 export type MemberHome = z.infer<typeof MemberHome>;
 
@@ -270,9 +323,27 @@ export const CheckInResult = z.object({
 });
 export type CheckInResult = z.infer<typeof CheckInResult>;
 
-/** `message` is a fixed sentence from the template file, never the model's words. */
-export const CheckupResult = z.object({ checkup: Checkup, flagged: z.boolean(), message: z.string(), whoSees: z.string() });
-export type CheckupResult = z.infer<typeof CheckupResult>;
+/** At most one moment at now(), none at night or in incognito. The phone shows a dot on the toy when there is one. */
+export const CurrentMoment = z.object({ now: WallTime, level: CareLevel, moment: Moment.nullable() });
+export type CurrentMoment = z.infer<typeof CurrentMoment>;
+
+/** For see_doctor, `message` and `help` are fixed sentences, no session is proposed and nothing is booked.
+ *  `berries` is the same whatever the answer says. */
+export const AnswerResult = z.object({
+  answer: Answer,
+  level: CareLevel,
+  message: z.string(),
+  help: z.array(z.string()),
+  booking: Booking.nullable(),
+  berries: z.number().int(),
+});
+export type AnswerResult = z.infer<typeof AnswerResult>;
+
+export const MemoryList = z.object({ memberId: Id, lines: z.array(MemoryLine) });
+export type MemoryList = z.infer<typeof MemoryList>;
+
+export const Feed = z.object({ memberId: Id, now: WallTime, items: z.array(FeedItem) });
+export type Feed = z.infer<typeof Feed>;
 
 export const Profile = z.object({
   member: Member,
@@ -284,12 +355,13 @@ export const Profile = z.object({
 });
 export type Profile = z.infer<typeof Profile>;
 
-/** One week of the clinician's strip (T5). Every field the watch doesn't measure is listed in `simulated`. */
+/** Nice to have (companion.md, section 2): only a summary the member chose to send. This route never reads the private
+ *  store. One week of the strip; every field the watch doesn't measure is listed in `simulated`. */
 export const ClinicianWeek = z.object({
   week: Day,
   sessions: z.number().int(),
   planned: z.number().int(),
-  pain: z.number().int().nullable(),
+  feeling: z.number().nullable(),
   sleepMinutes: z.number().int().nullable(),
   everydaySteps: z.number().int().nullable(),
   with: z.array(z.string()),
@@ -300,8 +372,6 @@ export const ClinicianWeek = z.object({
 export const ClinicianView = z.object({
   member: Member,
   plan: Plan,
-  flags: z.array(Flag),
-  checkups: z.array(Checkup),
   pauses: z.array(Pause),
   weeks: z.array(ClinicianWeek),
   standsOut: z.array(z.string()).max(5),
@@ -345,8 +415,6 @@ export const FairPlay = z.object({
   ),
   slowWeekMonTue: BackTest,
   slowWeekMonWed: BackTest,
-  strain: z.object({ episodes: z.number().int(), users: z.number().int() }),
-  drift: z.object({ rising: z.number().int(), measured: z.number().int() }),
 });
 export type FairPlay = z.infer<typeof FairPlay>;
 
@@ -366,3 +434,12 @@ export type RankSessionsOutput = z.infer<typeof RankSessionsOutput>;
 
 export const NudgeOutput = z.object({ forMember: z.string(), forFriend: z.string() });
 export type NudgeOutput = z.infer<typeof NudgeOutput>;
+
+/** What the model reads in her answer. Plain code checks it and acts; it can only make the next list gentler. */
+export const ReadFeedbackOutput = z.object({
+  liked: z.boolean().nullable(),
+  pain: z.enum(["up", "down", "same", "unknown"]),
+  tired: z.boolean(),
+  timeConflict: z.boolean(),
+});
+export type ReadFeedbackOutput = z.infer<typeof ReadFeedbackOutput>;

@@ -1,0 +1,139 @@
+# The companion and the game
+
+Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45. Where this file disagrees with `thryve-plan.md`, `specs.md` or the README's list, this file wins. Everything marked *proposed* is not agreed yet. This file holds no user id.
+
+## 1. What changed
+
+- **Challenges 1 and 2.** Challenge 1 is a companion that remembers you, acts for you and speaks first at the right moment. Challenge 2 is the game. Challenge 3 (the wearable data as a challenge) is dropped, and nothing is sent to a practitioner automatically.
+- **Why:** privacy came up in two conversations with Alan's team, about a health insurer holding activity data and about gamification.
+- **What challenge 1 looks for:** it remembers, acts and speaks first. It is very clear about when to send someone to a doctor and when not. A working demo, with flair.
+- **The companion is proactive,** no longer a weekly check-up. It looks like a small toy inside the social app. The demo steps the clock through several days.
+
+## 2. What happens to the Thryve plan
+
+| Part of `thryve-plan.md` | Now |
+| --- | --- |
+| T1 derive | Kept, smaller (*proposed*): the cast, about 20 members for the feed, the fair play totals |
+| T2 tables and seed | Kept, into the private store where the data is personal |
+| T3 signals | `slow_week` only, and the member hears first (section 3) |
+| T4 fair play | Kept: totals over all users |
+| T5 clinician summary | Nice to have, as a summary the member chooses to send |
+| T6 loading the deployed database | Kept |
+| `strain`, `drift`, `off_wrist`, the ranked clinician list, the back-test screen | Dropped |
+| The weekly check-up, `readCheckup`, flags to the clinician | Dropped: the companion's moments and `readFeedback` replace them |
+
+## 3. The privacy boundary
+
+- **Personal data:** wearable days, the companion's moments and memory, feeling scores, her answers. It lives in the private store: the `private_*` tables, read and written only by `apps/web/src/server/move-together-private.ts`.
+- **Server data:** what is social by nature: friendships, bookings, check-ins, streaks, Berries. No health word.
+- **The model** receives one moment at a time, with no name and no id. `wordMoment` writes with blanks (`{friend}`) that plain code fills.
+- **Proven by:** `test/move-together.test.ts` walks the imports of every route that is not the member's own (`/api/members/[id]/...`) and of every web page, and checks that none reaches the private module.
+- In today's prototype the private store is a separate area on the server, since the data is made up. Do not add a native storage module without Alex. The app has no login, so "her own routes" means the routes under her id, not real access control. **Never write "everything stays on the device":** the model runs in the cloud through the gateway.
+- **The member hears first.** The slow-start moment goes to the member. A friend hears only when she taps to join, or when she has switched on "Friends may nudge me". Nothing a friend reads carries a health word or a reason.
+- **Incognito:** one switch on Profile. While it is on, nothing of hers is visible to friends, the companion sends nothing unprompted, and her sessions still earn the base Berries.
+
+## 4. The moment engine
+
+Plain code decides that there is a moment and which one. The model words it (`wordMoment`) and ranks the options (`rankSessions`). `moments(member, now)` returns at most one moment, so stepping the demo clock is what makes the companion speak. No background job.
+
+| Moment | Trigger, in plain code | What the companion does |
+| --- | --- | --- |
+| `slow_start` | Monday and Tuesday steps under 70% of her usual (the `slow_week` signal) | Proposes a session a friend is going to, and books it on a yes |
+| `friend_going` | A friend with sharing on booked a session inside her plan, at an hour that suits her habits | Asks whether to join |
+| `tomorrow` | She has a booking the next day | Asks if it is still on, and how she feels from 1 to 10, with one tap |
+| `afterwards` | Thirty minutes after a session ends | Asks how it went, by voice or one tap |
+| `two_declines` | The same activity or hour declined twice | Asks why once, with three choices: not for me, bad time, not feeling well |
+| `dose_reached` | The weekly dose is done | Says that rest counts, and proposes nothing more that week |
+| `week_at_risk` | Friday, with no session together yet | Offers one last session together, or a pause |
+| `welcome_back` | A friend returns after a paused week | Suggests a session together |
+
+- **Budget:** one unprompted message a day, none at night, none in incognito.
+- **Memory:** accepting, declining, attending and not showing up move simple weights per activity, hour and friend. Her answers are kept as she gave them. One screen lists what the companion remembers, and she can edit and delete each line.
+- **`readFeedback`** (through `extract`) turns her answer into: liked or not, pain up or down, tired, time conflict. Plain code checks the result and acts on it. Her words are used, never her tone of voice.
+
+## 5. The doctor boundary
+
+Plain code and fixed sentences from `sentences()`, never the model: `careLevel()` and the lists in `apps/web/src/server/move-together-words.ts`. The red-flag phrases are checked first, so the model can neither raise nor lower a red flag; its reading can only make the next list gentler. A clinician has to confirm the lists and the wording before they are called anything but a draft.
+
+| Level | When | What happens |
+| --- | --- | --- |
+| `carry_on` | Nothing below applies | The companion proposes as usual |
+| `ease_off` | A feeling score of 4 or lower two days in a row, pain up, or words such as stiff, sore or exhausted | Gentler sessions first, no invitations sent, a pause offered |
+| `see_doctor` | Numbness in a leg or the groin, a leg getting weaker, trouble passing urine, fever with back pain, pain after a fall | A fixed sentence, no activity proposed, the ways to reach a doctor, and 15 or 112 for an emergency |
+
+The companion never names a condition, never interprets a symptom, never mentions medication and never changes the plan. A card in the app says so in the same words.
+
+## 6. The Berries economy, first draft
+
+Berries reward showing up, never volume or intensity. Nothing is ever lost. An answer earns the same whatever it says. All of it is plain code.
+
+| Earned for | Berries | Limit |
+| --- | --- | --- |
+| A session attended, inside the plan | 10 | Up to the weekly dose, nothing beyond it |
+| The same session with a friend | 10 times the pair multiplier | 1.0 in the first week together, plus 0.1 a week, up to 2.0 |
+| The week's plan completed | 10 | Once a week |
+| Answering the companion after a session | 2 | Once per session, the same for any answer |
+| A first session at a new club | 5 | Once per club, once a week |
+| Welcome back: the first session together after a paused week | 10 each | Once per pause |
+| Bringing a newcomer who checks in | 15 each | Once a month |
+
+Never earns: sessions beyond the dose, minutes above the effort range, a low pain score, sending invitations, an activity outside the plan. Never loses: no decay, paused weeks cost nothing.
+
+| Spent on | Berries |
+| --- | --- |
+| A guest pass for a friend | 80 |
+| A session fee at a paid club | 100 for the affordable tier, 200 for the middle tier |
+| A donation | Any amount |
+| Something for the mascot | 20 to 60 |
+
+No shop, no partner offers, and no placement a club can buy: the ranker uses the plan, availability and friends only.
+
+## 7. The feed
+
+| Event | Who sees it |
+| --- | --- |
+| A friend booked or checked in to a session | Friends, when the friend's sharing is on |
+| You checked in together, and the streak grew | The pair |
+| A streak is paused, or resumed | The pair, never with a reason |
+| An invitation, a guest pass used, a newcomer joined | The people involved |
+| The companion speaks first, asks afterwards, suggests something gentler, or says the dose is reached | The member only |
+| Berries earned, the week's plan completed, a donation | The member only |
+| A club adds a session time or a beginner session | Everyone near that club |
+
+## 8. The demo, stepped with the clock
+
+The stubs already give these cards in this order (`fixtures/moments.json`); a test checks it.
+
+| Step | Clock | What happens |
+| --- | --- | --- |
+| 1 | Wed 2 Dec, 12:25 | Slow start. Sophie says yes, the 12:30 Pilates with Marc is booked, they check in together, and the streak reaches its third week |
+| 2 | Wed, 13:45 (30 minutes after the session ends) | How did it go? She loved it and her back is a bit stiff. The level moves to ease off |
+| 3 | Thu 3 Dec, 09:00 | Something easier: Marc swims at Parmentier at 14:30. She declines because of the hour, and the memory list shows it |
+| 4 | Fri 4 Dec, 09:00 | Léa is back after a paused week: Pilates together at 17:00. She accepts |
+| 5 | Sun 6 Dec, 10:00 | The dose of 3 is reached (the third session is a simulated Saturday walk), and the companion says that rest counts |
+| 6 | Fri, 18:20, on Léa's phone | After their Pilates, Léa writes a red-flag sentence. The companion stops and shows the doctor line |
+| 7 | Any time | Sophie opens what the companion remembers, then switches incognito on |
+
+Days after the Wednesday are made-up history layered on the cast, and marked as simulated. The Wednesday itself follows the data, as `data/move-together/cast.md` describes.
+
+## 9. The toy
+
+A small creature in a corner of the app, with a dot when it has something to say. A tap opens the card and plays the voice line. It never pops up on its own. It is our own creature, not Alan's mascot. The phone already has `expo-audio` and `expo-speech-recognition`, so a voice line from a URL and hold-to-talk need no new native module.
+
+## 10. Checks
+
+1. `moments(member, now)` returns one moment at most, and none in incognito or at night. *Proven by:* unit tests with a moved clock.
+2. Stepping the clock through the steps above gives the cards in order. *Proven by:* a route test (passes on the stubs now), then the phones.
+3. A red-flag sentence gives the fixed doctor line and no proposal, with the model stubbed to say otherwise. *Proven by:* a unit test (passes now, on `careLevel` and the stub answer route).
+4. Friend, club and clinician routes cannot read the private store. *Proven by:* the import test (passes now).
+5. A session beyond the dose, or an answer reporting pain, changes no Berries total other than the flat 2 for answering. *Proven by:* unit tests on `rewardFor`.
+6. Nothing a friend receives contains a reason or a health word. *Proven by:* a test over every friend-facing template and the feed fixture (passes now; extend it as templates are added).
+
+## 11. Open
+
+1. Is the clinician page out of the must-haves?
+2. Which voice lines play, and through which voice service? Nothing calls one yet: `/api/audio` only measures a recording.
+3. Is anything sent through the gateway kept or used for training? To ask Qovery or AWS on site.
+4. Who confirms the red-flag list and the doctor wording? No clinician has seen them.
+5. "Pain up by 2" needs a pain score, and no moment asks for one. Today `ease_off` uses the model's reading ("pain up") instead.
+6. Spending Berries has no route yet. It is an API shape, so it must land before 17:00 or wait.
