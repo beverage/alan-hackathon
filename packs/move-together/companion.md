@@ -354,4 +354,4 @@ Alex's lane, after the demo works. The question for the pitch: does taking part 
 
 **Shape.** One route, `GET /api/metrics`, outside `/api/members/[id]`, returning totals and rates only, never a member id. It may not import the private module (the private-store test checks), so the private store gets one sanctioned way out: an aggregate function in `move-together-private.ts` that returns counts over all members and nothing per member, with a test that its output holds no id. A page for the pitch can read the route; nothing a friend or a club sees may.
 
-**The data caveat.** The demo's history is made up and marked simulated, so any effect it shows is illustrative. Say so on the page, beside the line "A hackathon prototype with made-up data. Not a product, not medical advice."
+**The data caveat.** The demo's history is made up and marked simulated, so any effect it shows is illustrative. What the dataset does and does not support, and the published evidence, are in `impact.md`. Say so on the page, beside the line "A hackathon prototype with made-up data. Not a product, not medical advice."
