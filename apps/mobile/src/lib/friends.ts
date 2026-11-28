@@ -11,12 +11,18 @@ export const SCHEME = String(Constants.expoConfig?.scheme);
 /** A friend's code reached this phone. Checks you both in when a session you both booked is open now, and otherwise
  *  adds them as a friend. Returns the sentence to show, or null once checked in (the caller goes to /together). */
 export async function meetFriend(memberId: string, code: string): Promise<string | null> {
-  try {
-    last.checkIn = await api().checkIn({ memberId, method: "friend", code });
-    return null;
-  } catch (e) {
-    // 409: no session you both booked is open now, so the code adds a friend instead.
-    if (!(e instanceof ApiCallError && e.status === 409)) return (e as Error).message;
+  // The camera's link brings the app back from the background, and iOS drops the first request on the connection it
+  // kept from before ("the network connection was lost"): a request that never got an answer is sent once more.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      last.checkIn = await api().checkIn({ memberId, method: "friend", code });
+      return null;
+    } catch (e) {
+      // 409: no session you both booked is open now, so the code adds a friend instead.
+      if (e instanceof ApiCallError && e.status === 409) break;
+      if (e instanceof ApiCallError || attempt > 0) return (e as Error).message;
+      await new Promise((r) => setTimeout(r, 400));
+    }
   }
   return (await addFriendByCode(memberId, code)).said;
 }
