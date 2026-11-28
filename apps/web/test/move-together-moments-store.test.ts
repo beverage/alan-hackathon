@@ -6,7 +6,7 @@ import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import * as S from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
-import { clearPrivate, latestCare, stricter } from "../src/server/move-together-private.ts";
+import { clearPrivate, findMoment, latestCare, stricter } from "../src/server/move-together-private.ts";
 import { say } from "../src/server/move-together-words.ts";
 import fixtures from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
@@ -54,7 +54,12 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
   });
 
   it("the seed stores the demo's moments whole: each one read back equals the fixture's", async () => {
-    for (const f of fixtures) expect((await current(f.moment.at)).moment).toEqual(S.Moment.parse(f.moment));
+    // Read from the store itself: through the route, unanswered cards would count as ignored proposals and the
+    // companion would fall silent (companion.md, section 12, backing off), which the walk below covers.
+    for (const f of fixtures) {
+      const m = await findMoment(sql, "sophie", f.moment.id, f.moment.at);
+      expect(m && S.Moment.parse(m)).toEqual(S.Moment.parse(f.moment));
+    }
   });
 
   it("walking the demo, each card shows once, stops once answered, and the level follows her answers", async () => {
@@ -74,6 +79,9 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
     await look("2026-12-03T09:00:00");
     await look("2026-12-04T17:50:00");
     await look("2026-12-08T09:00:00");
+    // Step 4: she agrees to the standing booking. Left unanswered too, it and Thursday's ignored walk would be two
+    // ignored proposals in a row, and the companion would be silent until the 15th (section 12, backing off).
+    await answer("2026-12-08T09:01:00", { momentId: "mo-sophie-5", choice: "yes" });
     await look("2026-12-14T09:00:00");
     expect(seen).toEqual([
       ["2026-12-02T12:25:00", "slow_start", "carry_on"],

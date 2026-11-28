@@ -98,7 +98,7 @@ export async function standingHandled(sql: Sql, memberId: string): Promise<Set<s
 
 type MomentRow = {
   id: string; member_id: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
-  choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null;
+  choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null; friend_id: string | null;
   s_id: string | null; s_name: string | null; s_activity: string | null; s_date: string | null; s_start: string | null;
   r_id: string | null; r_name: string | null; r_activity: string | null; r_date: string | null; r_start: string | null; r_friend: string | null;
   answered: boolean;
@@ -114,11 +114,14 @@ const toMoment = (r: MomentRow): Moment => ({
   choices: r.choices, feeling: r.feeling, words: r.words,
 });
 
-/** Her moments up to `now`, each with whether she has answered it by `now`. A moment is whole: its session and the one
- *  a yes gives up, read from the sessions, so the card shows what the session is now. */
-async function momentRows(sql: Sql, memberId: string, now: string, momentId?: string): Promise<(Moment & { answered: boolean })[]> {
+/** Her moments up to `now`, each with whether she has answered it by `now`, and the id of the friend it names (for
+ *  memory: moments() checks the friend's weight; never sent out, Moment.parse drops it). A moment is whole: its session
+ *  and the one a yes gives up, read from the sessions, so the card shows what the session is now. */
+async function momentRows(
+  sql: Sql, memberId: string, now: string, momentId?: string,
+): Promise<(Moment & { answered: boolean; friendId: string | null })[]> {
   const rows = await sql<MomentRow[]>`
-    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend,
+    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
       s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
       r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
       exists (select 1 from private_answer a where a.moment_id = m.id and a.member_id = m.member_id and a.at <= ${now}) as answered
@@ -135,7 +138,7 @@ async function momentRows(sql: Sql, memberId: string, now: string, momentId?: st
     const card = await slowStartCard(sql, memberId, r);
     if (card) kept.push(card);
   }
-  return kept.map((r) => ({ ...toMoment(r), answered: r.answered }));
+  return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id }));
 }
 
 /** A slow_start card follows her data (decision 2026-11-28-1331). With no snapshot by that day, the scripted card
@@ -149,7 +152,7 @@ async function slowStartCard(sql: Sql, memberId: string, r: MomentRow): Promise<
   if (week.status !== "detected" || week.known_from_demo > day) return null;
   const pick = await slowStartPick(sql, memberId, r.at);
   if (!pick) return null;
-  return { ...r, friend: pick.friend, s_id: pick.s_id, s_name: pick.s_name, s_activity: pick.s_activity, s_date: pick.s_date,
+  return { ...r, friend: pick.friend, friend_id: pick.friend_id, s_id: pick.s_id, s_name: pick.s_name, s_activity: pick.s_activity, s_date: pick.s_date,
     s_start: pick.s_start, text: momentLine("slow_start", { friend: pick.friend, activity: pick.s_activity, start: pick.s_start }) };
 }
 
@@ -179,9 +182,18 @@ export async function slowStartPick(sql: Sql, memberId: string, at: string) {
   return open.sort((a, b) => (weights.friend[b.friend_id] ?? 0) - (weights.friend[a.friend_id] ?? 0))[0] ?? null;
 }
 
-/** Her moments that have come by `now`, answered or not: moments() picks the latest, and the route shows it only while
- *  it is unanswered, so an older card never comes back in its place. */
+/** Her moments that have come by `now`, answered or not: moments() picks the latest and decides from her answers
+ *  whether it still shows, so an older card never comes back in its place. */
 export const dueMoments = (sql: Sql, memberId: string, now: string) => momentRows(sql, memberId, now);
+
+/** A card the companion raises itself, such as asking why after two declines (move-together-companion.ts). Written
+ *  once per id, with source 'app', so the demo reset clears it. */
+export async function writeMoment(sql: Sql, m: Moment): Promise<void> {
+  await sql`insert into private_moment (id, member_id, kind, at, text, session_id, action, choices, feeling, words)
+    values (${m.id}, ${m.memberId}, ${m.kind}, ${m.at}, ${m.text}, ${m.session?.id ?? null}, ${m.action},
+      ${sql.json(m.choices)}, ${m.feeling}, ${m.words})
+    on conflict (id) do nothing`;
+}
 
 /** One of her moments, once it has come by `now`; null otherwise. */
 export async function findMoment(sql: Sql, memberId: string, momentId: string, now: string): Promise<(Moment & { answered: boolean }) | null> {
@@ -193,6 +205,15 @@ export async function findMoment(sql: Sql, memberId: string, momentId: string, n
 export async function saveAnswer(sql: Sql, a: Answer, level: CareLevel): Promise<void> {
   await sql`insert into private_answer (id, member_id, moment_id, kind, choice, feeling, words, level, at)
     values (${a.id}, ${a.memberId}, ${a.momentId}, ${a.kind}, ${a.choice}, ${a.feeling}, ${a.words}, ${level}, ${a.at})`;
+}
+
+/** Every answer she gave by `until`, oldest first: moments() backs off from them (companion.md, section 12). */
+export async function herAnswers(
+  sql: Sql, memberId: string, until: string,
+): Promise<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]> {
+  return sql<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]>`
+    select moment_id as "momentId", choice, feeling, at from private_answer
+    where member_id = ${memberId} and at <= ${until} order by at, id`;
 }
 
 /** Her feeling scores of the last two days up to `now`, oldest first, for careLevel(). */

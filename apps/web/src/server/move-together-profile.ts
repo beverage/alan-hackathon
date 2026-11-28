@@ -40,11 +40,15 @@ export async function profile(sql: Sql, id: string): Promise<Profile | null> {
 
 /** Changes only the switches she sent. Null when there is no such member. */
 export async function setSharing(sql: Sql, id: string, input: UpdateSharing): Promise<Member | null> {
+  const [before] = await sql<{ incognito: boolean }[]>`select incognito from member where id = ${id}`;
   await sql`update member set
     sharing = coalesce(${input.sharing ?? null}::boolean, sharing),
     nudge_friends = coalesce(${input.nudgeFriends ?? null}::boolean, nudge_friends),
     incognito = coalesce(${input.incognito ?? null}::boolean, incognito)
     where id = ${id}`;
+  // When the switch changed (changes only), so moments() can tell which cards came while it was on (section 3).
+  if (before && input.incognito !== undefined && input.incognito !== before.incognito)
+    await sql`insert into incognito_switch (member_id, at, incognito) values (${id}, ${now()}, ${input.incognito})`;
   const row = await memberRow(sql, id);
   return row ? toMember(row) : null;
 }

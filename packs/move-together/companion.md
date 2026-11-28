@@ -19,7 +19,7 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00. A tick means mer
 - [x] 9. Outside the plan or beyond the dose is refused and logged (`move-together-act.test.ts`). Step 6 on the phone isn't run yet.
 - [x] 10. Undo restores the state before it (`move-together-act.test.ts`)
 - [x] 11. The agent's booking and a manual one write the same row (`move-together-act.test.ts`)
-- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). It's left unticked because no route calls `backOff()` yet. Only the "two undone automatic actions" row is live, through `act()`.
+- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). Live: `moments()` asks `backOff()` before each card (#56, `move-together-companion.test.ts`), so "not this one", "not now", not feeling well and two ignored proposals hold the cards back (cards that came in incognito never count); two declines raise the `two_declines` card once, through `raiseWhy()` after her answer; "two undone automatic actions" is live through `act()`. Still unticked: "says stop" isn't built.
 - [ ] 13. The clock surviving a restart, and the reset, pass (`demo-clock.test.ts`). Still to prove: stepping to the same time twice writes nothing new.
 
 **Order of work of section 12**
@@ -27,7 +27,7 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00. A tick means mer
 - [x] (1) `act()` with `book` and `tell_friend` behind the card's answers (#20)
 - [x] (2) The log page with undo for `book` (#21, phone `actions`)
 - [x] (3) `release_spot` and `swap_gentler` after an "afterwards" answer at ease off (#22)
-- [ ] (4) Backing off: the plain code and tests are in (#30), but nothing calls it yet
+- [x] (4) Backing off for one decline and for two ignored proposals: the plain code (#30), called by `moments()` before each card (#56)
 - [x] (5) The refusals: outside the plan, and the doctor line (#33)
 - [x] (6) The mandate with one standing booking, and its page (#43, phone `mandate`)
 - Nice to have:
@@ -38,7 +38,7 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00. A tick means mer
 **Order of work of section 13**
 
 - [ ] (1) The busy blocks are in the seed, and `act()` refuses a clash (#31). Still to do: the sessions route is a stub, so the list doesn't drop clashes.
-- [ ] (2) `remember` runs on a yes, a decline and a check-in (#38). Still to do: `memoryAllows()` isn't called before ranking.
+- [ ] (2) `remember` runs on a yes, a decline and a check-in (#38), and `moments()` reads `recall()` to keep `friend_going` out for a friend below 0 or an hour at −0.5 or lower (#56). Still to do: `memoryAllows()` isn't called before ranking.
 - [x] (3) `GET memory` from the store, and delete (#38)
 - [x] (4) The "bad time" and "not for me" answers move the weights (`move-together-memory.test.ts`). The weights only reach proposals with (2).
 - [ ] (5) Her wearable snapshots are in the store, and `say` answers her questions from them (#51, decision 2026-11-28-1331). Still to do: `moments()` raising `slow_start` from the snapshot's `slow_week`.
