@@ -25,7 +25,7 @@ The clock column is what "Next step" moves to. *Live* means a presenter does it 
 | --- | --- | --- | --- | --- |
 | 1 | Wed 2 Dec 12:25 | Her Monday and Tuesday were well under her usual, from her own watch data. The toy has a dot: "A slow start to the week. Marc is going to Pilates at 12:30. Want to go together?" She taps yes. The companion books it and tells Marc | Sophie, live | Wearable signal, the moment engine, the toy, `book` and `tell_friend` through `act()`, her calendar left 12:30 free |
 | 2 | Wed 12:30 | Sophie and Marc check in together. The screen chimes: "Sophie and Marc showed up together · week 3", Berries at Marc's multiplier | Sophie and Marc, live | Check-in, pair streaks, Berries (10 × the highest friend multiplier) |
-| 3 | Wed 13:50 | "How did it go?" She holds to talk: loved it, back a bit stiff. Ease off: the companion offers to free Thursday's swim with Marc and book Friday's 17:00 Pilates with Léa instead. Yes: Thursday freed, Marc told she can't make it, Friday booked, Léa told. It skipped the 14:00 yoga because of her team meeting | Sophie, live | Voice, `readFeedback`, `careLevel()` at ease off, `release_spot`, `swap_gentler`, the calendar filter |
+| 3 | Wed 13:45 | "How did it go?" She holds to talk: loved it, back a bit stiff. Ease off: the companion offers to free Thursday's swim with Marc and book Friday's 17:00 Pilates with Léa instead. Yes: Thursday freed, Marc told she can't make it, Friday booked, Léa told. It skipped the 14:00 yoga because of her team meeting | Sophie, live | Voice, `readFeedback`, `careLevel()` at ease off, `release_spot`, `swap_gentler`, the calendar filter |
 | 4 | Fri 4 Dec 17:00 | Sophie and Léa check in together. Her weekly dose is done: "Rest counts this week", and nothing more is proposed | Sophie and Léa, live | A second pair streak, `dose_reached`, Berries capped at the dose |
 
 ### Week 2: it becomes a habit (7 to 13 December)
@@ -67,14 +67,26 @@ Not in the stepped script: adding a friend by QR or code, sharing off, Profile, 
 
 ## What the script needs before it runs
 
-From what is on `main` on 28 November, 13:30:
+Checked against `main` on 28 November at 14:00, after #51, #54 and #57.
 
-1. **Sundar's wearable import (PR 44) merged, and the cast's data loaded** into the deployed database. The data stays local and untracked; the import is an operator step. Until then beat 1's "slow start" has no signal behind it.
-2. **The moments for beats 4, 6 and 9.** The moment route still serves `fixtures/moments.json` (five moments at fixed times). Either add `dose_reached`, `standing_offer` and `welcome_back` there at the script's times, or have `moments()` work them out.
-3. **Session times for the week of 14 December.** The seed makes the weeks of 30 November and 7 December only.
-4. **Phone-to-phone check-in,** if beats 2, 4 and 8 scan a friend's phone. Today a check-in is the club's QR or its 6-digit code, and scanning a friend's phone adds a friend.
-5. **"Next step" follows this script.** `apps/web/src/demo-steps.ts` takes its steps from the five fixture moments; it should list the twelve clock times above.
-6. **Mandate changes kept,** if beat 6 changes "What I may do for you" through `PATCH mandate` (the route map lists it as keeping nothing).
+**Done**
+
+- **The wearable signal behind beat 1.** Sundar's importer (`import-context.ts`) and the snapshot tables are merged, and the slow-start card shows only when her snapshot says `slow_week` (#57). The companion also answers questions about her wearable data through `say` (#51). That gives an optional extra line at beat 1: "How did I sleep?"
+- **Mandate changes are kept** (beat 6). `PATCH mandate` now writes to the private store.
+- **Standing bookings happen on their own** (beat 7). When the clock moves, `POST /api/demo/clock` makes them (`dueStanding`) and works the streaks out again.
+- **Pauses and invitations** (beats 5 and 9) use real routes: `POST /api/pauses`, `pause-reason`, and invitations sent on booking with "Not this week".
+
+**Still to do**
+
+1. **Load the cast's snapshot into the deployed database.** An operator does this, because the data stays local and untracked. Without it, beat 1 has no card.
+2. **Add two moments to `fixtures/moments.json`:** `dose_reached` for Fri 4 Dec 17:00 (beat 4) and `welcome_back` for Mon 14 Dec 09:00 (beat 9). The seed loads that file into the private store, and `GET moment` reads it there.
+   - These are already scripted: `slow_start` (2 Dec 12:25), `afterwards` (13:45), `ease_off` (13:50) and `standing_offer` (8 Dec 09:00).
+   - Beat 3 starts at 13:45, when "How did it go?" shows, not at 13:50.
+   - The fixture also has `friend_going` on Thu 3 Dec 09:00, which no beat uses. Either drop it, or let Next step pass it by.
+3. **Add sessions for the week of 14 December.** The seed covers only `demoWeek` and `nextWeek`. Add a third week to the loops in `seed.ts`.
+4. **Phone-to-phone check-in** (beats 2, 4 and 8). A check-in is still the club's QR (`method: "qr"`) or its 6-digit code, and scanning a friend's Profile QR adds a friend. This needs a phone change, so it must land before the 15:30 mobile lock. Fallback, which works today: on stage, each pair scans the club's sticker QR, held up by the narrator.
+5. **Make the clock's steps the script's steps.** `apps/web/src/demo-steps.ts` takes them from the moment times in `fixtures/moments.json`. It should list the twelve clock times above, with 13:45 for beat 3.
+6. **Check-ins and "together" on the projector** (beats 2, 4 and 8). `/projector` gets them from `GET /api/projector/current`, which still returns a fixture. Until that route is real, the stream shows the companion's lines but not the check-ins.
 
 ## Open
 
