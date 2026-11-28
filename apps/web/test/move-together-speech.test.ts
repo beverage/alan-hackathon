@@ -158,7 +158,7 @@ describe.skipIf(!url)("member speech service", () => {
     expect((await turn("Can you help me get some exercise today?")).message).toContain("weekly target");
     expect((await turn("Why did you suggest Pilates?")).message).toMatch(/Pilates.*space.*approved plan/s);
     expect((await turn("Why did you suggest it?")).message).toContain("Which activity");
-    expect((await turn("Book pilots on Friday at five")).message).toContain("Did you mean Pilates");
+    expect((await turn("Book pilots on Friday at five")).message).toMatch(/Did you mean Pilates on friday.*five AM or PM/i);
     const lookedUp = await turn("Friday");
     expect(lookedUp.message).toMatch(/2026-12-04.*Pilates/);
     expect(lookedUp.actions).toEqual([]);

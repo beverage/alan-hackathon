@@ -209,7 +209,10 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   if (/^(?:(?:can|could|would) you )?(?:please )?(?:book|reserve) (?:me )?(?:the |a )?(?:pilots|pie lattes)\b/.test(words)) {
     const pilates = activities.find(a => a.id === "pilates");
     if (pilates) await keepCoachingContext(sql, memberId, "sessions", at, pilates.id);
-    return result(say("heardPilates"));
+    const namedDay = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
+    if (!namedDay) return result(say("heardPilates"));
+    const spokenHour = words.match(/\bat (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|1[0-2]|[1-9])[.?!]?$/)?.[1];
+    return result(say(spokenHour ? "heardPilatesHour" : "heardPilatesDay", { day: namedDay, hour: spokenHour ?? "" }));
   }
   const book = bookingCommand(words, activities);
   const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
