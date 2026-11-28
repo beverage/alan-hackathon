@@ -83,6 +83,18 @@ function chooseBooking(eligible: BookingOption[], matches: BookingOption[]) {
   return say("speechChoose", { options: commands.slice(0, 5).join("\n") });
 }
 
+/** Everyday coaching is read-only. An entire request must match before offering a step. */
+function coachingTopic(words: string) {
+  const request = words.replace(/[?!.]+$/, "");
+  const health = request.match(/^(?:how (?:can|do) i (?:improve|support)|help me (?:improve|with)) my (?:(mental|physical|social) (?:health|wellbeing)|health|wellbeing)(?: today)?$/);
+  if (health) return health[1] ?? "choose";
+  if (["help me move more", "help me get moving"].includes(request)) return "physical";
+  if (["help me unwind", "help me relax", "help me take a quiet break"].includes(request)) return "mental";
+  if (["help me connect with someone", "i'd like to reconnect with a friend"].includes(request)) return "social";
+  if (["what can you do", "help me feel better", "what can i do for my health today"].includes(request)) return "choose";
+  return null;
+}
+
 /** The explicit request service. Only the member route may call it. */
 export async function answerSpeech(sql: Sql | null, memberId: string, text: string, model: () => Provider): Promise<SayResult | null> {
   const at = now();
@@ -120,6 +132,12 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   if (/^(?:what(?:'s| is) my (?:weekly )?(?:goal|target)|how am i doing this week)[?!.]?$/.test(words)) {
     const progress = await weeklyProgress(sql, memberId, at);
     return result(progress?.personalised ? say("speechGoal", { dose: progress.weeklyDose, done: progress.doneThisWeek }) : say("speechNoGoal"));
+  }
+  const coaching = coachingTopic(words);
+  if (coaching) {
+    if (care === "see_doctor") return doctor();
+    if (coaching === "physical") return result((await morningSummary(sql, memberId, at)).text);
+    return result(say(coaching === "mental" ? "mentalStep" : coaching === "social" ? "socialStep" : "wellbeingHelp"));
   }
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
