@@ -34,6 +34,8 @@ export const say = sentences({
   logTold: "Told {friend}: {message}",
   logStanding: "Booked {activity}, {day} {start}, as your standing booking.",
   logUndone: "Undone: {line}",
+  standingLabel: "Every week: {activity}, {day} {start}",
+  standingLabelWith: "Every week: {activity} with {friend}, {day} {start}",
   standingSet: "From now on I'll book {activity} with {friend} each week, the day before, and tell you.",
   refused_outside_plan: "{activity} isn't in your approved plan, so I won't book it.",
   refused_beyond_dose: "That would go beyond this week's plan, so I won't book it. Rest counts too.",
