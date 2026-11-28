@@ -19,9 +19,15 @@ type Props = {
   /** Takes what she said before it goes to Mo. True means the screen kept the words (as her answer to an open card),
    *  so nothing is sent and voice closes. */
   capture?: (text: string) => boolean | Promise<boolean>;
+  /** Voice closed with words heard but not yet sent (she ended voice, or tapped away, before the turn finished). The
+   *  screen keeps them, so nothing she said is dropped. */
+  onUnsent?: (text: string) => void;
 };
 
-export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Props) {
+/** Room noise can keep on-device recognition open after she stops: this long with no new words ends her turn. */
+const QUIET_MS = 1500;
+
+export function LiveVoice({ memberId, onWords, onReply, onClose, capture, onUnsent }: Props) {
   // Keep the shared iOS audio session alive as playback hands the microphone back to recognition.
   const player = useRef<AudioPlayer | null>(null);
   const playback = useRef<{ remove(): void } | null>(null);
@@ -40,6 +46,9 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
 
   const listenAttempt = useRef(0);
   const switching = useRef(false);
+  // What recognition has heard in this turn and not yet handed on, and the timer that ends a turn gone quiet.
+  const heard = useRef("");
+  const quiet = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   async function clearAudio() {
     current.current?.abort();
@@ -108,7 +117,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
       const text = await streamVoiceTurn(stream, token, controller.signal, {
         finishRequested: () => finishRecording.current,
         onListening: () => setPhase("Listening · Gradium"),
-        onCaption: setCaption,
+        onCaption: text => { heard.current = text; setCaption(text); },
         onFinishing: () => setPhase("Finishing transcript"),
       });
       if (!active.current || controller.signal.aborted) return;
@@ -140,6 +149,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
       if (!active.current || attempt !== listenAttempt.current) return;
       switching.current = false;
       pending.current = "";
+      heard.current = "";
       started.current = false;
       if (Platform.OS === "android") {
         setCaption("");
@@ -156,6 +166,8 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
   }
 
   async function turn(text: string) {
+    heard.current = "";
+    clearTimeout(quiet.current);
     setPhase("Thinking");
     if (await capture?.(text)) return close();
     if (!active.current) return;
@@ -226,12 +238,16 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
     if (!listening.current || !started.current) return;
     const text = event.results[0]?.transcript.trim() ?? "";
     setCaption(text);
+    heard.current = text;
+    clearTimeout(quiet.current);
     if (event.isFinal) pending.current = text;
+    else if (text) quiet.current = setTimeout(() => { if (listening.current) mic.stop(); }, QUIET_MS);
   });
   useSpeechRecognitionEvent("end", () => {
     if (!active.current || !listening.current || !started.current) return;
     listening.current = false;
-    const text = pending.current;
+    // No final transcript came (stopped by the quiet timer or by her): what was heard so far is her turn.
+    const text = pending.current || heard.current;
     if (text && text.length <= 500) void turn(text);
     else fail(text ? "Try a shorter request." : "I didn’t catch that.");
   });
@@ -243,6 +259,10 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
   });
 
   function stopVoice() {
+    clearTimeout(quiet.current);
+    const unsent = heard.current.trim();
+    heard.current = "";
+    if (unsent) onUnsent?.(unsent);
     recording.current?.abort();
     recording.current = null;
     active.current = false;
@@ -316,6 +336,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose, capture }: Prop
       {phase === "Microphone permission needed" && <Button title="Open settings" onPress={() => void Linking.openSettings()} />}
       {phase === "Speaking" && <Button title="Interrupt" variant="secondary" onPress={listen} />}
       {phase === "Voice paused" && <Button title="Retry" variant="secondary" onPress={listen} />}
+      {phase === "Listening" && <Button title="Finish speaking" variant="secondary" onPress={() => mic.stop()} />}
       <Button title="End voice" onPress={close} />
     </Row>
     {!!caption && (phase === "Listening" || phase === "Listening · Gradium" || phase === "Finishing transcript" || phase === "Voice paused" || phase === "Microphone permission needed") && <Muted>{caption}</Muted>}

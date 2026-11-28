@@ -90,7 +90,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
   const lastReply = [...thread].reverse().find((l): l is { reply: AnswerResult | SayResult } => "reply" in l)?.reply;
 
   async function answer(choice: { id: string; label: string }, said = draft) {
-    if (!me || !moment) return;
+    if (!me || !moment) return false;
     setVoice(false); // a tap answers the card and ends voice
     const words = moment.words ? said.trim() : "";
     setBusy(choice.id);
@@ -102,8 +102,10 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
       setFeeling(null);
       if (words) setDraft("");
       setSendError(null);
+      return true;
     } catch (e) {
       setSendError((e as Error).message);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -123,25 +125,35 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
       ?? (words ? choices.find(c => c.id === "fine") ?? choices[0] ?? null : null);
   }
 
-  // A card is open and she answers by voice: her words answer it, as a tap would. On a card with choices only, words
-  // that mean none of them go to Mo as a message, and the card stays.
-  async function wordsForCard(text: string): Promise<boolean> {
-    const choice = await choiceFor(text);
-    if (choice) void answer(choice, text);
-    return !!choice;
+  // A card is open and she answers by voice: what she said goes into the message box and voice closes. Once it has
+  // closed, the words are sent exactly as if she had typed them and pressed Send (one path for voice and typing).
+  const [spoken, setSpoken] = useState<string | null>(null);
+  function wordsForCard(text: string): boolean {
+    if (!moment) return false;
+    setDraft(text);
+    setSpoken(text);
+    return true;
   }
+  useEffect(() => {
+    if (spoken === null || voice) return;
+    setSpoken(null);
+    void speak(spoken);
+  }, [spoken, voice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // From the keyboard's send key, `typed` is what the field holds: the state can be a keystroke behind.
   async function speak(typed = draft) {
     const text = typed.trim();
     if (!me || !text || busy) return;
-    // A card that takes words is open: Send answers it with her words, so they are kept ("back stiff" sent to Mo got a
-    // reply but no gentler session).
-    if (moment?.words) {
+    // A card is open: her words answer it when they mean one of its choices (and always on a card that takes words, so
+    // "back stiff" is kept and the gentler session follows). They stay in the box until the answer has gone through.
+    if (moment) {
       setBusy("say");
       const choice = await choiceFor(text);
       setBusy(null);
-      if (choice) return answer(choice, text);
+      if (choice) {
+        if (await answer(choice, text)) setDraft("");
+        return;
+      }
     }
     setDraft("");
     add({ mine: true, text });
@@ -163,7 +175,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
       header={<Face mood={companionMood(moment?.kind, lastReply?.level ?? data?.level)} caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />}
       footer={
         <>
-          {voice && me ? <LiveVoice memberId={me.id} capture={wordsForCard} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
+          {voice && me ? <LiveVoice memberId={me.id} capture={wordsForCard} onUnsent={setDraft} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
             <Input
               value={draft}
               onChangeText={setDraft}
