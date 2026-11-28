@@ -7,6 +7,7 @@ import { setNow, type ModelRequest } from "@base/core";
 import { connect } from "../../../db/client.ts";
 import { setup } from "../../../db/run.ts";
 import { provider } from "../src/server/model.ts";
+import { remember } from "../src/server/move-together-private.ts";
 import { answerSpeech } from "../src/server/move-together-speech.ts";
 
 it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictional member", async () => {
@@ -22,6 +23,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     { ask: "When is my next session?", expect: /12:30/ },
     { ask: "My mornings are hectic and I'd love to feel less scattered. Any ideas?", expect: /morning|night before|tonight|routine|scattered/i },
     { ask: "Would a short walk with a neighbour be a good way to ease into my week?", expect: /walk|stroll/i },
+    { ask: "Suggest something based on my preferences", expect: /pilates/i },
     { ask: "Book pilots on Friday at five", expect: /pilates/i },
   ];
   try {
@@ -33,6 +35,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     await sql`delete from booking where member_id = 'sophie'`;
     await sql`insert into booking (id, member_id, session_id, created_at)
       values ('mo-eval-booking', 'sophie', 'c08-s2@2026-12-02', '2026-12-01T09:00:00')`;
+    await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-02T12:24:00", "mo-eval-preference");
     for (const scenario of scenarios) {
       const calls: string[] = [];
       const member = await answerSpeech(sql, "sophie", scenario.ask, () => ({
