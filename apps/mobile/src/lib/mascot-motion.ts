@@ -22,14 +22,13 @@ export const MOOD_MOTION: Record<MascotMood, MotionStep[] | null> = {
     { to: { tilt: 0 }, ms: 450, ease: "sine" },
     { pause: 900 },
   ],
-  // runs on the spot for six quick steps (leaning left, right, crouching as it lands), then stands catching its breath
+  // runs on the spot for five quick steps (leaning left, right, crouching as it lands), then stands catching its breath
   sporty: [
     ...stride(-6),
     ...stride(6),
     ...stride(-6),
     ...stride(6),
     ...stride(-6),
-    ...stride(6),
     { to: { sx: 0.98, sy: 1.03 }, ms: 400, ease: "sine" },
     { to: { sx: 1, sy: 1 }, ms: 400, ease: "sine" },
     { to: { sx: 0.98, sy: 1.03 }, ms: 400, ease: "sine" },
