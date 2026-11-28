@@ -299,6 +299,13 @@ export async function editLine(sql: Sql, memberId: string, lineId: string, text:
   return true;
 }
 
+/** Whether she paused the week starting `monday`, and her reason if she gave one. */
+export async function readWeekPause(sql: Sql, memberId: string, monday: string): Promise<{ paused: boolean; reason: PauseReason | null }> {
+  const [p] = await sql`select 1 from pause where member_id = ${memberId} and week = ${monday}`;
+  const [r] = await sql<{ reason: PauseReason }[]>`select reason from private_pause_reason where member_id = ${memberId} and week = ${monday}`;
+  return { paused: !!p, reason: p ? (r?.reason ?? null) : null };
+}
+
 /** Her reason for the paused week starting `monday`; null clears it ("No reason"). False when that week isn't paused. */
 export async function setPauseReason(sql: Sql, memberId: string, monday: string, reason: PauseReason | null, at: string): Promise<boolean> {
   const [paused] = await sql`select 1 from pause where member_id = ${memberId} and week = ${monday}`;

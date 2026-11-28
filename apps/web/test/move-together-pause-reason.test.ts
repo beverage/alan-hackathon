@@ -12,6 +12,8 @@ const post = (data: unknown) => new Request("http://t/x", { method: "POST", body
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const setReason = async (id: string, data: unknown) =>
   (await import("../app/api/members/[id]/pause-reason/route.ts")).POST(post(data), params(id));
+const read = async (id: string, q = "") =>
+  (await import("../app/api/members/[id]/pause-reason/route.ts")).GET(new Request(`http://t/x${q}`), params(id));
 const pause = async (data: unknown) => (await import("../app/api/pauses/route.ts")).POST(post(data));
 
 describe.skipIf(!url)("a reason for a paused week", () => {
@@ -59,6 +61,17 @@ describe.skipIf(!url)("a reason for a paused week", () => {
     await setReason("sophie", { week: "2026-12-02", reason: "pain" });
     const again = await pause({ memberId: "sophie", week: "2026-12-02" });
     expect(Object.keys(await again.json()).sort()).toEqual(["memberId", "setBy", "week"]);
+  });
+
+  it("reads the week back for her Profile: not paused, paused, then her reason", async () => {
+    const week = async (q = "") => S.WeekPause.parse(await (await read("sophie", q)).json());
+    expect(await week()).toEqual({ memberId: "sophie", week: "2026-11-30", paused: false, reason: null });
+    await pause({ memberId: "sophie", week: "2026-12-02" });
+    expect((await week()).paused).toBe(true);
+    await setReason("sophie", { week: "2026-12-02", reason: "weather" });
+    expect(await week("?week=2026-12-06")).toEqual({ memberId: "sophie", week: "2026-11-30", paused: true, reason: "weather" });
+    expect(await week("?week=2026-12-07")).toEqual({ memberId: "sophie", week: "2026-12-07", paused: false, reason: null });
+    expect((await read("sophie", "?week=soon")).status).toBe(400);
   });
 
   it("the demo reset removes it", async () => {

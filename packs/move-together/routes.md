@@ -25,6 +25,7 @@ Every route under `apps/web/app/api`, as of 28 Nov, after PR 33 (30 routes). Sha
 | `PATCH memory/[lineId]` | `UpdateMemoryLine` → `MemoryList` | Stub | ai | `updateMemoryLine` → phone `memory` |
 | `DELETE memory/[lineId]` | → `MemoryList` | Stub | ai | `deleteMemoryLine` → phone `memory` |
 | `GET feed` | → `Feed` | Real: `feed()` from bookings, check-ins, pauses (and the Monday each ends), the ledger, invitations and her companion lines, only what she may see, up to `now()`, newest first; `feed.json` without a database | game | `feed` → phone `feed` |
+| `GET pause-reason?week=` | → `WeekPause` | Real: whether she paused the week holding `week` (default today) and her reason | game | `weekPause` → phone `profile` |
 | `POST pause-reason` | `SetPauseReason` → `PauseReasonSet` | Real: her reason for a week she paused, or null for "No reason", in `private_pause_reason`; 404 when that week isn't paused | game | `setPauseReason` → phone `profile` |
 
 ## Social and club routes

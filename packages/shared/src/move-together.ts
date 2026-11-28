@@ -319,6 +319,9 @@ export const SetPauseReason = z.object({ week: Day, reason: PauseReason.nullable
 export type SetPauseReason = z.infer<typeof SetPauseReason>;
 export const PauseReasonSet = z.object({ memberId: Id, week: Day, reason: PauseReason.nullable() });
 export type PauseReasonSet = z.infer<typeof PauseReasonSet>;
+/** Her own view of a week (the Monday): paused or not, and her reason. Only her own route returns it. */
+export const WeekPause = z.object({ memberId: Id, week: Day, paused: z.boolean(), reason: PauseReason.nullable() });
+export type WeekPause = z.infer<typeof WeekPause>;
 
 /** By member id, or by the 6 digits she reads off her friend's profile (spec 3, check 7). */
 export const CreateFriendship = z.union([

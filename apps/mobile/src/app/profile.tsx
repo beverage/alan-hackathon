@@ -214,11 +214,17 @@ function AddFriend({ memberId }: { memberId: string }) {
 
 // Pauses the week holding the demo clock's today; the server stores its Monday. Asks once first: there is no undo yet.
 function PauseWeek({ memberId }: { memberId: string }) {
+  // The week on the demo clock, from the server, so a reload still shows the pause and her reason.
+  const { data: wk } = usePoll(() => api().weekPause(memberId));
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const [paused, setPaused] = useState<string | null>(null); // the day sent, once the week is paused
-  const [reason, setReason] = useState<PauseReason | null | undefined>(undefined);
+  // What she just did, shown at once; the poll says the same within 2 seconds.
+  const [justPaused, setJustPaused] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ week: string; reason: PauseReason | null } | null>(null);
+
+  const paused = !!wk && (wk.paused || justPaused === wk.week);
+  const reason = wk && picked?.week === wk.week ? picked.reason : (wk?.reason ?? null);
 
   async function pause() {
     setAsking(false);
@@ -226,10 +232,8 @@ function PauseWeek({ memberId }: { memberId: string }) {
     setSaid(null);
     try {
       const { now } = await api().demoClock();
-      await api().createPause({ memberId, week: now.slice(0, 10) });
-      setSaid("This week is paused. Nothing is lost.");
-      setPaused(now.slice(0, 10));
-      setReason(undefined);
+      const p = await api().createPause({ memberId, week: now.slice(0, 10) });
+      setJustPaused(p.week);
     } catch (e) {
       // 409 carries the server's fixed sentence (the week is already over).
       const status = e instanceof ApiCallError ? e.status : 0;
@@ -243,24 +247,37 @@ function PauseWeek({ memberId }: { memberId: string }) {
     <Section title="Pause this week">
       <Card style={{ gap: 12 }}>
         <Muted>Nothing is lost: your streaks wait for you. Friends see &quot;paused&quot;, never why.</Muted>
-        {asking ? (
+        {paused && wk ? (
+          <>
+            <Row style={{ gap: 8 }}>
+              <PauseIcon />
+              <Body style={{ fontWeight: theme.font.weight.bold }}>This week is paused. Nothing is lost.</Body>
+            </Row>
+            <PauseReasonPicker
+              memberId={memberId}
+              week={wk.week}
+              reason={reason}
+              justPicked={picked?.week === wk.week}
+              onKept={(r) => setPicked({ week: wk.week, reason: r })}
+            />
+          </>
+        ) : asking ? (
           <>
             <Body>Pause the rest of this week?</Body>
             <ChoiceRow yes="Pause it" onYes={() => void pause()} no="Keep going" onNo={() => setAsking(false)} />
           </>
         ) : (
-          <Button title={busy ? "Pausing…" : "Pause this week"} variant="secondary" disabled={busy} onPress={() => setAsking(true)} />
+          <Button title={busy ? "Pausing…" : "Pause this week"} variant="secondary" disabled={busy || !wk} onPress={() => setAsking(true)} />
         )}
         {said && <Muted>{said}</Muted>}
-        {paused && <PauseReasonPicker memberId={memberId} week={paused} reason={reason} onKept={setReason} />}
       </Card>
     </Section>
   );
 }
 
-/** After a pause: why, if she wants to say. "No reason" is first and is the default. */
-function PauseReasonPicker({ memberId, week, reason, onKept }: {
-  memberId: string; week: string; reason: PauseReason | null | undefined; onKept: (r: PauseReason | null) => void;
+/** Once the week is paused: why, if she wants to say. "No reason" is first and is the default. */
+function PauseReasonPicker({ memberId, week, reason, justPicked, onKept }: {
+  memberId: string; week: string; reason: PauseReason | null; justPicked: boolean; onKept: (r: PauseReason | null) => void;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -290,7 +307,7 @@ function PauseReasonPicker({ memberId, week, reason, onKept }: {
           </Pressable>
         ))}
       </View>
-      {reason !== undefined && <Muted>{reason === null ? "No reason. Nobody has to explain a paused week." : "Kept. Friends never see it."}</Muted>}
+      {justPicked && <Muted>{reason === null ? "No reason. Nobody has to explain a paused week." : "Kept. Friends never see it."}</Muted>}
       {problem && <Muted>{problem}</Muted>}
     </View>
   );

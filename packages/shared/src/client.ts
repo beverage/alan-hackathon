@@ -38,6 +38,7 @@ import {
   UpdateSharing,
   SetPauseReason,
   PauseReasonSet,
+  WeekPause,
 } from "./move-together.ts";
 
 export class ApiCallError extends Error {
@@ -108,6 +109,9 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     createPause: (input: CreatePause) => call(Pause, "/api/pauses", json("POST", CreatePause.parse(input))),
     setPauseReason: (id: string, input: SetPauseReason) =>
       call(PauseReasonSet, `/api/members/${enc(id)}/pause-reason`, json("POST", SetPauseReason.parse(input))),
+    /** The week holding `day` (default: today on the demo clock). */
+    weekPause: (id: string, day?: string) =>
+      call(WeekPause, `/api/members/${enc(id)}/pause-reason${day ? `?week=${enc(day)}` : ""}`),
     createFriendship: (input: CreateFriendship) =>
       call(Friendship, "/api/friendships", json("POST", CreateFriendship.parse(input))),
     clinicianView: (memberId: string) => call(ClinicianView, `/api/clinician/members/${enc(memberId)}`),
