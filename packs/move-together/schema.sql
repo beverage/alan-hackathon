@@ -307,3 +307,50 @@ create table if not exists fairplay_stat (
   key text primary key,
   value jsonb not null
 );
+
+-- Older local imports keyed snapshots by free-form aliases. Keep them intact for reconciliation.
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = current_schema()
+      and table_name = 'companion_wearable_context' and column_name = 'member_key') then
+    alter table companion_wearable_context rename to companion_context_legacy;
+  end if;
+end $$;
+
+-- Adopt tables created by earlier local imports, preserving their keys and data.
+do $$
+begin
+  if to_regclass('wearable_source') is not null and to_regclass('private_wearable_source') is null then
+    alter table wearable_source rename to private_wearable_source;
+  end if;
+  if to_regclass('companion_wearable_context') is not null and to_regclass('private_wearable_context') is null then
+    alter table companion_wearable_context rename to private_wearable_context;
+  end if;
+end $$;
+
+-- Wearable imports do not create accounts. Assign a source to an existing member once.
+create table if not exists private_wearable_source (
+  source_id text primary key,
+  member_id text unique references member(id) on delete set null
+);
+
+-- Validate existing installations as well as fresh imports; preserve leading zeroes.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conrelid = 'private_wearable_source'::regclass
+      and conname = 'private_wearable_source_id_format') then
+    alter table private_wearable_source add constraint private_wearable_source_id_format
+      check (source_id collate "C" ~ '^U[0-9]{4}$');
+  end if;
+end $$;
+
+create table if not exists private_wearable_context (
+  source_id text not null references private_wearable_source(source_id) on delete cascade,
+  demo_day date not null,
+  data_through date not null check (data_through < demo_day),
+  metrics jsonb not null,
+  slow_week jsonb not null,
+  device text not null,
+  age_band text not null,
+  constraint companion_source_snapshot_pk primary key (source_id, demo_day)
+);

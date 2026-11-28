@@ -95,3 +95,27 @@ Delete `data/thryve/`, `data/move-together/` and every table that holds rows der
 ## Scaffold time
 
 20 minutes, from 10:31 to 10:51 on Saturday 28 November, against a target of 10. That covers the schemas, tables, seed, fixtures, 17 routes, the client, the AI functions, 7 phone screens, 3 pages, 4 cards and the checks. The cut features (the landing page, the calendar, sessions created by members, the plan assistant) were left out.
+
+## Private companion lookup
+
+### How Mo joins a member to wearable history
+
+Mo starts with the current member’s ID, finds the assigned wearable source, and reads its latest snapshot on or before the requested demo day. A source can be imported before it is assigned to a member.
+
+[![Mo’s member-to-wearable joins, columns and keys](../../docs/diagrams/companion-context.svg)](../../docs/diagrams/companion-context.svg)
+
+[Open the full PostgreSQL diagram](../../docs/diagrams/database-schema.svg) to inspect all tables and foreign keys. Both diagrams are generated from the migrated schema. The pre-commit hook refreshes them when schema inputs change, and CI checks every PR. Run `npm run schema:diagrams` to regenerate them manually.
+
+Deleting an app user also deletes their member profile. Deleting the member clears the wearable assignment and preserves the source history. Deleting the wearable source also deletes its snapshots.
+
+
+Run the migration and seed the demo members, then import the prepared snapshots. Postgres keeps one snapshot per source and date. Assign an imported source once by setting its foreign key `private_wearable_source.member_id` to the member's app ID. A private import can supply an optional `members` object keyed by source ID to apply those assignments in the same transaction. Both IDs are unique in that table. Subsequent imports preserve assignments, and unassigned sources are unavailable to the companion.
+
+```sh
+npm run db:migrate
+npm run db:seed
+node --env-file-if-exists=.env packs/move-together/import-context.ts <snapshot-path>
+node --env-file-if-exists=.env scripts/companion-context.ts sophie 2026-12-02 "How was my sleep?"
+```
+
+A server-side companion can call `lookupForQuestion(sql, provider, memberKey, asOfDay, question)` in `apps/web/src/server/companion-context.ts`. Bind the member key to a trusted session and the day to the demo clock. An explicit tool call can use `readCompanionContext` with one of `steps`, `sleep_minutes`, `resting_hr_bpm`, or `slow_week`. The result includes the snapshot date, coverage and evidence when present. A missing member or future-only snapshot returns unavailable. Include this table in post-event data deletion.
