@@ -1,7 +1,7 @@
 // The demo screen's stream: newest first, "together" above the check-in that made it, refusals marked.
 import { describe, expect, it } from "vitest";
 import { ActionLog } from "@base/shared";
-import { stream } from "../app/projector/stream.ts";
+import { only, stream } from "../app/projector/stream.ts";
 import { demoSamples } from "../app/projector/demo.ts";
 import { dayTime, nextStep, steps } from "../src/demo-steps.ts";
 import actions from "../../../packs/move-together/fixtures/actions.json" with { type: "json" };
@@ -26,6 +26,15 @@ describe("demo stream", () => {
     const refused = { ...log, items: [{ ...log.items[0]!, outcome: "refused" as const }] };
     expect(stream(undefined, refused)[0]!.text).toBe(`Refused: ${log.items[0]!.text}`);
     expect(stream(undefined, undefined)).toEqual([]);
+  });
+});
+
+describe("one lane per hero", () => {
+  it("keeps only that person's check-in, and together only if they were in it", () => {
+    const lea = stream(only(demoSamples.together, "Léa"), undefined);
+    expect(lea.map((r) => r.text)).toEqual(["Marc and Léa showed up together · week 4 · +30 Berries", "Léa checked in"]);
+    expect(stream(only(demoSamples.together, "Sophie"), undefined)).toEqual([]);
+    expect(only(undefined, "Léa")).toBeUndefined();
   });
 });
 

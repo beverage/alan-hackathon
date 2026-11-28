@@ -1,8 +1,8 @@
 "use client";
-// The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Right: what is
-// happening (her companion's log and the check-ins, newest first) and the clock controls; the right arrow key is
-// "Next step". The iOS Simulator runs as its own window beside this one. It shows Sophie's companion, so it is the
-// presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
+// The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Right: one lane per
+// hero (Sophie, Marc, Léa) with their companion log and check-ins, newest first, and the clock controls; the right
+// arrow key is "Next step". The iOS Simulator runs as its own window beside this one. It shows the companions' logs,
+// so it is the presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ActionLog, createClient, type ProjectorCurrent } from "@base/shared";
@@ -10,18 +10,23 @@ import { usePoll } from "@base/shared/poll";
 import { renderSVG } from "uqr";
 import { dayTime, nextStep, plus, steps } from "@/demo-steps.ts";
 import { demoLog, demoSamples } from "./demo.ts";
-import { stream } from "./stream.ts";
+import { HEROES, only, stream } from "./stream.ts";
 import s from "./projector.module.css";
 
 const api = createClient("");
 const W = 1440;
 const H = 810;
-const HERO = "sophie";
+const JUMPS = [
+  { label: "+1 h", minutes: 60 },
+  { label: "+6 h", minutes: 360 },
+  { label: "+1 day", minutes: 1440 },
+];
 const FONTS =
   "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap";
 // "2026-12-08T12:30:00" → "Tue 12:30": the stream spans days, so each row says which.
 const shortTime = (wall: string) =>
   `${new Date(`${wall}Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })} ${wall.slice(11, 16)}`;
+const TINTS = ["var(--avatar-1)", "var(--avatar-2)", "var(--avatar-3)"];
 const TAGS = { companion: "Companion", checkin: "Check-in", together: "Together" } as const;
 
 // The QR leads to the landing page at the root of wherever this screen is served.
@@ -88,7 +93,7 @@ function useChime() {
   return { on, enable, play };
 }
 
-// Next step, +15 min and Reset move the demo clock; the phones and this screen follow within 2 seconds.
+// Next step, the time jumps and Reset move the demo clock; the phones and this screen follow within 2 seconds.
 function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnType<typeof useChime> }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -118,9 +123,11 @@ function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnTy
       <button type="button" className={s.control} onClick={goNext} disabled={busy || !next}>
         {n ? `Next step (${n} of ${steps.length}) →` : "Last step done"}
       </button>
-      <button type="button" className={s.control} disabled={busy || !clock} onClick={() => clock && run(() => api.setDemoClock({ now: plus(clock, 15) }))}>
-        +15 min
-      </button>
+      {JUMPS.map((j) => (
+        <button key={j.label} type="button" className={s.control} disabled={busy || !clock} onClick={() => clock && run(() => api.setDemoClock({ now: plus(clock, j.minutes) }))}>
+          {j.label}
+        </button>
+      ))}
       <button type="button" className={s.control} disabled={busy} onClick={() => run(api.resetDemo)}>
         Reset demo
       </button>
@@ -132,9 +139,8 @@ function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnTy
   );
 }
 
-function Stage({ p, log, clock }: { p: ProjectorCurrent | undefined; log: ActionLog | undefined; clock: string | undefined }) {
+function Stage({ p, logs, clock }: { p: ProjectorCurrent | undefined; logs: (ActionLog | undefined)[]; clock: string | undefined }) {
   const sound = useChime();
-  const rows = stream(p, log, 6);
   const together = p?.together && p.together.names.length >= 2 ? p.together.names.join("|") : null;
   const last = useRef<string | null>(null);
   const { play } = sound;
@@ -153,18 +159,30 @@ function Stage({ p, log, clock }: { p: ProjectorCurrent | undefined; log: Action
         <Landing />
         <section className={s.right}>
           <div className={`${s.h} ${s.clock}`}>{clock ? dayTime(clock) : "…"}</div>
-          <ol className={s.stream} aria-live="polite">
-            {rows.length === 0 && <li className={s.empty}>Nothing yet. Press Next step to start.</li>}
-            {rows.map((r) => (
-              <li key={`${r.kind}|${r.at}|${r.text}`} className={`${s.row} ${s[r.kind] ?? ""} ${s.enter}`}>
-                <span className={s.time}>{shortTime(r.at)}</span>
-                <span className={s.text}>
-                  <span className={s.tag}>{TAGS[r.kind]}</span>
-                  {r.text}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <div className={s.lanes}>
+            {HEROES.map((h, i) => {
+              const rows = stream(only(p, h.name), logs[i], 5);
+              return (
+                <section key={h.id} className={s.lane} aria-label={h.name}>
+                  <div className={s.laneHead}>
+                    <span className={s.avatar} style={{ background: TINTS[i] }}>{h.name.slice(0, 1)}</span>
+                    <span className={`${s.h} ${s.laneName}`}>{h.name}</span>
+                  </div>
+                  <ol className={s.stream} aria-live="polite">
+                    {rows.length === 0 && <li className={s.empty}>Nothing yet</li>}
+                    {rows.map((r) => (
+                      <li key={`${r.kind}|${r.at}|${r.text}`} className={`${s.row} ${s[r.kind] ?? ""} ${s.enter}`}>
+                        <span className={s.meta}>
+                          {shortTime(r.at)} · {TAGS[r.kind]}
+                        </span>
+                        {r.text}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              );
+            })}
+          </div>
           <Controls clock={clock} sound={sound} />
           <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>
         </section>
@@ -195,13 +213,16 @@ function Fitted({ children }: { children: React.ReactNode }) {
 
 function Live() {
   const { data: projector } = usePoll(api.projector);
-  const { data: log } = usePoll(() => api.actions(HERO));
+  // One poll per hero: three hooks in a fixed order.
+  const { data: sophie } = usePoll(() => api.actions(HEROES[0].id));
+  const { data: marc } = usePoll(() => api.actions(HEROES[1].id));
+  const { data: lea } = usePoll(() => api.actions(HEROES[2].id));
   const { data: clock } = usePoll(api.demoClock);
   const demo = useSearchParams().get("demo");
   const sample = demo === "empty" || demo === "here" || demo === "together" ? demoSamples[demo] : null;
   return (
     <Fitted>
-      <Stage p={sample ?? projector} log={sample ? ActionLog.parse(demoLog) : log} clock={clock?.now} />
+      <Stage p={sample ?? projector} logs={sample ? [ActionLog.parse(demoLog), undefined, undefined] : [sophie, marc, lea]} clock={clock?.now} />
     </Fitted>
   );
 }
