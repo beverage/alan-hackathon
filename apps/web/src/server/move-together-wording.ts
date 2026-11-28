@@ -6,7 +6,7 @@
 import type { Provider } from "@base/core";
 import type { Sql } from "@base/db";
 import type { Moment } from "@base/shared";
-import { isWearableCheck } from "./wearable-check-in.ts";
+import { isMemberOnlyCard } from "./private-card.ts";
 import { fillTemplate, wordTemplate } from "./move-together-ai.ts";
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
@@ -95,7 +95,7 @@ export async function wordDue(sql: Sql, model: Provider, store: WordingStore, fr
     const care = await store.care(sql, memberId, to);
     if (care === "see_doctor") continue;
     for (const card of await store.cards(sql, memberId, to)) {
-      if (!ids.has(card.id) || isWearableCheck(card.id) || NEVER_WORDED.includes(card.kind)) continue;
+      if (!ids.has(card.id) || isMemberOnlyCard(card.id) || NEVER_WORDED.includes(card.kind)) continue;
       jobs.push(store.wordOnce(sql, card.id, async () => {
         const vars = cardVars(card);
         const meaning = meaningOf(card, vars, names) ?? undefined;

@@ -205,6 +205,13 @@ create table if not exists private_profile (
   effort_high integer
 );
 
+-- Present only while the member has explicitly opted into a recurring morning agenda.
+create table if not exists private_morning_agenda (
+  member_id text primary key references member(id) on delete cascade,
+  send_at text not null check (send_at ~ '^(0[89]|1[01]):[0-5][0-9]$'),
+  enabled_at text not null
+);
+
 -- Wearable days. Dates already shifted by 364 days; rows after the demo clock exist, so filter by now().
 create table if not exists private_wearable_day (
   member_id text not null references member(id) on delete cascade,

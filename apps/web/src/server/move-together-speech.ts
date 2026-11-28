@@ -5,9 +5,10 @@ import type { SayResult } from "@base/shared";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
+import { agendaCommand, morningSummary } from "./morning-agenda.ts";
 import { weeklyProgress } from "./move-together-home.ts";
 import { weekOf } from "./move-together-game.ts";
-import { latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
+import { morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
 import { candidatesFor, friendsLine } from "./move-together-sessions.ts";
 import { dayName, refusalText } from "./move-together-stub.ts";
 import { careLevel, say } from "./move-together-words.ts";
@@ -103,20 +104,20 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     if ("status" in outcome) return outcome.status === 404 ? null : result(outcome.error);
     return result(outcome.line.text, [outcome.line]);
   }
-  const morning = /^(?:good morning|morning (?:agenda|briefing)|what's on today)[?!.]?$/.test(words);
-  if (morning || /^(?:what(?:'s| is) my (?:weekly )?(?:goal|target)|how am i doing this week)[?!.]?$/.test(words)) {
+  const schedule = agendaCommand(words);
+  if (schedule !== undefined) {
+    if (schedule !== null && (schedule < "08:00" || schedule >= "12:00")) return result(say("agendaTimeRange"));
+    await setMorningAgenda(sql, memberId, schedule, at);
+    return result(schedule === null ? say("agendaOff") : say("agendaOn", { time: schedule }));
+  }
+  if (/^(?:good morning|morning (?:agenda|briefing)|what's on today)[?!.]?$/.test(words)) {
+    const summary = await morningSummary(sql, memberId, at);
+    const time = await morningAgendaTime(sql, memberId);
+    return result(summary.text + "\n" + (time ? say("agendaOn", { time }) : say("agendaHint")));
+  }
+  if (/^(?:what(?:'s| is) my (?:weekly )?(?:goal|target)|how am i doing this week)[?!.]?$/.test(words)) {
     const progress = await weeklyProgress(sql, memberId, at);
-    const parts = [progress?.personalised
-      ? say("speechGoal", { dose: progress.weeklyDose, done: progress.doneThisWeek })
-      : say("speechNoGoal")];
-    if (morning) {
-      const bookings = await sql<Slot[]>`select s.date, s.start, t.label, s.area from booking b
-        join session_instance s on s.id = b.session_id join activity_type t on t.id = s.activity
-        where b.member_id = ${memberId} and b.created_at <= ${at} and s.date = ${at.slice(0, 10)}
-          and s.start >= ${at.slice(11, 16)} order by s.start, s.id limit 1`;
-      parts.push(bookings.length ? list(bookings) : say("speechNothingBookedToday"));
-    }
-    return result(parts.join("\n"));
+    return result(progress?.personalised ? say("speechGoal", { dose: progress.weeklyDose, done: progress.doneThisWeek }) : say("speechNoGoal"));
   }
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
