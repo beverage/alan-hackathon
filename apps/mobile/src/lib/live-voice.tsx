@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, View } from "react-native";
 import { requireOptionalNativeModule } from "expo";
-import { setAudioModeAsync, useAudioPlayer, useAudioStream } from "expo-audio";
+import { createAudioPlayer, setAudioModeAsync, useAudioStream, type AudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { ExpoSpeechRecognitionModule as mic, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import type { SayResult } from "@base/shared";
 import { api, apiUrl } from "./api.ts";
 import { recordVoiceTurn } from "./record-voice-turn.ts";
+import { playVoiceReply } from "./voice-turn.ts";
 import { Button, Muted, Row } from "./ui.tsx";
 
 type Props = {
@@ -18,7 +19,8 @@ type Props = {
 
 export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   // Keep the shared iOS audio session alive as playback hands the microphone back to recognition.
-  const player = useAudioPlayer(null, { keepAudioSessionActive: true });
+  const player = useRef<AudioPlayer | null>(null);
+  const playback = useRef<{ remove(): void } | null>(null);
   const { stream } = useAudioStream({ sampleRate: 24000, channels: 1, encoding: "int16" });
   const useServerRecognition = useRef(false);
   const recording = useRef<AbortController | null>(null);
@@ -30,16 +32,20 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   const pending = useRef("");
   const file = useRef<File | null>(null);
   const stopDeviceSpeech = useRef<(() => Promise<void>) | null>(null);
-  const synthesis = useRef<AbortController | null>(null);
+  const current = useRef<AbortController | null>(null);
+  const started = useRef(false);
 
   function clearAudio() {
-    synthesis.current?.abort();
+    current.current?.abort();
+    current.current = null;
     if (stopDeviceSpeech.current) {
       void stopDeviceSpeech.current().catch(() => {});
       stopDeviceSpeech.current = null;
     }
-    player.pause();
-    player.replace(null);
+    playback.current?.remove();
+    playback.current = null;
+    player.current?.remove();
+    player.current = null;
     if (file.current?.exists) file.current.delete();
     file.current = null;
   }
@@ -48,8 +54,10 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
 
   function fail(message: string) {
     if (!active.current) return;
+    const wasListening = listening.current;
     listening.current = false;
-    mic.abort();
+    started.current = false;
+    if (wasListening) mic.abort();
     clearAudio();
     setPhase("Voice paused");
     setCaption(message);
@@ -60,7 +68,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     setOfferGradium(false);
     useServerRecognition.current = true;
     listening.current = false;
-    mic.abort();
+    started.current = false;
     finishRecording.current = false;
     const controller = new AbortController();
     recording.current = controller;
@@ -85,6 +93,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     try {
       clearAudio();
       pending.current = "";
+      started.current = false;
       if (Platform.OS === "android" && (useServerRecognition.current || !mic.isRecognitionAvailable())) {
         setCaption("");
         void listenWithRecorder();
@@ -101,23 +110,22 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   }
 
   async function turn(text: string) {
+    const owner = new AbortController();
+    current.current = owner;
     setPhase("Thinking");
     onWords(text);
     try {
       const reply = await api().say(memberId, { text });
-      onReply(reply);
-      if (!active.current) return;
-      const words = [reply.message, ...reply.help].join(" ");
-      setCaption(words);
-      const controller = new AbortController();
-      synthesis.current = controller;
+      if (owner.signal.aborted) return;
       if (!reply.voiceTicket && Platform.OS === "android" && requireOptionalNativeModule("ExpoSpeech")) {
-        // Older installed clients can still use Gradium without loading this native module.
+        const words = [reply.message, ...reply.help].join(" ");
+        onReply(reply);
+        setCaption(words);
         const deviceSpeech = await import("expo-speech");
-        if (controller.signal.aborted) return;
+        if (owner.signal.aborted) return;
         stopDeviceSpeech.current = deviceSpeech.stop;
         const finish = (interrupted: boolean) => {
-          if (controller.signal.aborted) return;
+          if (owner.signal.aborted) return;
           stopDeviceSpeech.current = null;
           if (interrupted) fail("Device speech stopped. Your reply is in the chat.");
           else listen();
@@ -129,35 +137,50 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
         });
         return;
       }
-      const response = await fetch(apiUrl().replace(/\/$/, "") + "/api/voice", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: words, voiceTicket: reply.voiceTicket }), signal: controller.signal,
+      await playVoiceReply(owner.signal, {
+        request: async () => reply,
+        show: (reply, words) => { onReply(reply); setCaption(words); },
+        synthesize: async (words, voiceTicket) => {
+          const response = await fetch(apiUrl().replace(/\/$/, "") + "/api/voice", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: words, voiceTicket }), signal: owner.signal,
+          });
+          if (!response.ok) throw new Error("Voice unavailable");
+          return new Uint8Array(await response.arrayBuffer());
+        },
+        prepareOutput: () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
+        play: bytes => {
+          const clip = new File(Paths.cache, "mo-" + Date.now() + ".wav");
+          file.current = clip;
+          clip.create();
+          clip.write(bytes);
+          const output = createAudioPlayer(clip.uri, { keepAudioSessionActive: true });
+          player.current = output;
+          playback.current = output.addListener("playbackStatusUpdate", event => {
+            if (owner.signal.aborted) return;
+            if (event.error) fail("Playback stopped.");
+            else if (event.didJustFinish) listen();
+          });
+          setPhase("Speaking");
+          output.play();
+        },
+        failed: () => fail("Voice paused. Check the chat for any reply before repeating a request."),
       });
-      if (!response.ok) throw new Error("Voice unavailable");
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (!active.current) return;
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      if (!active.current) return;
-      const clip = new File(Paths.cache, "mo-" + Date.now() + ".wav");
-      file.current = clip;
-      clip.create();
-      clip.write(bytes);
-      player.replace(clip.uri);
-      setPhase("Speaking");
-      player.play();
     } catch {
-      fail("Voice paused. Check the chat for any reply before repeating a request.");
+      if (!owner.signal.aborted) fail("Voice paused. Check the chat for any reply before repeating a request.");
     }
   }
 
+  // Recognition events come from one native emitter. Wait for this listen attempt to start before accepting transcripts.
+  useSpeechRecognitionEvent("start", () => { if (active.current && listening.current) started.current = true; });
   useSpeechRecognitionEvent("result", event => {
-    if (!listening.current) return;
+    if (!listening.current || !started.current) return;
     const text = event.results[0]?.transcript.trim() ?? "";
     setCaption(text);
     if (event.isFinal) pending.current = text;
   });
   useSpeechRecognitionEvent("end", () => {
-    if (!active.current || !listening.current) return;
+    if (!active.current || !listening.current || !started.current) return;
     listening.current = false;
     const text = pending.current;
     if (text && text.length <= 500) void turn(text);
@@ -167,7 +190,9 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     }
   });
   useSpeechRecognitionEvent("error", event => {
-    if (!listening.current) return;
+    if (!listening.current || (event.error === "aborted" && !started.current)) return;
+    listening.current = false;
+    started.current = false;
     if (Platform.OS === "android" && ["service-not-allowed", "language-not-supported", "client", "unknown", "network", "too-many-requests"].includes(event.error)) {
       void listenWithRecorder();
     } else {
@@ -176,14 +201,25 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     }
   });
 
+  function stopVoice() {
+    recording.current?.abort();
+    recording.current = null;
+    active.current = false;
+    const wasListening = listening.current;
+    listening.current = false;
+    started.current = false;
+    if (wasListening) mic.abort();
+    clearAudio();
+  }
+
+  function close() {
+    stopVoice();
+    onClose();
+  }
+
   useEffect(() => {
     active.current = true;
     let closed = false;
-    const status = player.addListener("playbackStatusUpdate", event => {
-      if (!file.current) return;
-      if (event.error) fail("Playback stopped.");
-      else if (event.didJustFinish && !listening.current) listen();
-    });
     let askingPermission = false;
     let granted = false;
     let waitingForForeground = false;
@@ -200,7 +236,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     }
     const app = AppState.addEventListener("change", state => {
       if (state === "active") finishPermission();
-      if (state === "background" && !askingPermission && !waitingForForeground) onClose();
+      if (state === "background" && !askingPermission && !waitingForForeground) close();
     });
     async function startVoice() {
       let permission = await mic.getPermissionsAsync();
@@ -219,21 +255,16 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       finishPermission();
       // Android can deliver the permission result before it resumes our activity.
       // If the user instead left the app, close without opening the microphone.
-      if (waitingForForeground) resumeTimer = setTimeout(onClose, 2000);
+      if (waitingForForeground) resumeTimer = setTimeout(close, 2000);
     }
     void startVoice().catch(() => { if (!closed) fail("Speech recognition is unavailable."); });
     return () => {
       closed = true;
       clearTimeout(resumeTimer);
-      active.current = false;
-      listening.current = false;
-      recording.current?.abort();
-      status.remove();
       app.remove();
-      mic.abort();
-      clearAudio();
+      stopVoice();
     };
-  }, []);
+  }, [memberId]);
 
   return <View style={{ gap: 6 }}>
     <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
@@ -242,7 +273,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       {phase === "Microphone permission needed" && <Button title="Open settings" onPress={() => void Linking.openSettings()} />}
       {phase === "Speaking" && <Button title="Interrupt" variant="secondary" onPress={listen} />}
       {phase === "Voice paused" && <Button title={offerGradium ? "Try Gradium" : "Retry"} variant="secondary" onPress={offerGradium ? () => void listenWithRecorder() : listen} />}
-      <Button title="End voice" onPress={onClose} />
+      <Button title="End voice" onPress={close} />
     </Row>
     {!!caption && (phase === "Listening" || phase === "Voice paused" || phase === "Microphone permission needed") && <Muted>{caption}</Muted>}
   </View>;

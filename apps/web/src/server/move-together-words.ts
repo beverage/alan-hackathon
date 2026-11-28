@@ -139,6 +139,9 @@ export const say = sentences({
   standingLabel: "Every {day}: {activity} at {start} with {friend}",
   standingLabelAlone: "Every {day}: {activity} at {start}",
   // Lines of "What I remember" (companion.md, section 13). Only she reads them.
+  speechExplainPreference: "I use your preferences to suggest activities and times that suit you. What’s one activity you enjoy?",
+  speechNoPreferences: "I haven’t learned your activity or time preferences yet. What’s an activity you enjoy?",
+  speechMorePreferences: "You can review the rest in Memory",
   memoryLikesActivity: "You like {activity}",
   memoryNotActivity: "{activity} isn't for you",
   memoryGoodHour: "{start} suits you",
