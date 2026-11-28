@@ -1,8 +1,8 @@
 "use client";
-// The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Middle: a slot for
-// Sophie's phone, mirrored by QuickTime over USB and placed by hand. Right: what is happening (her companion's log and
-// the check-ins, newest first) and the clock controls; the right arrow key is "Next step". It shows Sophie's companion,
-// so it is the presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
+// The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Right: what is
+// happening (her companion's log and the check-ins, newest first) and the clock controls; the right arrow key is
+// "Next step". The iOS Simulator runs as its own window beside this one. It shows Sophie's companion, so it is the
+// presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ActionLog, createClient, type ProjectorCurrent } from "@base/shared";
@@ -134,7 +134,7 @@ function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnTy
 
 function Stage({ p, log, clock }: { p: ProjectorCurrent | undefined; log: ActionLog | undefined; clock: string | undefined }) {
   const sound = useChime();
-  const rows = stream(p, log, 5);
+  const rows = stream(p, log, 6);
   const together = p?.together && p.together.names.length >= 2 ? p.together.names.join("|") : null;
   const last = useRef<string | null>(null);
   const { play } = sound;
@@ -151,9 +151,6 @@ function Stage({ p, log, clock }: { p: ProjectorCurrent | undefined; log: Action
       </svg>
       <div className={s.grid}>
         <Landing />
-        <section className={s.phone} aria-label="Sophie's phone, mirrored here">
-          <span className={s.phoneLabel}>Sophie&apos;s phone</span>
-        </section>
         <section className={s.right}>
           <div className={`${s.h} ${s.clock}`}>{clock ? dayTime(clock) : "…"}</div>
           <ol className={s.stream} aria-live="polite">
