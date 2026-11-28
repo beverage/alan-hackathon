@@ -115,9 +115,12 @@ create table if not exists check_in (
   at text not null,
   method text not null check (method in ('qr', 'code', 'history')),
   source text not null default 'app' check (source in ('app', 'history')),
+  shared boolean not null default true, -- sharing on and not incognito at check-in: only then does it count for a streak
   unique (member_id, session_id)
 );
+alter table check_in add column if not exists shared boolean not null default true;
 
+-- Derived from check_in by saveStreaks() (src/server/move-together-streaks.ts): seed the history as check-ins.
 create table if not exists pair_streak (
   a text not null references member(id) on delete cascade,
   b text not null references member(id) on delete cascade,
