@@ -1,9 +1,14 @@
-// Booking a session: the one function the manual route (POST /api/bookings) and the companion's act() both call, so
-// a booking the companion makes and one she makes herself write the same row (companion.md, section 12, check 11).
-// Server data, no health word. Owner: Alex's lane (cards/game.md).
+// Booking a session: book() is the one function the manual route (POST /api/bookings) and the companion's act() both
+// call, so a booking the companion makes and one she makes herself write the same row (companion.md, section 12,
+// check 11). createBooking() adds what the confirmation screen shows (spec 3, check 2). Server data, no health word.
+// Owner: Alex's lane (cards/game.md).
+// shortcut: spots aren't counted; a full session can still be booked. Count app bookings against spots_left (and give
+// them back on undo and reset) if a session can ever fill up in the demo.
 import { now } from "@base/core";
 import type { Sql } from "@base/db";
-import type { Booking } from "@base/shared";
+import type { Booking, BookingCreated, CreateBooking } from "@base/shared";
+import { quote, weekOf } from "./move-together-game.ts";
+import { say } from "./move-together-words.ts";
 
 type Row = { id: string; member_id: string; session_id: string; created_at: string; source: Booking["source"] };
 const toBooking = (r: Row): Booking => ({ id: r.id, memberId: r.member_id, sessionId: r.session_id, createdAt: r.created_at, source: r.source });
@@ -27,4 +32,57 @@ export async function book(sql: Sql, memberId: string, sessionId: string): Promi
 export async function unbook(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
   const r = await sql`delete from booking where member_id = ${memberId} and session_id = ${sessionId} and source = 'app'`;
   return r.count > 0;
+}
+
+export type BookingOutcome = { created: boolean; result: BookingCreated } | { status: 404 | 409; error: string };
+
+const names = (list: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(list);
+
+/** The manual route: refuses a session that has started, books through book(), then says who's going, the Berries she
+ *  can expect, the price and who will see it. */
+export async function createBooking(sql: Sql, input: CreateBooking): Promise<BookingOutcome> {
+  const { memberId, sessionId } = input;
+  const [me] = await sql<{ sharing: boolean; incognito: boolean }[]>`select sharing, incognito from member where id = ${memberId}`;
+  if (!me) return { status: 404, error: `no member "${memberId}"` };
+  const [s] = await sql<{ date: string; start: string; price_eur: string }[]>`
+    select date, start, price_eur from session_instance where id = ${sessionId}`;
+  if (!s) return { status: 404, error: `no session "${sessionId}"` };
+  const [had] = await sql`select 1 from booking where member_id = ${memberId} and session_id = ${sessionId}`;
+  if (!had && `${s.date}T${s.start}:00` <= now()) return { status: 409, error: say("sessionStarted") };
+  const made = (await book(sql, memberId, sessionId))!;
+
+  // Her friends: who's booked on this session (only those who share), and their pair multiplier with her.
+  const friends = await sql<{ name: string; going: boolean; shares: boolean; multiplier: string | null }[]>`
+    select u.name,
+           exists (select 1 from booking b where b.member_id = fm.id and b.session_id = ${sessionId}) as going,
+           fm.sharing and not fm.incognito as shares,
+           p.multiplier
+    from friendship f
+    join member fm on fm.id = case when f.a = ${memberId} then f.b else f.a end
+    join app_user u on u.id = fm.id
+    left join pair_streak p on p.a = f.a and p.b = f.b
+    where ${memberId} in (f.a, f.b)
+    order by u.name`;
+  const going = friends.filter((f) => f.going && f.shares);
+
+  const { monday, sunday } = weekOf(s.date);
+  const [plan] = await sql<{ weekly_dose: number }[]>`
+    select weekly_dose from plan where member_id = ${memberId} and status = 'approved'`;
+  const [week] = await sql<{ n: number }[]>`
+    select count(*)::int as n from booking b join session_instance si on si.id = b.session_id
+    where b.member_id = ${memberId} and si.date between ${monday} and ${sunday}`;
+  const beyondDose = !!plan && week!.n > plan.weekly_dose;
+
+  const price = Number(s.price_eur);
+  const seen = me.sharing && !me.incognito && friends.length > 0;
+  return {
+    created: made.created,
+    result: {
+      booking: made.booking,
+      friendsGoing: going.map((f) => f.name),
+      expected: quote(going.map((f) => ({ name: f.name, multiplier: Number(f.multiplier ?? 1) })), beyondDose),
+      price: price === 0 ? say("free") : say("pricePaidAtClub", { price }),
+      friendsWillSee: seen ? say("friendsWillSee", { friends: names(friends.map((f) => f.name)) }) : say("nobodySees"),
+    },
+  };
 }

@@ -12,6 +12,12 @@ export const say = sentences({
   paused: "Streak paused",
   friendsWillSee: "{friends} will see that you're going. Nobody sees why.",
   pricePaidAtClub: "{price} € paid at the club",
+  free: "Free",
+  nobodySees: "Nobody sees that you're going.",
+  berriesAlone: "10 for showing up",
+  berriesWithFriend: "10 × {multiplier} with {friend}",
+  beyondDose: "Beyond this week's dose, so no Berries",
+  sessionStarted: "This session has already started.",
   // The companion's lines when the model is slow or its words fail a guard (companion.md, section 4).
   "moment.slow_start": "A slow start to the week. {friend} is going to {activity} at {start}. Want to go together?",
   "moment.friend_going": "{friend} is going to {activity} at {start}. Join?",
