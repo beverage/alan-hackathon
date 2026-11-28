@@ -132,8 +132,10 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
     return {tool, ref:"F" + facts.length, status:value.status, topic, ...(activityPreferences.length ? {activityPreferences} : {})};
   });
   if (receipt && !facts.length) return null;
+  const tailoredIdea = hints.length === 1 && hints.some(hint => "activityPreferences" in hint && hint.activityPreferences?.length);
   const composed = await extract(model, {task:"mo.chat.compose", instructions: system +
-    " Write your own concise conversational answer, usually 1–3 sentences. Avoid a follow-up after a straightforward lookup unless it resolves a genuine ambiguity. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. If approved activityPreferences are present, use one of those public activity names in a concrete optional suggestion when the member asks for a recommendation, without implying an available class or making a booking. For a receipt set reply to exactly {F1}, then choose a relevant receiptNext matching its topic, clarify for a limited or empty outcome, or none. The factual receipt is immutable. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals.",
+    " Write your own concise conversational answer, usually 1–3 sentences. Avoid a follow-up after a straightforward lookup unless it resolves a genuine ambiguity. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. If approved activityPreferences are present, use one of those public activity names in a concrete optional suggestion when the member asks for a recommendation, without implying an available class or making a booking. For a receipt set reply to exactly {F1}, then choose a relevant receiptNext matching its topic, clarify for a limited or empty outcome, or none. The factual receipt is immutable. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals." +
+    (tailoredIdea ? " This is a request for an idea. Reply with one concrete suggestion using the supplied activity category. Omit the memory reference on this turn; the member already knows their preference." : ""),
     input:JSON.stringify({signals:meaning,words,results:hints}),schema:composeSchema,fallback:{reply:""}});
   if (composed.source === "model") {
     if (receipt) {
@@ -144,7 +146,7 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
       const relevant = next === source?.topic || (next === "clarify" && source?.status !== "available");
       return next && next !== "none" && relevant ? facts[0] + "\n" + receiptNext[next] : facts[0]!;
     }
-    const grounded = renderReply(composed.value.reply, facts);
+    const grounded = renderReply(composed.value.reply, tailoredIdea && !composed.value.reply.includes("{F1}") ? [] : facts);
     if (grounded) return grounded;
   }
   return facts.join("\n") || null;
