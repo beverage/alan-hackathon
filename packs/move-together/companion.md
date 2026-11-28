@@ -151,7 +151,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 9. A request outside the plan or beyond the dose is refused and logged with its reason. *Proven by:* unit tests and a route test on `say` (pass now), then step 6 on the phone.
 10. Every action has a log line, and undo restores the state before it. *Proven by:* a route test that books, undoes and compares (the stub checks only the undo window today).
 11. The agent's booking and a manual booking produce the same rows. *Proven by:* a test that runs both.
-12. Each row of the backing-off table, and a standing booking made at 24 hours before and dropped back to ask after a missed check-in. *Proven by:* unit tests with a moved clock.
+12. Each row of the backing-off table, and a standing booking made at 24 hours before and dropped back to ask after a missed check-in. *Proven by:* unit tests with a moved clock (the standing booking passes now: `apps/web/test/move-together-standing.test.ts`, through the answers route and the demo clock's step).
 13. The clock survives a restart, and a reset removes every `source = 'app'` row, keeps the history and puts the clock back at `DEMO_NOW`. *Proven by:* `apps/web/test/demo-clock.test.ts` against Postgres (passes now). Still to prove once `due()` and the reads exist: stepping to the same time twice writes nothing new, and a scripted row stays hidden until its time.
 
 ## 11. Open
