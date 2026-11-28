@@ -147,7 +147,7 @@ Data:
 | `ledgerEntry` | Member, session instance, base, multiplier used, amount |
 | `checkup` | Member, week, pain score, the member's words, the signals read from them |
 | `flag` | Member, kind (pain, worrying symptom, missed dose), the member's words, open or resolved |
-| `notification` | Who it is for, who it is about, session instance, state (shown, joined, declined) |
+| `invitation` | Who it is for, who it is about, session instance, state (shown, joined, declined) |
 
 Routes:
 
@@ -270,7 +270,7 @@ The pinned version, with one database (proposed): at the pin, create a second Po
 - Decided on 27 November by Alex and Hlib: after the plan filter, availability comes first and the number of friends going comes second. Distance and price follow, in that order (proposed).
 - What "gentler" means. Proposed: low-intensity activities only, minus anything matching the temporary limit.
 
-## Spec 3: Friends, booking and notifications
+## Spec 3: Friends, booking and invitations
 
 **Goal.** A member adds friends in person, sees how many of them are going to each session, books one, and their friends get a single invitation that follows the plan's rhythm. The profile screen is part of this spec and is mandatory.
 
@@ -281,15 +281,15 @@ The pinned version, with one database (proposed): at the pin, create a second Po
 1. The session screen lists the times for a day with spots left and "N friends", counting only friends whose sharing is on. A session created by a member carries a label such as "created by Marc". *Proven by:* a test with one friend whose sharing is off.
 2. The confirmation screen shows the friends' names, the expected Berries with the formula, the price "paid at the club" and what friends will see. Booking creates a `booking`. *Proven by:* Kyrylo's run.
 3. When one member books, a friend's home screen shows "… is going to Pilates today at 12:30. Join her if you're up for it" within 5 seconds, with "Join" and "Not this week". *Proven by:* two phones.
-4. No invitation is sent to a member who is still inside their plan's rest days or has an open pain flag. *Proven by:* unit tests on one function, `shouldNotify`.
+4. No invitation is sent to a member who is still inside their plan's rest days or has an open pain flag. A member also has at most one open invitation card at a time (a newer one waits until the open one is answered), at most one invitation per day, and none for an activity they answered "Not this week" to in the same week. Invitations come only from a friend's booking, never from a timer. *Proven by:* unit tests on one function, `shouldNotify`, one per rule.
 5. Every member-facing text comes from one template file that follows the tone rules, and no template carries a health reason or the programme's name. *Proven by:* a test over the templates against the word list.
 6. Profile: Berries, sessions this month, best streak, and friends with sessions together and their multiplier. All values are computed, none hard-coded. *Proven by:* the numbers change after a check-in.
 7. "Show my code" displays the member's QR, and "Scan a friend" on another phone creates the friendship for both. *Proven by:* two phones. This is the phone-to-phone scan.
 8. With sharing off, the member no longer appears in friends' counts or invitations, and friends see no status for it. *Proven by:* a test.
 
-**Interfaces.** `POST /api/bookings`, `GET /api/members/:id/home`, `GET /api/members/:id/profile`, `POST /api/friendships`, `PATCH /api/members/:id/sharing`; the `booking`, `friendship` and `notification` records; `shouldNotify`; the template file.
+**Interfaces.** `POST /api/bookings`, `GET /api/members/:id/home`, `GET /api/members/:id/profile`, `POST /api/friendships`, `PATCH /api/members/:id/sharing`; the `booking`, `friendship` and `invitation` records; `shouldNotify`; the template file.
 
-**Out of scope.** Push notifications (cards inside the app only), slowing down after ignored invitations, payment, guests, and "Add to calendar" (nice to have).
+**Out of scope.** Push notifications (cards inside the app only), slowing down after ignored invitations beyond the limits in check 4, payment, guests, and "Add to calendar" (nice to have).
 
 **Nice to have: my week.** An agenda of the member's own week: booked sessions with the friends going, completed sessions ticked, and plan progress such as "2 of 3". It is one list built from `booking` and `checkIn`, served by `GET /api/members/:id/week`, and it is private to the member. A week strip with a dot on each booked or completed day comes with it. A month calendar grid comes last, after everything else on the nice-to-have list.
 
@@ -558,7 +558,7 @@ Headline measures (proposed):
 | Berries earned in sessions together | Whether the multiplier changes behaviour |
 | AI calls: time taken, failures, and how often the fixed order was used | Reliability of the three functions |
 
-**How it is collected.** Most rows are queries over `booking`, `checkIn`, `pause`, `checkup`, `flag`, `notification`, `pairStreak`, `ledgerEntry` and `plan`. Three kinds of event are stored nowhere yet: a shortlist shown, with each session's rank; an invitation shown; and a chip or button used. One append-only `event` record (member, kind, subject, time) and a one-line `track` call in those routes covers them. The event log is nice to have for Saturday. The list itself is for the pitch.
+**How it is collected.** Most rows are queries over `booking`, `checkIn`, `pause`, `checkup`, `flag`, `invitation`, `pairStreak`, `ledgerEntry` and `plan`. Three kinds of event are stored nowhere yet: a shortlist shown, with each session's rank; an invitation shown; and a chip or button used. One append-only `event` record (member, kind, subject, time) and a one-line `track` call in those routes covers them. The event log is nice to have for Saturday. The list itself is for the pitch.
 
 ## Changes to the screens
 

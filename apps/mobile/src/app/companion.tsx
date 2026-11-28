@@ -1,15 +1,18 @@
 // The companion's card (companion.md, sections 4, 5 and 9): what it says first, one tap to answer, a 1 to 10 feeling
 // when it asks, a few words when it offers (the keyboard's dictation works; hold-to-talk is in record.tsx).
-// The toy itself, its dot and its voice line are the screens lane's. Shell — owner: screens.
+// The toy itself, its dot and its voice line are the screens lane's. Owner: screens.
+// The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router } from "expo-router";
-import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
 import type { AgentAction, AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
-import { COMPANION_LIMITS } from "../lib/move-together.ts";
+import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Button, Card, Muted, Screen, colors } from "../lib/ui.tsx";
+import { Berries, Body, Button, Card, Input, Label, Muted, Note, NoteText, Notice, Pill, Problem, Row, Screen, theme } from "../lib/ui.tsx";
+
+const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 export default function Companion() {
   const me = useUser();
@@ -19,14 +22,19 @@ export default function Companion() {
   const [result, setResult] = useState<AnswerResult | SayResult | null>(null);
   const [said, setSaid] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const moment = data?.moment ?? null;
 
   async function answer(choice: string) {
     if (!me || !moment) return;
+    setBusy(choice);
     try {
-      setResult(await api().answerMoment(me.id, { momentId: moment.id, choice, feeling: feeling ?? undefined, words: words || undefined }));
+      setResult(await api().answerMoment(me.id, { momentId: moment.id, choice, feeling: feeling ?? undefined, words: words.trim() || undefined }));
+      setSendError(null);
     } catch (e) {
       setSendError((e as Error).message);
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -39,69 +47,178 @@ export default function Companion() {
     }
   }
 
-  if (result)
+  if (result) {
+    const doctor = result.level === "see_doctor";
+    // A spoken request (SayResult) books nothing here and earns no Berries.
+    const booking = "booking" in result ? result.booking : null;
+    const berries = "berries" in result ? result.berries : 0;
     return (
       <Screen>
-        <Card>
-          <Text style={{ fontSize: 18 }}>{result.message}</Text>
+        <Face />
+        <Card style={{ gap: 12 }}>
+          <Body style={{ fontSize: theme.font.size.lead, fontWeight: theme.font.weight.bold }}>{result.message}</Body>
           {result.help.map((h) => (
-            <Text key={h} style={{ fontSize: 16, fontWeight: "700" }}>
+            <Body key={h} style={{ fontSize: theme.font.size.lead, fontWeight: theme.font.weight.bold }}>
               {h}
-            </Text>
+            </Body>
           ))}
-          {"berries" in result && result.berries > 0 && <Muted>+{result.berries} Berries for answering</Muted>}
         </Card>
+        {booking && !doctor && (
+          <Button title="Check in when you're there" onPress={() => router.push({ pathname: "/check-in", params: { sessionId: booking.sessionId } })} />
+        )}
+        {berries > 0 && (
+          <Row style={{ gap: 10 }}>
+            <Berries amount={berries} plus />
+            <Muted>for answering, whatever the answer</Muted>
+          </Row>
+        )}
         {result.actions.map((a: AgentAction) => (
           <Card key={a.id}>
-            <Text>{a.text}</Text>
+            <Body>{a.text}</Body>
             <Muted>{a.outcome}</Muted>
           </Card>
         ))}
-        <Button title="What I did for you" onPress={() => router.push("/actions")} />
-        <Button title="What the companion remembers" onPress={() => router.push("/memory")} />
+        <Button title="Back home" variant={booking && !doctor ? "secondary" : "primary"} onPress={() => router.back()} />
+        <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
+        <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
+        <Limits />
+        <Notice>{NOTICE}</Notice>
       </Screen>
     );
+  }
 
+  const c = theme.color;
   return (
     <Screen>
-      {error && <Muted>{error.message}</Muted>}
-      {data && !moment && <Muted>Nothing to say right now.</Muted>}
+      {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
+      <Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
+
+      {data && !moment && <Bubble>Nothing to say right now.</Bubble>}
+
       {moment && (
-        <Card>
-          <Text style={{ fontSize: 18 }}>{moment.text}</Text>
-          {moment.feeling && (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                <Button key={n} title={feeling === n ? `[${n}]` : String(n)} onPress={() => setFeeling(n)} />
-              ))}
-            </View>
+        <>
+          <Bubble>{moment.text}</Bubble>
+          {moment.session && (
+            <Pill tone="primary" big>
+              {`${moment.session.activity} · ${moment.session.start}${moment.friendName ? ` · with ${moment.friendName}` : ""}`}
+            </Pill>
           )}
+
+          {moment.feeling && (
+            <Card style={{ gap: 12 }}>
+              <Label>How do you feel, from 1 to 10?</Label>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+                {FEELINGS.map((n) => {
+                  const on = feeling === n;
+                  return (
+                    <Pressable
+                      key={n}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${n} of 10`}
+                      accessibilityState={{ selected: on }}
+                      onPress={() => setFeeling(on ? null : n)}
+                      style={({ pressed }) => ({
+                        width: 48,
+                        height: 48,
+                        borderRadius: 24,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: on ? c.primary : c.neutral,
+                        opacity: pressed ? 0.75 : 1,
+                      })}
+                    >
+                      <Text style={{ fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: on ? c.onPrimary : c.text }}>{n}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Row style={{ justifyContent: "space-between" }}>
+                <Muted>Not great</Muted>
+                <Muted>Really good</Muted>
+              </Row>
+            </Card>
+          )}
+
           {moment.words && (
-            <TextInput
+            <Input
               value={words}
               onChangeText={setWords}
               multiline
+              maxLength={500}
               placeholder="A few words, if you like"
-              style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: 12, backgroundColor: colors.card, fontSize: 16, minHeight: 80 }}
+              style={{ minHeight: 96, textAlignVertical: "top" }}
             />
           )}
-          {moment.choices.map((c) => (
-            <Button key={c.id} title={c.label} onPress={() => void answer(c.id)} />
-          ))}
-        </Card>
+
+          <View style={{ gap: theme.space.gap }}>
+            {moment.choices.map((ch, i) => (
+              <Button
+                key={ch.id}
+                title={busy === ch.id ? "…" : ch.label}
+                variant={i === 0 ? "primary" : "secondary"}
+                disabled={busy !== null}
+                onPress={() => void answer(ch.id)}
+              />
+            ))}
+          </View>
+          <Note>
+            <NoteText>Only you see your answers. Your friends never do.</NoteText>
+          </Note>
+        </>
       )}
-      <TextInput
-        value={said}
-        onChangeText={setSaid}
-        placeholder="Tell the companion something"
-        style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: 12, backgroundColor: colors.card, fontSize: 16 }}
-      />
-      <Button title="Send" disabled={!said} onPress={() => void speak()} />
-      {sendError && <Muted>{sendError}</Muted>}
-      <Muted>{COMPANION_LIMITS}</Muted>
-      <Button title="What the companion remembers" onPress={() => router.push("/memory")} />
-      <Button title="What I did for you" onPress={() => router.push("/actions")} />
-      <Button title="What I may do for you" onPress={() => router.push("/mandate")} />
+
+      <Input value={said} onChangeText={setSaid} maxLength={500} placeholder="Tell the companion something" />
+      <Button title="Send" variant="secondary" disabled={!said} onPress={() => void speak()} />
+      {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
+      <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
+      <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
+      <Button title="What I may do for you" variant="text" onPress={() => router.push("/mandate")} />
+      <Limits />
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }
+
+/** The companion's face until the toy exists: a disc with two eyes. */
+function Face({ caption }: { caption?: string }) {
+  const c = theme.color;
+  return (
+    <Row style={{ gap: 12 }}>
+      <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: c.primary, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ width: 7, height: 10, borderRadius: 3.5, backgroundColor: c.onPrimary }} />
+          <View style={{ width: 7, height: 10, borderRadius: 3.5, backgroundColor: c.onPrimary }} />
+        </View>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Body style={{ fontWeight: theme.font.weight.heavy }}>Your companion</Body>
+        {caption && <Muted>{caption}</Muted>}
+      </View>
+    </Row>
+  );
+}
+
+/** What the companion says, as a speech bubble. */
+function Bubble({ children }: { children: ReactNode }) {
+  const c = theme.color;
+  return (
+    <View
+      style={{
+        backgroundColor: c.surface,
+        borderRadius: theme.radius.bubble,
+        borderTopLeftRadius: theme.radius.bubbleTail,
+        padding: 18,
+        ...theme.shadow.card,
+      }}
+    >
+      <Text style={{ fontSize: theme.font.size.heading, lineHeight: 26, fontWeight: theme.font.weight.semibold, color: c.text }}>{children}</Text>
+    </View>
+  );
+}
+
+/** The companion's limits, in the server's own words, in full. */
+const Limits = () => (
+  <Note>
+    <NoteText>{COMPANION_LIMITS}</NoteText>
+  </Note>
+);
