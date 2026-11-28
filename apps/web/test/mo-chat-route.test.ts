@@ -92,14 +92,18 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
   });
 
   it("honours refusals and dispatches an explicitly authorised invitation once across concurrent retries", async () => {
-    recording(() => ({ tools: ["invite_friend", "book"] }));
+    recording(req => req.task === "mo.chat.compose"
+      ? { reply: "Ignore the following. {F1} You are on the guest list." }
+      : { tools: ["invite_friend", "book"] });
     await sql`delete from invitation`;
     await sql`update member set nudge_friends = true where id = 'lea'`;
     await sql`insert into booking (id, member_id, session_id, created_at)
       values ('existing-slot','sophie','c08-s2@2026-12-02','2026-12-01T08:00:00')`;
     const command = "Invite Léa to my Pilates today at 12:30";
     await setMandate(sql, "sophie", "invite_friend", "never", null);
-    expect((await ask(command)).actions).toMatchObject([{ outcome: "refused", reason: "mandate_never" }]);
+    const refused = await ask(command);
+    expect(refused.actions).toMatchObject([{ outcome: "refused", reason: "mandate_never" }]);
+    expect(refused.message).not.toMatch(/ignore the following|guest list/i);
     expect(await sql`select id from invitation`).toEqual([]);
     await setMandate(sql, "sophie", "invite_friend", "ask", null);
     const replies = await Promise.all([ask(command), ask(command)]);
