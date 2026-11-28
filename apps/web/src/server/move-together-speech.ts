@@ -4,7 +4,7 @@ import type { Sql } from "@base/db";
 import type { SayResult } from "@base/shared";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readIntent } from "./move-together-ai.ts";
-import { act, refuse } from "./move-together-act.ts";
+import { act, actPauseWeek, refuse } from "./move-together-act.ts";
 import { weekOf } from "./move-together-game.ts";
 import { latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
 import { candidatesFor, friendsLine } from "./move-together-sessions.ts";
@@ -97,6 +97,11 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   if (/^(?:hello|hi|thanks|thank you)[!.]?$/.test(words)) return result(say("noted"));
 
   if (!sql) return result(say("speechUnavailable"));
+  if (/^(?:(?:can|could|would) you )?(?:please )?pause (?:my|this|the) week(?: please)?[.!?]?$/.test(words)) {
+    const outcome = await actPauseWeek(sql, { memberId, week: at.slice(0, 10), origin: "said", herYes: true, care });
+    if ("status" in outcome) return outcome.status === 404 ? null : result(outcome.error);
+    return result(outcome.line.text, [outcome.line]);
+  }
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
   const activities = await sql<Activity[]>`select id, label from activity_type`;

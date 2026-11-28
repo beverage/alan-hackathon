@@ -5,7 +5,7 @@ import { POST } from "../app/api/members/[id]/say/route.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, seed } from "../../../db/run.ts";
 import { bookingCommand } from "../src/server/move-together-speech.ts";
-import { listActions, recall } from "../src/server/move-together-private.ts";
+import { listActions, recall, setMandate } from "../src/server/move-together-private.ts";
 
 const activities = [{ id: "pilates", label: "Pilates" }, { id: "yoga", label: "Yoga" }];
 describe("booking consent", () => {
@@ -105,6 +105,20 @@ describe.skipIf(!url)("member speech service", () => {
     expect(after.weights.hour["12:30"]).toBeLessThan(before.weights.hour["12:30"] ?? 0);
     expect((await ask("quiet this week"))?.message).toContain("Incognito");
   });
+  it("pauses the current week only on an explicit request and honours her mandate", async () => {
+    const paused = () => sql`select week from pause where member_id = 'sophie' order by week`;
+    for (const words of ["stop", "Can I pause my week?", "Don't pause this week", "Pause this week if Marc does"]) {
+      expect((await ask(words)).actions).toEqual([]);
+    }
+    expect(await paused()).toEqual([]);
+    await setMandate(sql, "sophie", "pause_week", "never", null);
+    expect((await ask("Pause my week")).actions).toMatchObject([{ action: "pause_week", origin: "said", outcome: "refused" }]);
+    expect(await paused()).toEqual([]);
+    await setMandate(sql, "sophie", "pause_week", "ask", null);
+    expect((await ask("Please pause this week")).actions).toMatchObject([{ action: "pause_week", origin: "said", outcome: "done" }]);
+    expect(await paused()).toMatchObject([{ week: "2026-11-30" }]);
+  });
+
   it("keeps a spoken red flag in effect on a later explicit booking", async () => {
     expect((await ask("My leg is numb")).level).toBe("see_doctor");
     setNow("2026-12-02T12:26:00");
