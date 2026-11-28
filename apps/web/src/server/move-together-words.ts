@@ -105,6 +105,7 @@ export const say = sentences({
   speechChooseOnScreen: "These sessions share a time and venue. Open Sessions to choose the one you want.",
   speechWhichActivity: "Which activity would you like to book?",
   speechNoActivitySlots: "I couldn’t find an eligible {activity} session for you in that date range.",
+  speechNoSharedBookings: "I couldn’t find a matching booking shared with you for that period.",
   speechNoAttendance: "There are no matching check-ins on your profile yet.",
   speechNoMatch: "I couldn’t find a matching session.",
   speechNoBookings: "You have no matching upcoming booking in that period.",
