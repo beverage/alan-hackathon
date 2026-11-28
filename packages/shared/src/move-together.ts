@@ -186,6 +186,7 @@ export const RefusalReason = z.enum([
   "beyond_dose",
   "see_doctor",
   "not_gentler",
+  "busy",
   "incognito",
   "sharing_off",
   "mandate_never",

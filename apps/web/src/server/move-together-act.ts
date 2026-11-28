@@ -9,7 +9,7 @@ import type { AgentAction, Booking, CareLevel } from "@base/shared";
 import { book, unbook } from "./move-together-bookings.ts";
 import { decide, type Decision } from "./move-together-delegate.ts";
 import { dropsToAsk } from "./move-together-backoff.ts";
-import { findAction, listActions, logAction, mandateLevel, markUndone, type LoggedAction } from "./move-together-private.ts";
+import { findAction, isFree, listActions, logAction, mandateLevel, markUndone, type LoggedAction } from "./move-together-private.ts";
 import { dayName, refusalText, undoUntil } from "./move-together-stub.ts";
 import { say } from "./move-together-words.ts";
 
@@ -86,6 +86,8 @@ export async function act(sql: Sql, input: ActInput): Promise<ActResult | null> 
     action: input.action, origin: input.origin, herYes: input.herYes, level, care: input.care,
     incognito: f.incognito, sharing: f.sharing, inPlan: f.in_plan, doseLeft: f.dose_left,
     gentler: input.care === "ease_off" ? f.intensity === "low" : undefined,
+    // Only what puts her in a session reads her calendar; freeing a spot never needs it.
+    free: input.action === "book" || input.action === "swap_gentler" ? await isFree(sql, input.memberId, input.sessionId) : undefined,
   });
   const at = now();
   const vars = { member: f.name, activity: f.label, day: dayName(f.date), start: f.start };

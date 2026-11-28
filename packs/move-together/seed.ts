@@ -43,6 +43,24 @@ export const friendships = [
 export const demoWeek = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
 const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
+/** The week after, for demo steps 4 and 5 (companion.md, section 8). Only the calendar uses it so far. */
+export const nextWeek = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
+
+/** Made-up calendars (companion.md, section 13), the same each week. Nothing is read from a real calendar. They leave
+ *  every session of the demo free: Wednesday's 12:30 Pilates for Sophie and Marc, Thursday's 14:30 swim with Marc,
+ *  Friday's 17:00 Pilates with Léa, Léa's Saturday walk. Sophie's Wednesday meeting hides the 14:00 yoga, so the
+ *  filter shows. Labels are only ever shown to their owner, and carry no health word. */
+export const busyWeek: { member: string; days: string[]; from: string; to: string; label: string }[] = [
+  { member: "sophie", days: ["mon", "tue", "wed", "thu", "fri"], from: "09:00", to: "12:00", label: "Work" },
+  { member: "sophie", days: ["mon", "tue", "fri"], from: "13:30", to: "16:30", label: "Work" },
+  { member: "sophie", days: ["wed"], from: "14:00", to: "16:00", label: "Team meeting" },
+  { member: "sophie", days: ["tue"], from: "18:30", to: "21:00", label: "Dinner with friends" },
+  { member: "marc", days: ["mon", "tue", "wed", "thu", "fri"], from: "08:30", to: "12:15", label: "Work" },
+  { member: "marc", days: ["mon", "tue", "wed", "fri"], from: "13:45", to: "18:30", label: "Work" },
+  { member: "lea", days: ["tue", "thu"], from: "10:00", to: "12:00", label: "Choir" },
+  { member: "lea", days: ["wed"], from: "15:00", to: "18:00", label: "Grandchildren" },
+];
+
 export async function seed(sql: Sql): Promise<void> {
   const timetable = JSON.parse(await readFile(join(here, "fixtures/timetable.json"), "utf8")) as Timetable;
   const plan = JSON.parse(await readFile(join(here, "fixtures/plan.json"), "utf8")) as {
@@ -121,6 +139,23 @@ export async function seed(sql: Sql): Promise<void> {
     values (${plan.id}, ${plan.memberId}, ${plan.status}, ${sql.json(plan.limits)}, ${plan.weeklyDose},
       ${sql.json(plan.activityTypes as never)}, ${sql.json(plan.restDays)}, ${plan.approvedBy}, ${plan.approvedAt})
     on conflict (id) do nothing`;
+
+  // Her calendar, in the private store. History, so the demo reset keeps it.
+  for (const b of busyWeek)
+    for (const week of [demoWeek, nextWeek])
+      for (const d of b.days) {
+        const date = week[weekdays.indexOf(d)]!;
+        const row = {
+          id: `busy-${b.member}-${date}-${b.from.replace(":", "")}`,
+          member_id: b.member,
+          starts_at: `${date}T${b.from}:00`,
+          ends_at: `${date}T${b.to}:00`,
+          label: b.label,
+          source: "history",
+        };
+        await sql`insert into private_busy ${sql(row)} on conflict (id) do update set
+          starts_at = excluded.starts_at, ends_at = excluded.ends_at, label = excluded.label`;
+      }
 
   // T2: history goes here. Server data: bookings, check-ins, pauses, ledger, fair play. The private store (private_*):
   // her profile, wearable days, signals, the companion's moments, her answers and memory.

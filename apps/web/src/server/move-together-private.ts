@@ -17,6 +17,7 @@ export const PRIVATE_TABLES = [
   "private_memory",
   "private_mandate",
   "private_action",
+  "private_busy",
 ] as const;
 
 /** Her level for an action: her row in the mandate, else the default. */
@@ -61,7 +62,25 @@ export async function markUndone(sql: Sql, actionId: string, text: string): Prom
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
 }
 
+/** The sessions among `sessionIds` that clash with one of her busy blocks. Plain code, before the ranker sees any
+ *  candidate (companion.md, section 13). Unknown session ids are left out. */
+export async function clashes(sql: Sql, memberId: string, sessionIds: string[]): Promise<Set<string>> {
+  if (sessionIds.length === 0) return new Set();
+  const rows = await sql<{ id: string }[]>`
+    with s as (select si.id, (si.date || 'T' || si.start || ':00') as starts_at,
+        to_char((si.date || ' ' || si.start)::timestamp + make_interval(mins => si.duration_min), 'YYYY-MM-DD"T"HH24:MI:SS') as ends_at
+      from session_instance si where si.id in ${sql(sessionIds)})
+    select distinct s.id from s join private_busy b on b.member_id = ${memberId}
+      and b.starts_at < s.ends_at and b.ends_at > s.starts_at`;
+  return new Set(rows.map((r) => r.id));
+}
+
+/** Free or busy for one session, and nothing else: the only way a friend's calendar is read, so no label leaves. */
+export async function isFree(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
+  return !(await clashes(sql, memberId, [sessionId])).has(sessionId);
+}
+
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
-  for (const t of ["private_moment", "private_answer", "private_memory", "private_action"]) await sql`delete from ${sql(t)} where source = 'app'`;
+  for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy"]) await sql`delete from ${sql(t)} where source = 'app'`;
 }

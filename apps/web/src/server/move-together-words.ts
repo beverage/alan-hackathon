@@ -39,6 +39,7 @@ export const say = sentences({
   refused_beyond_dose: "That would go beyond this week's plan, so I won't book it. Rest counts too.",
   refused_see_doctor: "Nothing booked or proposed: what you describe should be checked by a doctor first.",
   refused_not_gentler: "This week I only book gentler sessions.",
+  refused_busy: "That clashes with something in your calendar, so I won't book it.",
   refused_incognito: "You're in incognito, so I only do what you ask me to.",
   refused_sharing_off: "Your sharing is off, so I didn't tell anyone.",
   refused_mandate_never: "You told me never to do that.",

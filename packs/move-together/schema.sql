@@ -278,6 +278,18 @@ create table if not exists private_memory (
   source text not null default 'app' check (source in ('app', 'history'))
 );
 
+-- Her calendar (companion.md, section 13): made-up busy blocks, nothing read from a real calendar. Wall clock, no zone.
+-- Only she sees a label; a friend's blocks are read as free or busy, never with their label.
+create table if not exists private_busy (
+  id text primary key,
+  member_id text not null references member(id) on delete cascade,
+  starts_at text not null,
+  ends_at text not null check (ends_at > starts_at),
+  label text not null,
+  source text not null default 'history' check (source in ('app', 'history'))
+);
+create index if not exists private_busy_member on private_busy (member_id, starts_at);
+
 -- ── Server data again ────────────────────────────────────────────────────────────────────────────────────────────
 
 -- Totals over all users of the dataset (fair play, T4). A key and a JSON value.

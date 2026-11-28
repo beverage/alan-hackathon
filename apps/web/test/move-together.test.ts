@@ -219,6 +219,15 @@ describe("move-together delegate: decide() (checks 1 and 3 of companion.md, sect
     expect(decide({ ...yes, care: "ease_off", gentler: false }).reason).toBe("not_gentler");
     expect(decide({ ...yes, care: "ease_off", gentler: true }).outcome).toBe("done");
   });
+  it("refuses a session that clashes with her calendar, after the plan and the doctor boundary (section 13)", () => {
+    const yes = { ...base, herYes: true, level: "auto" as const };
+    expect(decide({ ...yes, free: false })).toEqual({ outcome: "refused", reason: "busy" });
+    expect(decide({ ...yes, free: false, origin: "standing" }).reason).toBe("busy");
+    expect(decide({ ...yes, free: false, inPlan: false }).reason).toBe("outside_plan");
+    expect(decide({ ...yes, free: false, care: "see_doctor" }).reason).toBe("see_doctor");
+    expect(decide({ ...yes, free: true }).outcome).toBe("done");
+    expect(decide({ ...yes, action: "release_spot", free: false }).reason).toBe(null);
+  });
   it("tells no friend in incognito or with sharing off, and does nothing on its own in incognito", () => {
     const tell = { ...base, action: "tell_friend" as const, level: "auto" as const };
     expect(decide(tell).outcome).toBe("done");
