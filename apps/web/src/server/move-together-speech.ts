@@ -14,7 +14,7 @@ import { wellbeingSpeech } from "./wellbeing-goals.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { weekOf } from "./move-together-game.ts";
-import { chatHistory, saveChatTurn, coachingContext, keepCoachingContext, morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, recall, remember, stricter } from "./move-together-private.ts";
+import { chatHistory, saveConversationSummary, saveChatTurn, coachingContext, keepCoachingContext, morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, recall, remember, stricter } from "./move-together-private.ts";
 import { candidatesFor, friendsLine } from "./move-together-sessions.ts";
 import { dayName, refusalText } from "./move-together-stub.ts";
 import { careLevel, say } from "./move-together-words.ts";
@@ -269,7 +269,13 @@ async function answerTurn(sql: Sql | null, memberId: string, text: string, model
     };
     const preferences = sql ? (await recall(sql, memberId, at)).lines.filter(line => line.kind !== "answer").map(line => line.text) : [];
     const message = await runMoChat(provider, { message: text, memberName: profile?.name, preferences,
-      history: history.map(({question, reply, local_readings}) => ({question, reply: local_readings ? "Device readings were shown privately. Use the wearables tool for a fresh lookup." : reply})), previousTopic: previous?.topic, previousActivity: previous?.activity_id ?? undefined }, read);
+      history: history.map(({question, reply, local_readings}) => ({question, reply: local_readings ? "Device readings were shown privately. Use the wearables tool for a fresh lookup." : reply})), previousTopic: previous?.topic, previousActivity: previous?.activity_id ?? undefined }, read, sql ? {
+        get(index) {
+          const row = history[index]!;
+          return row.summary_key && row.conversation_summary ? {fingerprint: row.summary_key, summary: row.conversation_summary} : null;
+        },
+        save: (index, checkpoint) => saveConversationSummary(sql, memberId, history[index]!.id, checkpoint.fingerprint, checkpoint.summary),
+      } : undefined);
     if (message) {
       if (sql) {
         for (const topic of ["mental", "social", "physical", "sessions"] as const) {
