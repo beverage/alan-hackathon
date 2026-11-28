@@ -13,6 +13,7 @@ import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, Mand
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, memoryAllows, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 import { momentLine, say } from "./move-together-words.ts";
+import { wordedText, type WordingStore } from "./move-together-wording.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
@@ -181,12 +182,36 @@ export async function slowStartPick(sql: Sql, memberId: string, at: string) {
 
 /** Her moments that have come by `now`, answered or not: moments() picks the latest, and the route shows it only while
  *  it is unanswered, so an older card never comes back in its place. */
-export const dueMoments = (sql: Sql, memberId: string, now: string) => momentRows(sql, memberId, now);
+export const dueMoments = async (sql: Sql, memberId: string, now: string) => worded(sql, await momentRows(sql, memberId, now));
 
 /** One of her moments, once it has come by `now`; null otherwise. */
 export async function findMoment(sql: Sql, memberId: string, momentId: string, now: string): Promise<(Moment & { answered: boolean }) | null> {
-  return (await momentRows(sql, memberId, now, momentId))[0] ?? null;
+  return (await worded(sql, await momentRows(sql, memberId, now, momentId)))[0] ?? null;
 }
+
+/** The model's wording, where the clock's step stored one, filled from each card's own values (move-together-wording.ts). */
+async function worded<M extends Moment>(sql: Sql, moments: M[]): Promise<M[]> {
+  if (moments.length === 0) return moments;
+  const rows = await sql<{ id: string; wording: string }[]>`
+    select id, wording from private_moment where id in ${sql(moments.map((m) => m.id))} and wording is not null`;
+  const wording = new Map(rows.map((r) => [r.id, r.wording]));
+  return moments.map((m) => (wording.has(m.id) ? { ...m, text: wordedText(m, wording.get(m.id)!) } : m));
+}
+
+/** What a step of the demo clock needs to word the moments that came in it (wordDue). */
+export const wordingStore: WordingStore = {
+  toWord: (sql, from, to) => sql<{ memberId: string; momentId: string }[]>`
+    select member_id as "memberId", id as "momentId" from private_moment
+    where at > ${from} and at <= ${to} and wording is null order by at`,
+  cards: (sql, memberId, to) => momentRows(sql, memberId, to),
+  care: (sql, memberId, to) => latestCare(sql, memberId, to),
+  names: async (sql) =>
+    (await sql<{ name: string }[]>`select u.name from member m join app_user u on u.id = m.id`).map((r) => r.name),
+  save: async (sql, momentId, wording) => {
+    // Only the first wording counts: a second step that overlaps this one words nothing over it.
+    await sql`update private_moment set wording = ${wording} where id = ${momentId} and wording is null`;
+  },
+};
 
 /** Keeps her answer as she gave it, with the care level plain code read from it. Every answer is kept, a second one to
  *  the same card too: a red flag said later must always count. */
@@ -372,6 +397,7 @@ export async function setPauseReason(sql: Sql, memberId: string, monday: string,
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
+  await sql`update private_moment set wording = null where wording is not null`; // the model's words are the app's too
 }
 
 // The calling server supplies the member identity and its clock. Neither comes from model output.
