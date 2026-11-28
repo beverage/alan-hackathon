@@ -15,6 +15,7 @@ import { weekOf } from "./move-together-game.ts";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, memoryAllows, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 import { momentLine, say } from "./move-together-words.ts";
+import { isWearableCheck, type WearableDay } from "./wearable-check-in.ts";
 import { wordedText, type WordingStore } from "./move-together-wording.ts";
 
 export const PRIVATE_TABLES = [
@@ -149,7 +150,7 @@ async function momentRows(
       if (r.weekly_dose !== null) kept.push({ ...r, text: momentLine("dose_reached", { dose: r.weekly_dose }) });
       continue;
     }
-    if (r.kind !== "slow_start") { kept.push(r); continue; }
+    if (r.kind !== "slow_start" || isWearableCheck(r.id)) { kept.push(r); continue; }
     const card = await slowStartCard(sql, memberId, r);
     if (card) kept.push(card);
   }
@@ -165,6 +166,27 @@ async function momentRows(
     (p.member_id === memberId || p.member_id === r.friend_id || p.member_id === r.replaces_friend_id)
     && (p.week === currentWeek || p.week === weekOf(r.s_date!).monday))).map(r => r.id));
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose, socialPaused: blocked.has(r.id) }));
+}
+
+/** Three completed observation days, each from its own next-day snapshot for the same assigned source. */
+export async function checkInObservations(sql: Sql, day: string, monday: string) {
+  const rows = await sql<{ member_id: string; day: string; metrics: unknown }[]>`
+    select src.member_id, c.data_through::text as day, c.metrics
+    from private_wearable_source src join private_wearable_context c using (source_id)
+    join member m on m.id = src.member_id and not m.incognito
+    where c.demo_day between ${day}::date - 2 and ${day}::date and c.data_through = c.demo_day - 1
+      and not exists (select 1 from pause p where p.member_id = m.id and p.week = ${monday})
+      and not exists (select 1 from private_moment p where p.id = 'wearable-check/' || m.id || '/' || ${monday})
+    order by src.member_id, c.data_through`;
+  const byMember = new Map<string, WearableDay[]>();
+  for (const row of rows) {
+    const metrics = WearableMetrics.safeParse(row.metrics);
+    if (!metrics.success) continue;
+    const days = byMember.get(row.member_id) ?? [];
+    days.push({ day: row.day, metrics: metrics.data });
+    byMember.set(row.member_id, days);
+  }
+  return byMember;
 }
 
 /** Members whose latest available snapshot describes a slow start this week. A pre-existing rehearsal opener or a

@@ -11,12 +11,13 @@ import { db, isConfigured } from "@base/db";
 import { CareLevel, CurrentMoment, Moment } from "@base/shared";
 import { ok } from "@/server/http.ts";
 import { companionMember, moments } from "@/server/move-together-companion.ts";
+import { isWearableCheck } from "@/server/wearable-check-in.ts";
 import { latestCare } from "@/server/move-together-private.ts";
 import fixtures from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const t = now();
   if (!isConfigured()) {
@@ -29,5 +30,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const sql = db();
   const level = await latestCare(sql, id, t);
   const pick = level === "see_doctor" ? null : moments(await companionMember(sql, id, t), t);
-  return ok(CurrentMoment, { now: t, level, moment: pick ? Moment.parse(pick) : null });
+  const privateCheck = pick && isWearableCheck(pick.id) && req.headers.get("x-move-together-surface") === "projector";
+  return ok(CurrentMoment, { now: t, level, moment: pick && !privateCheck ? Moment.parse(pick) : null },
+    { headers: { "Cache-Control": "private, no-store", Vary: "x-move-together-surface" } });
 }
