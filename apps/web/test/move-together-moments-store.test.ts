@@ -72,7 +72,9 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
     await look("2026-12-02T13:50:00");
     await answer("2026-12-02T13:52:00", { momentId: "mo-sophie-3", choice: "yes" });
     await look("2026-12-03T09:00:00");
+    await look("2026-12-04T17:50:00");
     await look("2026-12-08T09:00:00");
+    await look("2026-12-14T09:00:00");
     expect(seen).toEqual([
       ["2026-12-02T12:25:00", "slow_start", "carry_on"],
       ["2026-12-02T12:27:00", null, "carry_on"],
@@ -80,7 +82,9 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
       ["2026-12-02T13:48:00", null, "ease_off"],
       ["2026-12-02T13:50:00", "ease_off", "ease_off"],
       ["2026-12-03T09:00:00", "friend_going", "ease_off"], // within 48 hours of "stiff"
-      ["2026-12-08T09:00:00", "standing_offer", "carry_on"], // ease off has lapsed
+      ["2026-12-04T17:50:00", "dose_reached", "carry_on"], // ease off has lapsed
+      ["2026-12-08T09:00:00", "standing_offer", "carry_on"],
+      ["2026-12-14T09:00:00", "welcome_back", "carry_on"],
     ]);
     // The same levels as the fixture's, at each card's time.
     for (const [t, kind, level] of seen.filter(([, k]) => k)) expect([t, level]).toEqual([t, fixtures.find((f) => f.moment.kind === kind)!.level]);
