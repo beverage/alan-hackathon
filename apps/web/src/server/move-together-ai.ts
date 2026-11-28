@@ -5,6 +5,8 @@
 import { addStubAnswers, extract, reply, type Provider, type Result } from "@base/core";
 import {
   DraftPlanOutput,
+  PickedChoice,
+  type PickChoice,
   RankSessionsOutput,
   ReadFeedbackOutput,
   ReadIntentOutput,
@@ -116,6 +118,22 @@ export async function readFeedback(
     schema: ReadFeedbackOutput,
     fallback,
   });
+}
+
+// ── readChoice — owner: ai ───────────────────────────────────────────────────────────────────────────────────────
+
+/** The model reads which of a card's choices her words mean ("that was great" is "Loved it"). Plain code checks it:
+ *  only an id that was offered counts, anything else (a timeout too) is null and nothing is chosen for her. */
+export async function readChoice(model: Provider, input: PickChoice): Promise<string | null> {
+  const { value } = await extract(model, {
+    task: "move-together.readChoice",
+    instructions:
+      "A member answered a card from an activity companion out loud. The card offers the choices listed. Say which one choice her words mean, by its id. Go by meaning, not exact words: 'that was great' means a choice like 'Loved it', 'no thanks' means a choice like 'Not now'. If her words are a question, a new request, or do not clearly answer the card, the choice is null. Never guess.",
+    input: JSON.stringify(input),
+    schema: PickedChoice,
+    fallback: { choice: null },
+  });
+  return input.choices.some((c) => c.id === value.choice) ? value.choice : null;
 }
 
 // ── wordMoment (companion.md, section 4) — owner: ai ─────────────────────────────────────────────────────────────

@@ -82,6 +82,9 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const moment = data?.moment && !answered.includes(data.moment.id) ? data.moment : null;
+  // Once the poll has moved on, forget what was answered: after a demo reset the same card comes again and must show.
+  const polled = data ? data.moment?.id ?? "" : null;
+  useEffect(() => { if (polled !== null) setAnswered(ids => (ids.length && !ids.includes(polled) ? [] : ids)); }, [polled]);
   const add = (...lines: Line[]) => setThread((t) => [...t, ...lines]);
   // The mascot's look: by the moment, and calm when the latest reply carries the doctor line or says to ease off.
   const lastReply = [...thread].reverse().find((l): l is { reply: AnswerResult | SayResult } => "reply" in l)?.reply;
@@ -106,21 +109,40 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
     }
   }
 
-  // A card is open and she answers by voice. Naming a choice taps it for her (on a card that takes words, what she said
-  // goes with it). Otherwise, on a card that takes words, her words go into the message box and voice closes so she can
-  // tap a choice. Anything else goes to Mo as a message, and the card stays.
-  function wordsForCard(text: string): boolean {
-    if (!moment) return false;
-    const choice = spokenChoice(text, moment.choices);
+  // The choice her words answer the open card with. A choice she names outright is taken at once; otherwise the server
+  // reads what she meant (one model call, checked in plain code). On a card that takes words her words are always kept:
+  // if neither finds a choice, under the neutral one ("It was fine"), else the first. A server without the route, or
+  // one that fails, counts as no choice found.
+  async function choiceFor(text: string) {
+    if (!me || !moment) return null;
+    const { choices, words } = moment;
+    const named = spokenChoice(text, choices);
+    if (named) return named;
+    const read = await api().pickChoice(me.id, { text, choices: choices.map(({ id, label }) => ({ id, label })) }).catch(() => null);
+    return choices.find(c => c.id === read?.choice) ?? spokenChoice(text, choices, words)
+      ?? (words ? choices.find(c => c.id === "fine") ?? choices[0] ?? null : null);
+  }
+
+  // A card is open and she answers by voice: her words answer it, as a tap would. On a card with choices only, words
+  // that mean none of them go to Mo as a message, and the card stays.
+  async function wordsForCard(text: string): Promise<boolean> {
+    const choice = await choiceFor(text);
     if (choice) void answer(choice, text);
-    else if (moment.words) setDraft(text);
-    return !!choice || moment.words;
+    return !!choice;
   }
 
   // From the keyboard's send key, `typed` is what the field holds: the state can be a keystroke behind.
   async function speak(typed = draft) {
     const text = typed.trim();
     if (!me || !text || busy) return;
+    // A card that takes words is open: Send answers it with her words, so they are kept ("back stiff" sent to Mo got a
+    // reply but no gentler session).
+    if (moment?.words) {
+      setBusy("say");
+      const choice = await choiceFor(text);
+      setBusy(null);
+      if (choice) return answer(choice, text);
+    }
     setDraft("");
     add({ mine: true, text });
     setBusy("say");
@@ -147,14 +169,12 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
               onChangeText={setDraft}
               maxLength={500}
               placeholder={moment?.words ? "Add a few words" : "Write a message"}
-              returnKeyType={moment?.words ? "done" : "send"}
+              returnKeyType="send"
               submitBehavior="submit"
-              // A card that takes words is open: what she types is the words of her answer, sent with the choice she taps.
-              // Sent to Mo instead, "back stiff" got a reply but was never kept, so no gentler session was offered.
-              onSubmitEditing={(e) => (moment?.words ? Keyboard.dismiss() : void speak(e.nativeEvent.text))}
+              onSubmitEditing={(e) => void speak(e.nativeEvent.text)}
               style={{ flex: 1, borderWidth: 0 }}
             />
-            {draft.trim() && !moment?.words ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
+            {draft.trim() ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
               <Button accessibilityLabel="Start voice chat with Mo" accessibilityHint="Opens the microphone for a spoken conversation" disabled={!me || !!busy} onPress={() => {
                 Keyboard.dismiss();
                 setSendError(null);
@@ -168,6 +188,9 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
 
       {data && !moment && thread.length === 0 && <Bubble>Hi{me?.name ? ` ${me.name.split(" ")[0]}` : ""}, I’m Mo, your Alan companion. What’s on your mind today?</Bubble>}
 
+      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
+      {busy === "say" && <Bubble>Mo is replying…</Bubble>}
+      {/* The open card comes after the chat, so its choices sit at the bottom, next to the message box and voice. */}
       {moment && (
         <>
           <Bubble>{moment.text}</Bubble>
@@ -243,12 +266,9 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
               />
             ))}
           </View>
-          {moment.words && !!draft.trim() && <Muted style={{ paddingHorizontal: 6 }}>Tap an answer to send your words with it.</Muted>}
           <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
-      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
-      {busy === "say" && <Bubble>Mo is replying…</Bubble>}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
     </Screen>
   );

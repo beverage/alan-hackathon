@@ -65,6 +65,10 @@ it("picks the card choice she names out loud, and none when it is unclear", () =
   expect(spokenChoice("Okay.", proposal)?.id).toBe("yes");
   expect(spokenChoice("No thanks", proposal)?.id).toBe("not_now");
   expect(spokenChoice("sure", after)).toBeNull();
+  expect(spokenChoice("Love it, back hurts", after, true)?.id).toBe("loved_it");
+  expect(spokenChoice("love that back hurts", after, true)?.id).toBe("loved_it");
+  expect(spokenChoice("back hurts", after, true)).toBeNull();
+  expect(spokenChoice("love it", after)).toBeNull();
   expect(spokenChoice("not", proposal)).toBeNull();
   expect(spokenChoice("yesterday was hard", proposal)).toBeNull();
   expect(spokenChoice("what time is yoga", proposal)).toBeNull();

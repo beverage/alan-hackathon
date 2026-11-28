@@ -358,6 +358,16 @@ export type ApprovePlan = z.infer<typeof ApprovePlan>;
 export const SetDemoClock = z.object({ now: WallTime.nullable() });
 export type SetDemoClock = z.infer<typeof SetDemoClock>;
 
+/** What she said or typed with a card open, and the card's choices: the server says which choice she meant. */
+export const PickChoice = z.object({
+  text: z.string().trim().min(1).max(500),
+  choices: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).min(1).max(8),
+});
+export type PickChoice = z.infer<typeof PickChoice>;
+/** The id of one of the choices sent, or null when her words answer none of them. */
+export const PickedChoice = z.object({ choice: z.string().nullable() });
+export type PickedChoice = z.infer<typeof PickedChoice>;
+
 /** One tap, a 1 to 10 feeling, or a few words (typed or dictated). Any answer earns the same. */
 export const AnswerMoment = z.object({
   momentId: Id,
