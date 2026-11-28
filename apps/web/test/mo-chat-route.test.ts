@@ -1,0 +1,114 @@
+// End-to-end model orchestration: the real /say route, member store and tool execution,
+// with only the outside provider replaced so we can inspect what actually leaves the app.
+import { setNow, type ModelRequest, type Provider } from "@base/core";
+import { connect, db } from "@base/db";
+import { SayResult } from "@base/shared";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { POST } from "../app/api/members/[id]/say/route.ts";
+import { setProvider } from "../src/server/model.ts";
+import { setMandate } from "../src/server/move-together-private.ts";
+import { migrate, seed } from "../../../db/run.ts";
+
+const at = "2026-12-02T12:25:00";
+const selected = { tools: ["next_booking"] };
+const composed = { intro: "none", facts: ["F1"], reply: "{F1} Would you like to go over your week?" };
+function recording(answer: (r: ModelRequest) => unknown) {
+  const requests: ModelRequest[] = [];
+  const model: Provider = {
+    name: "recording",
+    async generate(req) {
+      requests.push(req);
+      return JSON.stringify(answer(req));
+    },
+  };
+  setProvider(model);
+  return requests;
+}
+
+const url = process.env.TEST_DATABASE_URL;
+describe.skipIf(!url)("Claude-led member speech route", () => {
+  const schema = `t_mo_chat_route_${process.pid}`;
+  const sql = url ? connect(url, schema) : undefined!;
+  const ask = async (text: string) => {
+    const req = new Request("http://test/say", { method: "POST", body: JSON.stringify({ text }) });
+    const response = await POST(req, { params: Promise.resolve({ id: "sophie" }) });
+    expect(response.status).toBe(200);
+    return SayResult.parse(await response.json());
+  };
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url;
+    process.env.DB_SCHEMA = schema;
+    await migrate(sql, schema);
+    await seed(sql);
+  });
+  beforeEach(async () => {
+    setNow(at);
+    await sql`delete from booking where member_id in ('sophie','marc','lea')`;
+  });
+  afterEach(() => setProvider(null));
+  afterAll(async () => {
+    setNow(null);
+    await sql.unsafe(`drop schema if exists "${schema}" cascade`);
+    await sql.end();
+    await db().end();
+  });
+
+  it("lets Claude select a read, hides the member's facts, and fills the final answer from real booking rows", async () => {
+    const calls = recording(req => req.task === "mo.chat.plan" ? selected : composed);
+    await sql`update session_instance set area = 'Cobalt Yard', name = 'Cobalt Studio' where id = 'c08-s2@2026-12-02'`;
+    await sql`insert into booking (id, member_id, session_id, created_at)
+      values ('private-slot-id','sophie','c08-s2@2026-12-02','2026-12-01T08:00:00')`;
+    const q = "Hi Mo, what is my next booking? My private nickname is VelvetOrchid.";
+    const booked = await ask(q);
+    expect(booked.message).toContain("12:30");
+    expect(booked.message).toMatch(/Pilates/i);
+    expect(booked.message).toContain("Would you like to go over your week?");
+    expect(booked.actions).toEqual([]);
+    expect(calls.map(c => c.task)).toEqual(["mo.chat.plan", "mo.chat.compose"]);
+
+    await sql`delete from booking where id = 'private-slot-id'`;
+    await sql`insert into booking (id, member_id, session_id, created_at)
+      values ('others-private-slot','marc','c08-s2@2026-12-02','2026-12-01T08:00:00')`;
+    const empty = await ask(q);
+    expect(empty.message).not.toMatch(/Pilates|12:30/);
+    expect(empty.actions).toEqual([]);
+    expect(calls.map(c => c.task)).toEqual(["mo.chat.plan", "mo.chat.compose", "mo.chat.plan", "mo.chat.compose"]);
+    for (const { system, prompt, images } of calls) {
+      expect(system + prompt).not.toMatch(/VelvetOrchid|sophie|marc|Cobalt|private-slot-id|c08-s2|12:30/i);
+      expect(images).toBeUndefined();
+    }
+    expect(calls[1]!.prompt).toContain("F1");
+  });
+
+  it("returns local capabilities when the model fails; unapproved output cannot add a booking", async () => {
+    recording(() => { throw Error("fake unavailable provider"); });
+    const fallback = await ask("What can you do?");
+    expect(fallback.message).toContain("check your weekly progress");
+    recording(() => ({ tools: ["book"], intro: "I booked it", facts: ["F99"] }));
+    const rejected = await ask("I wonder about a session");
+    expect(rejected.message).not.toContain("I booked it");
+    expect(rejected.actions).toEqual([]);
+    expect(await sql`select id from booking where member_id = 'sophie'`).toEqual([]);
+  });
+
+  it("honours refusals and dispatches an explicitly authorised invitation once across concurrent retries", async () => {
+    recording(() => ({ tools: ["invite_friend", "book"] }));
+    await sql`delete from invitation`;
+    await sql`update member set nudge_friends = true where id = 'lea'`;
+    await sql`insert into booking (id, member_id, session_id, created_at)
+      values ('existing-slot','sophie','c08-s2@2026-12-02','2026-12-01T08:00:00')`;
+    const command = "Invite Léa to my Pilates today at 12:30";
+    await setMandate(sql, "sophie", "invite_friend", "never", null);
+    expect((await ask(command)).actions).toMatchObject([{ outcome: "refused", reason: "mandate_never" }]);
+    expect(await sql`select id from invitation`).toEqual([]);
+    await setMandate(sql, "sophie", "invite_friend", "ask", null);
+    const replies = await Promise.all([ask(command), ask(command)]);
+    expect(replies.flatMap(r => r.actions)).toMatchObject([{ action: "invite_friend", outcome: "done" }]);
+    expect(await sql`select for_member from invitation`).toEqual([{ for_member: "lea" }]);
+    const stop = await ask("My leg is numb");
+    expect(stop.level).toBe("see_doctor");
+    expect(stop.help.length).toBeGreaterThan(0);
+    expect((await ask("Book Pilates today at 12:30")).actions).toMatchObject([{ outcome: "refused", reason: "see_doctor" }]);
+    expect(await sql`select id from booking where member_id = 'lea'`).toEqual([]);
+  });
+});
