@@ -80,6 +80,21 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect(calls[1]!.prompt).toContain("F1");
   });
 
+  it("shares a supported activity category only for requested personalization, keeping memory text local", async () => {
+    recording(() => ({ reply: "{F1}" }));
+    await ask("I like Pilates");
+    const calls = recording(req => req.task === "mo.chat.plan" ? { tools: ["memory"] } : { reply: "{F1}" });
+    const recall = await ask("What preferences have you remembered?");
+    expect(recall.message).toContain("You like Pilates");
+    const recommend = await ask("Suggest something based on my preferences");
+    expect(recommend.actions).toEqual([]);
+    const compositions = calls.filter(c => c.task === "mo.chat.compose").map(c => JSON.parse(c.prompt));
+    expect(compositions).toHaveLength(2);
+    expect(compositions[0].results[0]).not.toHaveProperty("activityPreferences");
+    expect(compositions[1].results[0].activityPreferences).toContain("pilates");
+    expect(calls.map(c => c.prompt).join(" ")).not.toMatch(/You like Pilates|Sophie|12:30/i);
+  });
+
   it("returns local capabilities when the model fails; unapproved output cannot add a booking", async () => {
     recording(() => { throw Error("fake unavailable provider"); });
     const fallback = await ask("What can you do?");
