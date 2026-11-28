@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, View } from "react-native";
 import { requireOptionalNativeModule } from "expo";
-import { createAudioPlayer, setAudioModeAsync, useAudioStream, type AudioPlayer } from "expo-audio";
+import { createAudioPlayer, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream, type AudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { ExpoSpeechRecognitionModule as mic, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import type { SayResult } from "@base/shared";
 import { api, apiUrl } from "./api.ts";
-import { recordVoiceTurn } from "./record-voice-turn.ts";
+import { streamVoiceTurn } from "./stream-voice-turn.ts";
 import { playVoiceReply } from "./voice-turn.ts";
 import { Button, Muted, Row } from "./ui.tsx";
 
@@ -22,7 +22,6 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   const player = useRef<AudioPlayer | null>(null);
   const playback = useRef<{ remove(): void } | null>(null);
   const { stream } = useAudioStream({ sampleRate: 24000, channels: 1, encoding: "int16" });
-  const useServerRecognition = useRef(false);
   const recording = useRef<AbortController | null>(null);
   const finishRecording = useRef(false);
   const [phase, setPhase] = useState("Starting voice");
@@ -50,8 +49,6 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     file.current = null;
   }
 
-  const [offerGradium, setOfferGradium] = useState(false);
-
   function fail(message: string) {
     if (!active.current) return;
     const wasListening = listening.current;
@@ -63,19 +60,35 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     setCaption(message);
   }
 
-  async function listenWithRecorder() {
+  async function listenWithGradium() {
     if (!active.current || recording.current) return;
-    setOfferGradium(false);
-    useServerRecognition.current = true;
     listening.current = false;
     started.current = false;
     finishRecording.current = false;
     const controller = new AbortController();
     recording.current = controller;
-    setPhase("Starting microphone");
+    setPhase("Connecting live voice");
+    const connecting = setTimeout(() => {
+      if (!active.current || controller.signal.aborted) return;
+      controller.abort();
+      fail("Live voice did not connect. Check your connection and retry.");
+    }, 15000);
     try {
-      const text = await recordVoiceTurn(stream, controller.signal, () => finishRecording.current,
-        () => setPhase("Listening · Gradium"), () => setPhase("Transcribing"));
+      const response = await fetch(apiUrl().replace(/\/$/, "") + "/api/voice/session", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ memberId }), signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("Live voice is unavailable. Check your connection and retry.");
+      const { token } = await response.json();
+      clearTimeout(connecting);
+      if (typeof token !== "string" || !token) throw new Error("Couldn’t start live transcription.");
+      if (controller.signal.aborted) return;
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      const text = await streamVoiceTurn(stream, token, controller.signal, {
+        finishRequested: () => finishRecording.current,
+        onListening: () => setPhase("Listening · Gradium"),
+        onCaption: setCaption,
+        onFinishing: () => setPhase("Finishing transcript"),
+      });
       if (!active.current || controller.signal.aborted) return;
       if (text.length > 500) throw new Error("Try a shorter request.");
       recording.current = null;
@@ -84,6 +97,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       if (active.current && !controller.signal.aborted)
         fail(error instanceof Error ? error.message : "The microphone could not start.");
     } finally {
+      clearTimeout(connecting);
       if (recording.current === controller) recording.current = null;
     }
   }
@@ -94,9 +108,9 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       clearAudio();
       pending.current = "";
       started.current = false;
-      if (Platform.OS === "android" && (useServerRecognition.current || !mic.isRecognitionAvailable())) {
+      if (Platform.OS === "android") {
         setCaption("");
-        void listenWithRecorder();
+        void listenWithGradium();
         return;
       }
       listening.current = true;
@@ -104,8 +118,7 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       setPhase("Listening");
       mic.start({ lang: "en-US", continuous: false, interimResults: true });
     } catch {
-      if (Platform.OS === "android") void listenWithRecorder();
-      else fail("The microphone could not start.");
+      fail("The microphone could not start.");
     }
   }
 
@@ -184,21 +197,13 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
     listening.current = false;
     const text = pending.current;
     if (text && text.length <= 500) void turn(text);
-    else {
-      setOfferGradium(Platform.OS === "android" && !text);
-      fail(text ? "Try a shorter request." : "I didn’t catch that.");
-    }
+    else fail(text ? "Try a shorter request." : "I didn’t catch that.");
   });
   useSpeechRecognitionEvent("error", event => {
     if (!listening.current || (event.error === "aborted" && !started.current)) return;
     listening.current = false;
     started.current = false;
-    if (Platform.OS === "android" && ["service-not-allowed", "language-not-supported", "client", "unknown", "network", "too-many-requests"].includes(event.error)) {
-      void listenWithRecorder();
-    } else {
-      setOfferGradium(Platform.OS === "android" && ["no-speech", "no-match"].includes(event.error));
-      fail(event.message);
-    }
+    fail(event.message);
   });
 
   function stopVoice() {
@@ -239,12 +244,12 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       if (state === "background" && !askingPermission && !waitingForForeground) close();
     });
     async function startVoice() {
-      let permission = await mic.getPermissionsAsync();
+      let permission = Platform.OS === "android" ? await getRecordingPermissionsAsync() : await mic.getPermissionsAsync();
       if (closed) return;
       if (!permission.granted && permission.canAskAgain) {
         askingPermission = true;
         try {
-          permission = await mic.requestPermissionsAsync();
+          permission = Platform.OS === "android" ? await requestRecordingPermissionsAsync() : await mic.requestPermissionsAsync();
         } finally {
           askingPermission = false;
         }
@@ -272,9 +277,9 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
       {phase === "Listening · Gradium" && <Button title="Finish speaking" variant="secondary" onPress={() => { finishRecording.current = true; }} />}
       {phase === "Microphone permission needed" && <Button title="Open settings" onPress={() => void Linking.openSettings()} />}
       {phase === "Speaking" && <Button title="Interrupt" variant="secondary" onPress={listen} />}
-      {phase === "Voice paused" && <Button title={offerGradium ? "Try Gradium" : "Retry"} variant="secondary" onPress={offerGradium ? () => void listenWithRecorder() : listen} />}
+      {phase === "Voice paused" && <Button title="Retry" variant="secondary" onPress={listen} />}
       <Button title="End voice" onPress={close} />
     </Row>
-    {!!caption && (phase === "Listening" || phase === "Voice paused" || phase === "Microphone permission needed") && <Muted>{caption}</Muted>}
+    {!!caption && (phase === "Listening" || phase === "Listening · Gradium" || phase === "Finishing transcript" || phase === "Voice paused" || phase === "Microphone permission needed") && <Muted>{caption}</Muted>}
   </View>;
 }
