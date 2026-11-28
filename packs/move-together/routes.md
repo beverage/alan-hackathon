@@ -70,6 +70,7 @@ Nice to have since the pivot (`companion.md`, section 11, open question 1).
 | `GET /api/notes`, `POST /api/notes` | `CreateNote` → `Note` | Real: the working slice to copy | `notes` → phone `notes` |
 | `GET /api/notes/latest` | → `Note` or null | Real | `latestNote` → web `/screen` |
 | `POST /api/audio` | form data → `AudioUploaded` | Real: measures the recording, keeps nothing | `uploadAudio` → phone `record` |
+| `POST /api/voice/session` | Member ID → single-use token and expiry | Opens a Gradium live transcription WebSocket for incremental captions | Phone companion |
 | `POST /api/voice` | Reply text and signed ticket → WAV audio | Gradium synthesis for the live companion | Phone companion |
 
 ## What needs the database

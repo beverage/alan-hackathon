@@ -57,7 +57,7 @@ export function Pager({ pages, start = 0, companion }: { pages: Page[]; start?: 
           </ScrollView>
         )}
         {companion && pages[page]?.mascot && (
-          <View style={{ position: "absolute", left: 16, bottom: Math.max(bottom, 12) + 12 }}>
+          <View style={{ position: "absolute", right: 16, bottom: Math.max(bottom, 12) + 12 }}>
             <Mascot size={64} hasSomething={companion.hasSomething} onPress={() => router.push("/companion")} />
           </View>
         )}
