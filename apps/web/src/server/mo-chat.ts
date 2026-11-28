@@ -13,8 +13,8 @@ const signals = {
   soonest: /\b(?:next|soonest|upcoming|coming up|first)\b/i,
   activities: /\b(?:sessions?|class(?:es)?|activities|exercise|workouts?|pilates|swim(?:ming)?|yoga|walk(?:ing)?|run(?:ning)?|sports?)\b/i,
   availability: /\b(?:availab\w*|openings?|a spot|options?|could i go|where can i|find me)\b/i,
-  goal: /\b(?:goals?|targets?|progress|on track)\b/i,
-  preferences: /\b(?:prefer\w*|remember|memor(?:y|ies)|what i like|what do i like|favourites?|favorites?)\b/i,
+  goal: /\b(?:goals?|targets?|progress|on track|how many more|times (?:left|remaining)|need to show up)\b/i,
+  preferences: /\b(?:prefer\w*|remember|enjoy(?:ed|ing)|memor(?:y|ies)|what i like|what do i like|favourites?|favorites?)\b/i,
   device: /\b(?:wearable|tracker|device|watch|sleep|slept|steps|resting heart rate|readings?)\b/i,
   lab: /\b(?:lab|labs|blood test)\b/i,
   projection: /\b(?:what if|what would happen|preview|scenario|simulate|what difference|if i (?:walk|add))\b/i,
@@ -32,7 +32,7 @@ const everyday = new Set(("i me my you your we our not never no don't can't want
   "when if with without alone together someone friend neighbour neighbor morning mornings evening week today tomorrow before after " +
   "short gentle walk walking stroll movement exercise hectic rushed busy scattered frazzled calm quiet pause break breathe " +
   "start ease into manage difficult hard easy try first another instead one more too little time routine help idea better " +
-  "next booked class session goals sleep slept steps progress remember social mental physical").split(" "));
+  "next booked class session goals sleep slept steps progress remember enjoying liked enjoyed social mental physical many more times need show up by sunday monday tuesday wednesday thursday friday saturday remaining left").split(" "));
 export function moChatSignals(text: string): string[] {
   const concepts = Object.entries(signals).filter(([, pattern]) => pattern.test(text)).map(([key]) => key);
   const words = text.toLowerCase().replaceAll("’", "'").match(/[a-z]+(?:'[a-z]+)?/g) ?? [];
@@ -45,8 +45,8 @@ const tools = {
   bookings: "the member's existing bookings",
   next_booking: "next booked session, when the question concerns an existing class or reservation",
   sessions: "eligible activity options or available places",
-  goals: "member's own goals and progress",
-  memory: "explicit preferences the member allowed Mo to remember",
+  goals: "member's own goals, actual attendance, and remaining weekly target",
+  memory: "activities the member remembers enjoying or disliking; look up stated preferences, not public class options",
   wearables: "private activity or sleep summary",
   lab_history: "fictional lab history only",
   walking_preview: "a hypothetical walking scenario, only for explicit what-if questions",
@@ -114,7 +114,7 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
   });
   if (receipt && !facts.length) return null;
   const composed = await extract(model, {task:"mo.chat.compose", instructions: system +
-    " Write your own concise conversational answer. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. If there is a receipt, include it and add an optional relevant next question without claiming any action. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals.",
+    " Write your own concise conversational answer, usually 1–3 sentences. Avoid a follow-up after a straightforward lookup unless it resolves a genuine ambiguity. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. If there is a receipt, include it and add an optional relevant next question without claiming any action. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals.",
     input:JSON.stringify({signals:meaning,words,results:hints}),schema:composeSchema,fallback:{reply:""}});
   if (composed.source === "model") {
     const grounded = renderReply(composed.value.reply, facts);
