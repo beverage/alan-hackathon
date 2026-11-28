@@ -220,10 +220,10 @@ From the team's conversation at 12:30: the companion needs the calendar, the hea
 | **Calendar** | Whether she is free at a time | `private_busy`, seeded with made-up blocks for Sophie, Marc and Léa over the demo week and the week of 7 December, leaving every demo session free. `clashes()` and `isFree()` in the private module. `act()` refuses to book a session that clashes (`busy`, with a fixed sentence) | The sessions route drops clashes before ranking (the route is still a stub, ai lane); `moments()` checks it once built. Nothing is read from a real calendar (decided on 27 Nov) | data |
 | **Health** | Her usual steps, resting heart rate, effort range, sleep, and the `slow_week` signal | The `private_profile`, `private_wearable_day` and `private_signal` tables. The Thryve days are in `data/move-together/` | Load her days from the Thryve data in the seed (T1, T2); `slow_week` in plain code or seeded with `known_from` (T3); `GET signals` reads the store (still a stub). **No HealthKit today:** it needs a native module, so Alex and three phones, and no phone change after 17:00 | data |
 | **Booking** | Book, free a spot, swap for something gentler, tell the friend | Real: `book()` and `unbook()` in `move-together-bookings.ts`, shared with `POST /api/bookings`; `act()` and `swap()` in `move-together-act.ts`, with the log and undo. A yes on a card already goes through it | `POST say` through `act()` (still a stub after `careLevel()` and `decide()`); `move_booking`, `pause_week` and standing bookings (section 12, order of work) | Alex's lane |
-| **Remember** | Writes what she showed and told the companion | The `private_memory` table (a weight from −1 to 1 per activity, hour and friend, and her answers word for word) and `private_answer` | `remember(member, event)` in the private module, called by `act()` and the answers route. Nothing writes `private_memory` yet | ai |
-| **Recall** | What the companion knows about her, at `now()` | `GET memory` and `DELETE memory/[lineId]` exist as stubs; the screen `memory.tsx` | `recall(member, now)` in the private module, read by the sessions filter, `moments()` and the memory screen | ai |
+| **Remember** | Writes what she showed and told the companion | Real: `remember()` and `rememberWords()` in the private module, one row per event, once per moment or action. The answers route calls them for every answer, and `undo()` after an undone booking. The steps are plain code in `move-together-memory.ts` | Seeded history for the data lane, so step 8 has older lines too | ai |
+| **Recall** | What the companion knows about her, at `now()` | Real: `recall()` adds the rows and her check-ins up to `now()` (`fold()`), `GET memory`, and `PATCH` and `DELETE memory/[lineId]`. `memoryAllows()` is the filter before ranking | The sessions route and `moments()` call `recall()` and `memoryAllows()` once they're built (both still stubs) | ai |
 
-**How remembering works** (*proposed*, plain code, the numbers to tune at a sync):
+**How remembering works** (built in `move-together-memory.ts`, plain code, the numbers to tune at a sync):
 
 | What happens | What moves |
 | --- | --- |
@@ -231,6 +231,8 @@ From the team's conversation at 12:30: the companion needs the calendar, the hea
 | "Not this one" | The activity −0.2 |
 | Two declines, and she answers "bad time" | That hour −0.5, with the line "14:30 on a weekday is a bad time" |
 | Two declines, and she answers "not for me" | That activity −0.5 |
+| After a session, "loved it" | That activity +0.2 |
+| After a session, "not for me" | That activity −0.5 |
 | Two declines, and she answers "not feeling well" | Nothing in memory: ease off instead (section 12, backing off) |
 | She checked in | The activity +0.1, the friend +0.1 |
 | Booked and did not check in | Nothing in memory: no reproach. A standing booking drops back to ask (section 12) |
@@ -244,7 +246,7 @@ Weights stay between −1 and 1. Each line carries `at`, so stepping the clock b
 - **Before ranking:** an hour or activity at −0.5 or lower is not proposed, and a session that clashes with her calendar is dropped. The rest goes to `rankSessions` in the fixed order, with friends she likes going with first. The ranker never sees the weights.
 - **In `moments()`:** `friend_going` only for a friend at 0 or above and an hour above −0.5.
 - **To the model:** `wordMoment` may get one activity line ("You like Pilates"). Never a friend line, never an answer line, never a name.
-- **On the memory screen:** every line, newest first. She can delete any line; its weight goes back to 0 and nothing writes it again from the old events. Editing a line's text is nice to have.
+- **On the memory screen:** every line, newest first. She can delete any line: her rows for it are deleted, its weight goes back to 0, and an older check-in doesn't bring it back. Editing puts her words in place of the fixed sentence, and the weight doesn't move.
 
 **Checks.**
 
