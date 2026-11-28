@@ -1,12 +1,15 @@
-// STUB: returns fixtures/check-in.json — owner: game (spec 4)
+// Spec 4 — owner: game. Logic in src/server/move-together-check-ins.ts.
+import { db } from "@base/db";
 import { CheckInResult, CreateCheckIn } from "@base/shared";
-import { body, fixture } from "@/server/http.ts";
-import data from "@packs/move-together/fixtures/check-in.json" with { type: "json" };
+import { body, fail, ok } from "@/server/http.ts";
+import { checkIn } from "@/server/move-together-check-ins.ts";
 
 export const dynamic = "force-dynamic";
 
+/** 201 for a new check-in, 200 when she was already checked in (nothing changes), 404 or 409 otherwise. */
 export async function POST(req: Request) {
   const input = await body(req, CreateCheckIn);
   if (input instanceof Response) return input;
-  return fixture(CheckInResult, { ...data, checkIn: { ...data.checkIn, memberId: input.memberId, method: input.method } }, { status: 201 });
+  const r = await checkIn(db(), input);
+  return "error" in r ? fail(r.status, r.error) : ok(CheckInResult, r.result, { status: r.created ? 201 : 200 });
 }

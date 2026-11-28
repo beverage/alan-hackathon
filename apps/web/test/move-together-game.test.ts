@@ -1,6 +1,6 @@
 // The game's pure functions: the Berries quote (docs/decisions/2026-11-28-1212-…) and the week a day falls in.
 import { describe, expect, it } from "vitest";
-import { quote, shouldNotify, weekOf, type InviteFacts } from "../src/server/move-together-game.ts";
+import { multiplierNextWeek, quote, rewardFor, shouldNotify, weekOf, type InviteFacts } from "../src/server/move-together-game.ts";
 
 describe("quote", () => {
   it("pays 10 alone", () => {
@@ -35,4 +35,32 @@ describe("shouldNotify (spec 3, check 4)", () => {
   it("not while she's easing off", () => expect(shouldNotify({ ...ok, easeOff: true })).toBe(false));
   it("at most one invitation a day", () => expect(shouldNotify({ ...ok, invitedToday: 1 })).toBe(false));
   it("not for an activity she said Not this week to, this week", () => expect(shouldNotify({ ...ok, declinedThisWeek: true })).toBe(false));
+});
+
+describe("rewardFor (spec 4, check 3; companion.md check 5)", () => {
+  it("a session alone is a session entry worth 10", () => {
+    expect(rewardFor({ kind: "session", friends: [], beyondDose: false })).toMatchObject({ kind: "session", amount: 10 });
+  });
+  it("Sophie with Marc at ×1.2 is a together entry worth 12", () => {
+    const r = rewardFor({ kind: "session", friends: [{ name: "Marc", multiplier: 1.2 }], beyondDose: false });
+    expect(r).toMatchObject({ kind: "together", multiplier: 1.2, amount: 12, formula: "10 × 1.2 with Marc" });
+  });
+  it("the screens' group: 15 + 15 + 12 = 42", () => {
+    const sophie = rewardFor({ kind: "session", friends: [{ name: "Marc", multiplier: 1.5 }, { name: "Léa", multiplier: 1.2 }], beyondDose: false });
+    const marc = rewardFor({ kind: "session", friends: [{ name: "Sophie", multiplier: 1.5 }], beyondDose: false });
+    const lea = rewardFor({ kind: "session", friends: [{ name: "Sophie", multiplier: 1.2 }], beyondDose: false });
+    expect(sophie.amount + marc.amount + lea.amount).toBe(42);
+  });
+  it("nothing beyond the dose, with friends or not", () => {
+    expect(rewardFor({ kind: "session", friends: [{ name: "Marc", multiplier: 2 }], beyondDose: true }).amount).toBe(0);
+  });
+  it("an answer pays a flat 2, whatever it says", () => {
+    expect(rewardFor({ kind: "answer" })).toMatchObject({ kind: "answer", amount: 2 });
+  });
+});
+
+describe("multiplierNextWeek (spec 4, check 4)", () => {
+  it("a pair at ×1.5 that meets is shown next week ×1.6", () => expect(multiplierNextWeek(1.5, true)).toBe(1.6));
+  it("stops at 2.0", () => expect(multiplierNextWeek(2, true)).toBe(2));
+  it("a week without meeting loses nothing", () => expect(multiplierNextWeek(1.5, false)).toBe(1.5));
 });

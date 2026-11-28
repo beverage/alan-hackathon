@@ -1,5 +1,5 @@
 // The game's plain code (cards/game.md): Berries, and later streaks and shouldNotify. Pure functions, no database.
-import type { BookingCreated } from "@base/shared";
+import type { BookingCreated, LedgerEntry } from "@base/shared";
 import { say } from "./move-together-words.ts";
 
 type BerriesQuote = BookingCreated["expected"];
@@ -47,3 +47,18 @@ export type InviteFacts = {
  *  one open card at a time is a display rule (Home shows the oldest; a newer one waits), not a reason to drop one. */
 export const shouldNotify = (f: InviteFacts): boolean =>
   f.bookerShares && !f.alreadyBooked && !f.restDay && !f.easeOff && f.invitedToday < 1 && !f.declinedThisWeek;
+
+/** What earned Berries: a session (alone or with friends there) or an answer to the companion. */
+export type RewardEvent = { kind: "session"; friends: FriendThere[]; beyondDose: boolean } | { kind: "answer" };
+
+/** companion.md, section 6, and spec 4, check 3: one ledger entry's worth. An answer pays a flat 2 whatever it says;
+ *  a session pays quote()'s amount, and its kind says whether friends were there. */
+export function rewardFor(e: RewardEvent): BerriesQuote & { kind: LedgerEntry["kind"] } {
+  if (e.kind === "answer") return { kind: "answer", base: 2, multiplier: 1, amount: 2, formula: say("berriesAnswer") };
+  return { kind: e.friends.length > 0 ? "together" : "session", ...quote(e.friends, e.beyondDose) };
+}
+
+/** Spec 4, check 4: a session pays the multiplier the pair had at the start of the week, and the first session
+ *  together in a week adds 0.1 for the following week, up to 2.0. */
+export const multiplierNextWeek = (startOfWeek: number, metThisWeek: boolean): number =>
+  metThisWeek ? Math.min(2, Math.round((startOfWeek + 0.1) * 10) / 10) : startOfWeek;
