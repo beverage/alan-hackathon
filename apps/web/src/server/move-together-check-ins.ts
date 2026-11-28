@@ -1,7 +1,7 @@
 // Check-ins (spec 4, checks 1, 2, 3, 6 and 7): she scans the club's QR or types the code under the sticker, during a
 // session she booked, from 15 minutes before the start until the end. Everyone checked in to the session is paid by
 // rewardFor, one ledger entry each, topped up when a friend arrives later. Server data, no health word. Owner: game.
-// The pair's new streak isn't written here: advanceStreaks does that at the week's turn. Here it's only shown.
+// The pair's new streak isn't written here: saveStreaks() does that when the week turns. Here it's only shown.
 import { now } from "@base/core";
 import type { Sql } from "@base/db";
 import type { CheckInResult, CreateCheckIn } from "@base/shared";
@@ -24,7 +24,7 @@ const isOpen = (s: Session, at: string) => {
 export async function checkIn(sql: Sql, input: CreateCheckIn): Promise<CheckInOutcome> {
   const at = now();
   const { memberId } = input;
-  const [me] = await sql`select 1 from member where id = ${memberId}`;
+  const [me] = await sql<{ shares: boolean }[]>`select sharing and not incognito as shares from member where id = ${memberId}`;
   if (!me) return { status: 404, error: `no member "${memberId}"` };
 
   let session: Session;
@@ -51,8 +51,8 @@ export async function checkIn(sql: Sql, input: CreateCheckIn): Promise<CheckInOu
     session = open;
   }
 
-  const [made] = await sql`insert into check_in (id, member_id, session_id, at, method)
-    values (${`ci-${memberId}-${session.id}`}, ${memberId}, ${session.id}, ${at}, ${input.method})
+  const [made] = await sql`insert into check_in (id, member_id, session_id, at, method, shared)
+    values (${`ci-${memberId}-${session.id}`}, ${memberId}, ${session.id}, ${at}, ${input.method}, ${me.shares})
     on conflict (member_id, session_id) do nothing returning id`;
   const paid = await payEveryone(sql, session);
   const mineNow = paid.find((p) => p.memberId === memberId)!;

@@ -1,5 +1,5 @@
 // The game's plain code (cards/game.md): Berries, and later streaks and shouldNotify. Pure functions, no database.
-import type { BookingCreated, LedgerEntry } from "@base/shared";
+import type { BookingCreated, LedgerEntry, PairStreak } from "@base/shared";
 import { say } from "./move-together-words.ts";
 
 type BerriesQuote = BookingCreated["expected"];
@@ -62,3 +62,18 @@ export function rewardFor(e: RewardEvent): BerriesQuote & { kind: LedgerEntry["k
  *  together in a week adds 0.1 for the following week, up to 2.0. */
 export const multiplierNextWeek = (startOfWeek: number, metThisWeek: boolean): number =>
   metThisWeek ? Math.min(2, Math.round((startOfWeek + 0.1) * 10) / 10) : startOfWeek;
+
+/** Spec 4, checks 4 and 5: a pair's streak at the start of `week` (a Monday), from the Mondays of the weeks they met.
+ *  Each week met adds 0.1 to the multiplier, from 1.0 up to 2.0; meeting twice in a week counts once. A week they
+ *  didn't meet leaves them paused and costs nothing. Only whether they met counts: no reason is ever read. */
+export function advanceStreaks(weeksMet: string[], week: string): Omit<PairStreak, "a" | "b"> {
+  const before = [...new Set(weeksMet.map((d) => weekOf(d).monday))].filter((m) => m < week).sort();
+  const lastWeekMet = before.at(-1) ?? null;
+  const lastWeek = weekOf(new Date(new Date(`${week}T12:00:00Z`).getTime() - 7 * 86_400_000).toISOString().slice(0, 10)).monday;
+  return {
+    weeks: before.length,
+    multiplier: Math.min(2, Math.round((1 + 0.1 * before.length) * 10) / 10),
+    paused: lastWeekMet !== null && lastWeekMet !== lastWeek,
+    lastWeekMet,
+  };
+}

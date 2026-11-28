@@ -1,6 +1,6 @@
 // The game's pure functions: the Berries quote (docs/decisions/2026-11-28-1212-…) and the week a day falls in.
 import { describe, expect, it } from "vitest";
-import { multiplierNextWeek, quote, rewardFor, shouldNotify, weekOf, type InviteFacts } from "../src/server/move-together-game.ts";
+import { advanceStreaks, multiplierNextWeek, quote, rewardFor, shouldNotify, weekOf, type InviteFacts } from "../src/server/move-together-game.ts";
 
 describe("quote", () => {
   it("pays 10 alone", () => {
@@ -63,4 +63,28 @@ describe("multiplierNextWeek (spec 4, check 4)", () => {
   it("a pair at ×1.5 that meets is shown next week ×1.6", () => expect(multiplierNextWeek(1.5, true)).toBe(1.6));
   it("stops at 2.0", () => expect(multiplierNextWeek(2, true)).toBe(2));
   it("a week without meeting loses nothing", () => expect(multiplierNextWeek(1.5, false)).toBe(1.5));
+});
+
+describe("advanceStreaks (spec 4, checks 4 and 5)", () => {
+  const W = "2026-11-30"; // the demo week
+  it("a pair that never met starts at ×1.0, not paused", () => {
+    expect(advanceStreaks([], W)).toEqual({ weeks: 0, multiplier: 1, paused: false, lastWeekMet: null });
+  });
+  it("two weeks met in a row: ×1.2 this week, its third", () => {
+    expect(advanceStreaks(["2026-11-17", "2026-11-25"], W)).toEqual({ weeks: 2, multiplier: 1.2, paused: false, lastWeekMet: "2026-11-23" });
+  });
+  it("twice in one week counts once", () => {
+    expect(advanceStreaks(["2026-11-23", "2026-11-26"], W).weeks).toBe(1);
+  });
+  it("a week without meeting pauses the pair and loses nothing", () => {
+    expect(advanceStreaks(["2026-11-09", "2026-11-16"], W)).toEqual({ weeks: 2, multiplier: 1.2, paused: true, lastWeekMet: "2026-11-16" });
+  });
+  it("this week's sessions pay the start-of-week multiplier: they count from next week", () => {
+    expect(advanceStreaks(["2026-11-23", "2026-12-02"], W).multiplier).toBe(1.1);
+    expect(advanceStreaks(["2026-11-23", "2026-12-02"], "2026-12-07").multiplier).toBe(1.2);
+  });
+  it("stops at ×2.0", () => {
+    const weeks = Array.from({ length: 14 }, (_, i) => new Date(Date.UTC(2026, 7, 31 + 7 * i)).toISOString().slice(0, 10));
+    expect(advanceStreaks(weeks, W)).toMatchObject({ weeks: 13, multiplier: 2 });
+  });
 });

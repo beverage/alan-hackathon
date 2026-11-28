@@ -6,6 +6,7 @@ import { db, isConfigured } from "@base/db";
 import { DemoClock, SetDemoClock } from "@base/shared";
 import { body, ok } from "@/server/http.ts";
 import { saveClock } from "@/server/clock.ts";
+import { saveStreaks } from "@/server/move-together-streaks.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,10 @@ export async function GET() {
 export async function POST(req: Request) {
   const input = await body(req, SetDemoClock);
   if (input instanceof Response) return input;
-  if (isConfigured()) await saveClock(db(), input.now);
+  if (isConfigured()) {
+    await saveClock(db(), input.now);
+    await saveStreaks(db()); // the week may have turned
+  }
   else setNow(input.now);
   return ok(DemoClock, { now: now() });
 }
