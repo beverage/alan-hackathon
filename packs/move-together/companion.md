@@ -42,7 +42,7 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] (2) `remember` runs on a yes, a decline and a check-in (#38). The sessions route calls `recall()` and `memoryAllows()` before ranking (#55), and asks the model once per list, not at every poll (#68); `move-together-sessions.test.ts`.
 - [x] (3) `GET memory` from the store, and delete (#38)
 - [x] (4) The "bad time" and "not for me" answers move the weights (`move-together-memory.test.ts`). The weights only reach proposals with (2).
-- [ ] (5) Her wearable snapshots are in the store, and `say` answers her questions from them (#51, decision 2026-11-28-1331). Still to do: `moments()` raising `slow_start` from the snapshot's `slow_week`.
+- [x] (5) Mo answers wearable questions from stored snapshots (#51) and offers a suitable session when the slow-week signal arrives (#84). A sustained change in steps, sleep or resting heart rate can prompt a private check-in. The member can answer or skip. The pack README describes how to rehearse it with made-up readings.
 
 **Checks of section 13**
 
