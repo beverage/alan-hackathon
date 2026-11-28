@@ -18,6 +18,7 @@ import {
   CurrentMoment,
   DemoClock,
   FairPlay,
+  Impact,
   Feed,
   Friendship,
   Member,
@@ -123,6 +124,7 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     setDemoClock: (input: SetDemoClock) => call(DemoClock, "/api/demo/clock", json("POST", SetDemoClock.parse(input))),
     resetDemo: () => call(DemoClock, "/api/demo/reset", { method: "POST" }),
     fairPlay: () => call(FairPlay, "/api/fairplay"),
+    impact: () => call(Impact, "/api/metrics"),
   };
 }
 

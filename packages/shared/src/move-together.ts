@@ -529,6 +529,28 @@ export const FairPlay = z.object({
 });
 export type FairPlay = z.infer<typeof FairPlay>;
 
+/** Impact (companion.md, section 14): the pool's weeks without the app, and the assumptions the page draws its
+ * simulated lines from. Totals and rates only, never a member id. */
+export const Impact = z.object({
+  baseline: z.object({
+    source: z.string(),
+    fromDataset: z.boolean(), // false: placeholder weeks, until impact-baseline.ts has run on the raw files
+    users: z.number().int(),
+    weeks: z.array(z.object({ week: Day, steps: z.number(), lowWeekShare: z.number().min(0).max(1) })).min(2),
+  }),
+  assumptions: z.object({
+    stepsUpliftByLastWeek: z.number().min(0), // simulated
+    lowWeeksCaught: z.number().min(0).max(1), // a dataset total: the fair-play back-test's `caught`
+    caughtWeeksTurnedRound: z.number().min(0).max(1), // simulated
+  }),
+  simulated: z.object({
+    members: z.number().int(),
+    headline: z.array(z.object({ label: z.string(), value: z.number().min(0).max(1), note: z.string() })),
+    funnel: z.array(z.object({ label: z.string(), count: z.number().int() })).min(2),
+  }),
+});
+export type Impact = z.infer<typeof Impact>;
+
 // ── AI function outputs (each a single model call through extract, rank or reply) ───────────────────────────────
 
 export const DraftPlanOutput = z.object({

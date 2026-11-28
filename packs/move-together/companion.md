@@ -60,7 +60,7 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] Section 7: the feed (#48, #50)
 - [ ] Section 8. The PostgreSQL demo walk covers all eight steps, including reset and replay. Real-phone acceptance is pending.
 - [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
-- [ ] Section 14: not started
+- [ ] Section 14: the page `/impact` and `GET /api/metrics` are in, on a fixture (`impact.test.ts`). Grey lines are the pool's weeks without the app, blue lines are worked out from them by `simulate()` under the assumptions the page states, and the tiles and the funnel are a simulated cohort. Still to do: run `packs/move-together/impact-baseline.ts` on the raw files, since the baseline weeks are placeholders until then and the page says so; the five headline measures from the tables; the private store's aggregate; the event log.
 
 
 A member can ask “Good morning” for the next booking and weekly progress, or “What’s my goal?” for the approved target and actual attendance. The agenda is on demand. An automatic morning digest and a member-selected reminder time remain product proposals.
