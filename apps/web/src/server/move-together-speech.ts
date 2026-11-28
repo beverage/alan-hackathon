@@ -91,7 +91,7 @@ function coachingTopic(words: string) {
   if (/\b(?:lonely|lonesome|social (?:health|wellbeing)|(?:feel|feeling) (?:isolated|disconnected)|(?:connect|reconnect|catch up) with (?:a |my |an? old )?(?:someone|friends?|people))\b/.test(words)) return "social";
   if (/\b(?:mental (?:health|wellbeing)|(?:feel|feeling|i'm) (?:really |a bit )?(?:stressed|overwhelmed)|(?:relax|unwind|quiet break|clear my head|take a breather))\b/.test(words)) return "mental";
   if (/\b(?:physical (?:health|wellbeing)|(?:get|do|some|more) (?:some |more )?exercise|(?:get|be|stay) (?:more )?active|move more|get moving|fit in a workout)\b/.test(words)) return "physical";
-  if (/\b(?:what can you do|(?:help|improve|support) (?:me feel better|my (?:health|wellbeing))|what can i do for my health|what (?:can|should) i do today)\b/.test(words)) return "choose";
+  if (/\b(?:(?:help|improve|support) (?:me feel better|my (?:health|wellbeing))|what can i do for my health|what (?:can|should) i do today)\b/.test(words)) return "choose";
   return null;
 }
 
@@ -116,6 +116,9 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     return result(say("speechQuiet"));
   if (/^(?:hello|hi|hey|good (?:afternoon|evening))(?:[, ]+mo)?[!.?]*$/.test(words) || /^(?:who are you|what is your name|what's your name)[!?.]*$/.test(words)) return result(say("introMo"));
   if (/^(?:thanks|thank you)[!.]?$/.test(words)) return result(say("welcomeMo"));
+
+  if (/^(?:(?:hey )?mo[, ]+)?(?:tell me )?(?:what (?:you can|can you|do you) do(?: for me)?|how can you help(?: me)?)[?!.]*$/.test(words))
+    return result(say("speechCapabilities"));
 
   if (!sql) return result(say("speechUnavailable"));
   if (/^(?:(?:can|could|would) you )?(?:please )?pause (?:my|this|the) week(?: please)?[.!?]?$/.test(words)) {
