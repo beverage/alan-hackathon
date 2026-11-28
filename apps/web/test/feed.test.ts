@@ -62,6 +62,8 @@ describe.skipIf(!url)("move-together feed", () => {
       ["checked_in", "friends"],
       ["streak_paused", "pair"],
     ]);
+    expect(f.items.find((i) => i.kind === "together")).toMatchObject({ actorName: "Marc", activityId: "pilates", clubName: "Pilates Collective Republique" });
+    expect(f.items.find((i) => i.kind === "berries")?.actorName).toBeUndefined();
     expect(f.items.find((i) => i.kind === "together")!.text).toBe("You and Marc checked in together at Pilates");
     expect(f.items.find((i) => i.kind === "berries")!.text).toBe("+12 Berries: 10 × 1.2 with friends");
     expect(f.items.find((i) => i.kind === "streak_paused")!.text).toBe("Your streak with Léa is paused this week");

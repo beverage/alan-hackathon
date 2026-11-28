@@ -15,7 +15,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | `GET sessions?date=` | → `SessionList` | Stub. The real one drops clashes with `clashes()` and applies `memoryAllows()` before ranking | ai (the ranker) | `sessions` → phone `sessions`, `confirm` |
 | `GET profile` | → `Profile` | Real: every number computed; `profile.json` without a database | game | `profile` → phone `profile` |
 | `PATCH sharing` | `UpdateSharing` → `Member` | Real: sharing, "Friends may nudge me" and incognito | game | `updateSharing` → phone `profile` |
-| `GET moment` | → `CurrentMoment` | Real: `moments()` over her due moments in the private store (scripted in the seed), an answered card stops showing, and the level is `latestCare()` over her answers. `moments.json` without a database | ai | `moment` → phone `companion`, `home` |
+| `GET moment` | → `CurrentMoment` | Real: `moments()` over her due moments in the private store (scripted in the seed), an answered card stops showing, and the level is `latestCare()` over her answers. `moments.json` without a database | ai | `moment` → phone `companion`, `home`, web `/projector` |
 | `POST answers` | `AnswerMoment` → `AnswerResult` | Real: the moment from the store, `careLevel()` with her last two days of feelings, never gentler than before. A yes books through `act()` (book, tell the friend), or swaps through `swap()`, or sets the standing booking. Memory moves, and the answer is kept | ai, game (`act()`) | `answerMoment` → phone `companion` |
 | `POST say` | `SayToCompanion` → `SayResult` | Real: `careLevel()`, then the next session she means through `act()`; every refusal is logged. The activity is matched by its words, not `readIntent`. A question about her steps, sleep, heart rate or a slow week gets `wearableAnswer()` from her latest snapshot, in fixed sentences | ai, game (`act()`) | `say` → phone `companion` |
 | `GET actions` | → `ActionLog` | Real: her private log up to `now()`, newest first | game | `actions` → phone `actions`, web `/projector` |
@@ -25,7 +25,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | `GET memory` | → `MemoryList` | Real: `recall()` at `now()`, newest first | ai | `memory` → phone `memory` |
 | `PATCH memory/[lineId]` | `UpdateMemoryLine` → `MemoryList` | Real: her words replace the fixed sentence, the weight doesn't move | ai | `updateMemoryLine` → phone `memory` |
 | `DELETE memory/[lineId]` | → `MemoryList` | Real: `forget()`; the weight reads as 0, and older check-ins don't bring it back | ai | `deleteMemoryLine` → phone `memory` |
-| `GET feed` | → `Feed` | Real: `feed()` from bookings, check-ins, pauses (and the Monday each ends), the ledger, invitations, her companion lines and sessions a club added (`session_pattern.added_at`, everyone counts as near), newcomers (`member.joined_at`, her friends only), only what she may see, up to `now()`, newest first; `feed.json` without a database | game | `feed` → phone `feed` |
+| `GET feed` | → `Feed` (activity posts can include `actorName`, `activityId` and `clubName` for illustrated cards) | Real: `feed()` from bookings, check-ins, pauses (and the Monday each ends), the ledger, invitations, her companion lines and sessions a club added (`session_pattern.added_at`, everyone counts as near), newcomers (`member.joined_at`, her friends only), only what she may see, up to `now()`, newest first; `feed.json` without a database | game | `feed` → phone `feed` |
 | `GET pause-reason?week=` | → `WeekPause` | Real: whether she paused the week holding `week` (default today), and her reason | game | `weekPause` → phone `profile` |
 | `POST pause-reason` | `SetPauseReason` → `PauseReasonSet` | Real: her reason for a week she paused, or null for "No reason", in `private_pause_reason`; 404 when that week isn't paused | game | `setPauseReason` → phone `profile` |
 
@@ -37,7 +37,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | `POST /api/check-ins` | `CreateCheckIn` → `CheckInResult` | Real: open from 15 minutes before until the end, for a session she booked; one ledger entry each (201 new, 200 already in, 404, 409). `method: "friend"` with a friend's own code checks both in to the session they both booked that is open now (400 own code, 404 no one has it, 409 none open) | game | `checkIn` → phone `check-in`, `scan` |
 | `POST /api/pauses` | `CreatePause` → `Pause` | Real: `pauseWeek()`, once (201 new, 200 already, 404, 409 for a week that's over). The reason is `pause-reason` | game | `createPause` → phone `profile` |
 | `POST /api/friendships` | `CreateFriendship` → `Friendship` | Real: by id or by her friend's code; 400 her own code, 404 unknown | game | `createFriendship` → phone `profile`, `scan` |
-| `GET /api/projector/current` | → `ProjectorCurrent` | Stub | screens | `projector` → web `/projector` |
+| `GET /api/projector/current` | → `ProjectorCurrent` | Real: the session open for check-in at `now()` (else the next one booked that day), who is in (sharing, not incognito), and once two friends are in, "together" with the pair's streak week and the group's Berries. `code` and `link` are null: no sticker (decision 2026-11-28-1435). Fixture without a database | screens | `projector` → web `/projector` |
 | `GET /api/fairplay` | → `FairPlay` | Stub | game | `fairPlay` → web `/fairplay` |
 
 ## Clinician routes
@@ -75,7 +75,7 @@ Every real route. The ones that keep a fixture for a bare server (`home`, `profi
 
 ## Gaps worth knowing
 
-- Six routes are still stubs (`sessions`, `projector/current`, `fairplay` and the clinician's three), and `home` is mostly fixture.
+- Four routes are still stubs (`fairplay` and the clinician's three), and `home` is mostly fixture.
 - `updatePlan` has no caller: the clinician's dose edit, whose review state the pivot removed.
 - `backOff()` and `memoryAllows()` are built and tested, but no route calls them yet.
 - `POST say` doesn't use `readIntent` yet, and nothing handles "stop".

@@ -11,6 +11,9 @@
     },
     {
       "id": "fd-2",
+      "actorName": "Marc",
+      "activityId": "pilates",
+      "clubName": "Pilates Collective Republique",
       "at": "2026-12-02T09:40:00",
       "kind": "booked",
       "audience": "friends",
@@ -25,6 +28,9 @@
     },
     {
       "id": "fd-4",
+      "actorName": "Marc",
+      "activityId": "pilates",
+      "clubName": "Pilates Collective Republique",
       "at": "2026-12-02T12:31:00",
       "kind": "together",
       "audience": "pair",
@@ -46,6 +52,8 @@
     },
     {
       "id": "fd-7",
+      "activityId": "walking",
+      "clubName": "Montsouris Morning Walkers",
       "at": "2026-12-03T10:00:00",
       "kind": "club_session",
       "audience": "nearby",

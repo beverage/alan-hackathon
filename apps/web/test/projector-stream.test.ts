@@ -1,10 +1,11 @@
 // The demo screen's stream: newest first, "together" above the check-in that made it, refusals marked.
 import { describe, expect, it } from "vitest";
-import { ActionLog } from "@base/shared";
+import { ActionLog, Moment } from "@base/shared";
 import { only, stream } from "../app/projector/stream.ts";
 import { demoSamples } from "../app/projector/demo.ts";
 import { dayTime, nextStep, steps } from "../src/demo-steps.ts";
 import actions from "../../../packs/move-together/fixtures/actions.json" with { type: "json" };
+import moments from "../../../packs/move-together/fixtures/moments.json" with { type: "json" };
 
 const log = ActionLog.parse(actions);
 
@@ -26,6 +27,14 @@ describe("demo stream", () => {
     const refused = { ...log, items: [{ ...log.items[0]!, outcome: "refused" as const }] };
     expect(stream(undefined, refused)[0]!.text).toBe(`Refused: ${log.items[0]!.text}`);
     expect(stream(undefined, undefined)).toEqual([]);
+  });
+
+  it("shows the card open on the phone in time order, above a row of the same time, and none without one", () => {
+    const card = Moment.parse(moments[0]!.moment); // Sophie's 12:25 card; Marc is in at 12:24, Léa at 12:26
+    expect(stream(demoSamples.here, undefined, 8, card).map((r) => r.kind)).toEqual(["checkin", "moment", "checkin"]);
+    const sameTime = { ...log, items: [{ ...log.items[0]!, at: card.at }] };
+    expect(stream(undefined, sameTime, 8, card)[0]).toEqual({ at: card.at, text: card.text, kind: "moment" });
+    expect(stream(undefined, undefined, 8, null)).toEqual([]);
   });
 });
 
