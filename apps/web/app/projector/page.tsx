@@ -32,41 +32,69 @@ function Qr({ link }: { link: string }) {
   return <div className={s.qr} role="img" aria-label="QR code to check in" dangerouslySetInnerHTML={{ __html: svg ?? "" }} />;
 }
 
+function chime(c: AudioContext) {
+  [523.25, 659.25, 783.99].forEach((f, i) => {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const t = c.currentTime + i * 0.14;
+    o.type = "sine";
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.18, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    o.connect(g).connect(c.destination);
+    o.start(t);
+    o.stop(t + 0.75);
+  });
+}
+
+// One action puts the demo back to its start (spec 6, check 5). The route does the work.
+function ResetDemo() {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  useEffect(() => {
+    if (state !== "done" && state !== "failed") return;
+    const t = setTimeout(() => setState("idle"), 4000);
+    return () => clearTimeout(t);
+  }, [state]);
+  const reset = () => {
+    setState("busy");
+    api.resetDemo().then(
+      () => setState("done"),
+      () => setState("failed"),
+    );
+  };
+  const label = { idle: "Reset demo", busy: "Resetting…", done: "Demo reset ✓", failed: "Reset didn't go through. Try again" }[state];
+  return (
+    <button type="button" className={s.control} onClick={reset} disabled={state === "busy"}>
+      {label}
+    </button>
+  );
+}
+
 function useChime() {
   const ctx = useRef<AudioContext | null>(null);
   const [on, setOn] = useState(false);
+  const play = useCallback(() => {
+    try {
+      const c = ctx.current;
+      if (!c || c.state !== "running") return;
+      chime(c);
+    } catch {
+      /* never throw */
+    }
+  }, []);
+  // The press also plays the chime once, so whoever sets up the screen hears that sound works.
   const enable = useCallback(() => {
     try {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
       ctx.current ??= new AC();
-      void ctx.current.resume();
+      void ctx.current.resume().then(play, () => {});
       setOn(true);
     } catch {
       /* blocked: stay silent */
     }
-  }, []);
-  const play = useCallback(() => {
-    try {
-      const c = ctx.current;
-      if (!c || c.state !== "running") return;
-      [523.25, 659.25, 783.99].forEach((f, i) => {
-        const o = c.createOscillator();
-        const g = c.createGain();
-        const t = c.currentTime + i * 0.14;
-        o.type = "sine";
-        o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.18, t + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-        o.connect(g).connect(c.destination);
-        o.start(t);
-        o.stop(t + 0.75);
-      });
-    } catch {
-      /* never throw */
-    }
-  }, []);
+  }, [play]);
   return { on, enable, play };
 }
 
@@ -182,9 +210,12 @@ function Stage({ p }: { p: ProjectorCurrent }) {
         </section>
       </div>
 
-      <button type="button" className={s.sound} onClick={enable} aria-pressed={on}>
-        {on ? "Sound on ✓" : "Sound on"}
-      </button>
+      <div className={s.controls}>
+        <ResetDemo />
+        <button type="button" className={s.control} onClick={enable} aria-pressed={on}>
+          {on ? "Sound on ✓" : "Sound on"}
+        </button>
+      </div>
     </div>
   );
 }
