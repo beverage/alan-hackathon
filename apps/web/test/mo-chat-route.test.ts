@@ -10,8 +10,8 @@ import { setMandate } from "../src/server/move-together-private.ts";
 import { migrate, seed } from "../../../db/run.ts";
 
 const at = "2026-12-02T12:25:00";
-const selected = { tools: ["next_booking"] };
-const composed = { intro: "none", facts: ["F1"], reply: "{F1} Would you like to go over your week?" };
+const selected = { tools: ["goals", "next_booking"] };
+const composed = { intro: "none", facts: ["F2", "F1"], reply: "{F2}\n{F1}" };
 function recording(answer: (r: ModelRequest) => unknown) {
   const requests: ModelRequest[] = [];
   const model: Provider = {
@@ -58,11 +58,11 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     await sql`update session_instance set area = 'Cobalt Yard', name = 'Cobalt Studio' where id = 'c08-s2@2026-12-02'`;
     await sql`insert into booking (id, member_id, session_id, created_at)
       values ('private-slot-id','sophie','c08-s2@2026-12-02','2026-12-01T08:00:00')`;
-    const q = "Hi Mo, what is my next booking? My private nickname is VelvetOrchid.";
+    const q = "Hi Mo, what is my next booking and weekly goal? My private nickname is VelvetOrchid.";
     const booked = await ask(q);
     expect(booked.message).toContain("12:30");
     expect(booked.message).toMatch(/Pilates/i);
-    expect(booked.message).toContain("Would you like to go over your week?");
+    expect(booked.message).toMatch(/Pilates[\s\S]*weekly target/);
     expect(booked.actions).toEqual([]);
     expect(calls.map(c => c.task)).toEqual(["mo.chat.plan", "mo.chat.compose"]);
 
