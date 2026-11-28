@@ -34,7 +34,7 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] (6) The mandate with one standing booking, and its page (#43, phone `mandate`)
 - Nice to have:
   - [x] Editing memory lines (#38)
-  - [x] Mo consults Claude on ordinary chat turns. Claude chooses read tools and composes a response using their results. The local service checks booking consent and permissions.
+  - [x] Mo consults Claude on ordinary chat turns. Claude chooses read tools and composes a response using their results. The local service checks booking consent and permissions. A request for swimming returns eligible swim times, and an explicit selection can be booked and read back from the member’s account (`mo-chat-route.test.ts`, `mo-chat-live.test.ts`).
   - [x] Members can request a week pause in their own words or from a Friday card. Both paths check their mandate.
   - [x] `move_booking` moves one named booking to a requested time or the next eligible slot, optionally with a sharing friend who has booked. Undo restores the original spot when available (`move-together-speech.test.ts`).
   - [x] “Invite Léa to my Pilates today at 12:30” invites one opted-in friend to an existing booking. Her friend chooses whether to join.
