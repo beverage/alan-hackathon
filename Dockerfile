@@ -31,6 +31,7 @@ COPY --from=build /repo/node_modules/postgres ./node_modules/postgres
 COPY --from=build \
     /repo/apps/web/src/server/move-together-private.ts \
     /repo/apps/web/src/server/move-together-delegate.ts \
+    /repo/apps/web/src/server/move-together-game.ts \
     /repo/apps/web/src/server/move-together-friends.ts \
     /repo/apps/web/src/server/move-together-memory.ts \
     /repo/apps/web/src/server/move-together-words.ts \
