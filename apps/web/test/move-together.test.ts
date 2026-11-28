@@ -85,7 +85,6 @@ describe("move-together stub routes", () => {
       moment: await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id("sophie")),
       feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
       say: await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text: "hello" }), id("sophie")),
-      mandate: await (await import("../app/api/members/[id]/mandate/route.ts")).GET(get(), id("sophie")),
       pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
       clinician: await (await import("../app/api/clinician/members/[id]/route.ts")).GET(get(), id("sophie")),
       plan: await (await import("../app/api/plans/[id]/route.ts")).PATCH(post({ weeklyDose: 2 }, "PATCH"), id("plan-sophie")),
@@ -137,8 +136,8 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     expect((await patch({ action: "spend_berries", level: "auto" })).status).toBe(403);
     expect((await patch({ action: "share_with_clinician", level: "auto" })).status).toBe(403);
     expect((await patch({ action: "contact_doctor", level: "ask" })).status).toBe(403);
-    const standing = await patch({ action: "book", level: "auto", standing: { patternId: "c08-s2", friendId: "marc" } });
-    expect(S.Mandate.parse(await standing.json()).entries.find((e) => e.action === "book")).toMatchObject({ level: "auto", standing: { patternId: "c08-s2" } });
+    expect((await patch({ action: "pause_week", level: "ask", standing: { patternId: "c08-s2", friendId: null } })).status).toBe(400);
+    // Setting a standing booking writes to the private store: move-together-standing.test.ts.
   });
 
   it("careLevel: the phrase list wins over the model, the model can only make it gentler", () => {
@@ -271,10 +270,11 @@ describe("move-together private store (check 4 of companion.md)", () => {
     return seen;
   }
 
-  it("no route outside the member's own (and the demo reset) reaches the private store", () => {
+  // The demo clock's step writes the companion's actions (companion.md, section 8), and answers with the clock only.
+  it("no route outside the member's own (and the demo reset and clock) reaches the private store", () => {
     const api = join(web, "app/api");
     const routes = sources.filter((f) => f.startsWith(api) && /route\.ts$/.test(f));
-    const others = routes.filter((f) => !f.startsWith(join(api, "members/[id]")) && !f.startsWith(join(api, "demo/reset")));
+    const others = routes.filter((f) => !f.startsWith(join(api, "members/[id]")) && !f.startsWith(join(api, "demo/reset")) && !f.startsWith(join(api, "demo/clock")));
     expect(others.length).toBeGreaterThan(5);
     for (const f of others) expect([f.slice(web.length), reach(f).has(privateModule)]).toEqual([f.slice(web.length), false]);
   });

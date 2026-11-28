@@ -33,7 +33,7 @@ export type ActInput = {
 export type ActResult = { line: AgentAction; booking: Booking | null };
 
 type Facts = {
-  name: string; sharing: boolean; incognito: boolean; activity: string; label: string; intensity: string; date: string;
+  pattern_id: string | null; name: string; sharing: boolean; incognito: boolean; activity: string; label: string; intensity: string; date: string;
   start: string; in_plan: boolean; dose_left: number;
 };
 
@@ -50,7 +50,7 @@ async function facts(sql: Sql, memberId: string, sessionId: string): Promise<Fac
   if (!s) return null;
   const from = monday(s.date);
   const [f] = await sql<Facts[]>`
-    select u.name, m.sharing, m.incognito, si.activity, t.label, t.intensity, si.date, si.start,
+    select si.pattern_id, u.name, m.sharing, m.incognito, si.activity, t.label, t.intensity, si.date, si.start,
       coalesce(p.activity_types @> jsonb_build_array(jsonb_build_object('activityId', si.activity)), false) as in_plan,
       coalesce(p.weekly_dose, 0) - (select count(*) from booking b join session_instance w on w.id = b.session_id
         where b.member_id = m.id and w.date between ${from} and to_char(${from}::date + 6, 'YYYY-MM-DD'))::int as dose_left
@@ -107,7 +107,7 @@ export async function act(sql: Sql, input: ActInput): Promise<ActResult | null> 
     if (!held) return null; // nothing to free, nothing to log
   }
 
-  let level = await mandateLevel(sql, input.memberId, input.action);
+  let level = await mandateLevel(sql, input.memberId, input.action, f.pattern_id);
   // Backing off: two of these done on its own and undone by her, and it asks first again.
   if (level === "auto" && dropsToAsk(await listActions(sql, input.memberId, now())).includes(input.action)) level = "ask";
   const d = decide({
@@ -130,7 +130,7 @@ export async function act(sql: Sql, input: ActInput): Promise<ActResult | null> 
     text = say("logReleased", vars);
     if (d.outcome === "done") freed = await unbook(sql, input.memberId, input.sessionId);
   } else if (input.action === "book") {
-    text = say("logBooked", vars);
+    text = say(input.origin === "standing" ? "logStanding" : "logBooked", vars);
     if (d.outcome === "done") {
       const made = await book(sql, input.memberId, input.sessionId);
       booking = made?.booking ?? null;
