@@ -167,6 +167,12 @@ export async function rememberWords(sql: Sql, memberId: string, momentId: string
   await insertMemory(sql, memberId, [{ kind: "answer", key: momentId, weight: 0, text, at, forgets: false }], momentId);
 }
 
+/** What the companion said to her first, up to `until`, for her own feed. */
+export async function spokenUntil(sql: Sql, memberId: string, until: string): Promise<{ id: string; at: string; text: string }[]> {
+  return sql<{ id: string; at: string; text: string }[]>`
+    select id, at, text from private_moment where member_id = ${memberId} and at <= ${until}`;
+}
+
 /** A session's activity id and start, for an event about it. Null when the session is unknown. */
 export async function sessionFacts(sql: Sql, sessionId: string): Promise<{ activity: string; start: string; date: string; label: string } | null> {
   const [s] = await sql<{ activity: string; start: string; date: string; label: string }[]>`
