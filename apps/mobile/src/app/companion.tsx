@@ -169,6 +169,9 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
 
       {data && !moment && thread.length === 0 && <Bubble>Hi{me?.name ? ` ${me.name.split(" ")[0]}` : ""}, I’m Mo, your Alan companion. What’s on your mind today?</Bubble>}
 
+      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
+      {busy === "say" && <Bubble>Mo is replying…</Bubble>}
+      {/* The open card comes after the chat, so its choices sit at the bottom, next to the message box and voice. */}
       {moment && (
         <>
           <Bubble>{moment.text}</Bubble>
@@ -247,8 +250,6 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
           <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
-      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
-      {busy === "say" && <Bubble>Mo is replying…</Bubble>}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
     </Screen>
   );
