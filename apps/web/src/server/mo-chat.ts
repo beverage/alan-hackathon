@@ -62,7 +62,7 @@ export type MoReadTool = keyof typeof tools;
 type ReceiptTopic = "booking" | "schedule" | "goal" | "preference" | "sharing";
 // The public timetable's categories; new or member-authored identifiers must never enter the model prompt by accident.
 const catalogue = new Set("walking nordic_walking running_moderate running_intensive yoga pilates tai_chi swimming aqua_fitness cycling judo golf tennis boxing horse_riding climbing padel fencing".split(" "));
-export type MoReadResult = string | { text: string; status: "available" | "empty" | "limited"; topic?: ReceiptTopic; activityPreferences?: string[] } | null;
+export type MoReadResult = { guidance: "mental" | "social" | "physical" } | string | { text: string; status: "available" | "empty" | "limited"; topic?: ReceiptTopic; activityPreferences?: string[] } | null;
 
 const toolNames = Object.keys(tools) as [MoReadTool, ...MoReadTool[]];
 const planSchema = z.object({ tools: z.array(z.enum(toolNames)).max(2) }).strict();
@@ -119,6 +119,8 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
   }));
   const facts: string[] = [];
   const hints = results.map(({tool, value}) => {
+    if (value && "guidance" in value)
+      return value.guidance === tool && Object.hasOwn(coaching, tool) ? {tool, guidance: coaching[value.guidance]} : {tool, status: "unavailable"};
     if (!value?.text.trim()) return {tool, status: "unavailable"};
     const hint = Object.hasOwn(coaching, tool) && value.status === "available" ? coaching[tool as keyof typeof coaching] : null;
     if (hint) return {tool, guidance:hint};
@@ -137,7 +139,8 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
     if (receipt) {
       // Even a grammatically harmless preface could negate a refusal. Only the local receipt can state what happened.
       const next = composed.value.receiptNext;
-      const source = results[0]?.value;
+      const value = results[0]?.value;
+      const source = value && "text" in value ? value : undefined;
       const relevant = next === source?.topic || (next === "clarify" && source?.status !== "available");
       return next && next !== "none" && relevant ? facts[0] + "\n" + receiptNext[next] : facts[0]!;
     }
