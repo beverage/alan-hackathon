@@ -6,7 +6,7 @@ import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
 import { agendaCommand, morningSummary } from "./morning-agenda.ts";
-import { weeklyProgress } from "./move-together-home.ts";
+import { weeklyProgress } from "./weekly-progress.ts";
 import { weekOf } from "./move-together-game.ts";
 import { morningAgendaTime, setMorningAgenda, latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
 import { candidatesFor, friendsLine } from "./move-together-sessions.ts";

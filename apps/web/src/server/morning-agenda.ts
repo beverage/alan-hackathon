@@ -1,6 +1,6 @@
 import type { Sql } from "@base/db";
 import type { Moment } from "@base/shared";
-import { weeklyProgress } from "./move-together-home.ts";
+import { weeklyProgress } from "./weekly-progress.ts";
 import { companionMember, moments } from "./move-together-companion.ts";
 import { dueAgendaPreferences, latestCare, mandateLevel, saveDueAgenda } from "./move-together-private.ts";
 import { say } from "./move-together-words.ts";
