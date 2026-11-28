@@ -74,7 +74,8 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect(empty.actions).toEqual([]);
     expect(calls.map(c => c.task)).toEqual(["mo.chat.plan", "mo.chat.compose", "mo.chat.plan", "mo.chat.compose"]);
     for (const { system, prompt, images } of calls) {
-      expect(system + prompt).not.toMatch(/VelvetOrchid|sophie|marc|Cobalt|private-slot-id|c08-s2|12:30/i);
+      expect(JSON.parse(prompt).message).toBe(q);
+      expect(system + prompt).not.toMatch(/sophie|marc|Cobalt|private-slot-id|c08-s2|12:30/i);
       expect(images).toBeUndefined();
     }
     expect(calls[1]!.prompt).toContain("F1");
