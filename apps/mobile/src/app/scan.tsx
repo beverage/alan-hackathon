@@ -10,6 +10,7 @@ import { ApiCallError } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { addFriendByCode } from "../lib/friends.ts";
 import { NOTICE, friendCode, last } from "../lib/move-together.ts";
+import { Mascot } from "../lib/mascot.tsx";
 import { useUser } from "../lib/session.ts";
 import { Button, Card, Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
@@ -35,6 +36,7 @@ export default function Scan() {
   if (!permission.granted)
     return (
       <Screen>
+        <Mascot mood="sporty" hasSomething={false} size={72} />
         <Muted>The camera is needed to scan codes.</Muted>
         <Button title="Allow the camera" onPress={requestPermission} />
         <Notice>{NOTICE}</Notice>
@@ -57,12 +59,16 @@ export default function Scan() {
             if (code) void friendScanned(code);
           }}
         />
-          <View style={{ backgroundColor: colors.bg, paddingHorizontal: 20, paddingBottom: 28 }}>
-            <Notice>{NOTICE}</Notice>
+          <View style={{ backgroundColor: colors.bg, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Mascot mood="sporty" hasSomething={false} size={56} />
+            <View style={{ flex: 1 }}>
+              <Notice>{NOTICE}</Notice>
+            </View>
           </View>
         </View>
       ) : (
         <Screen>
+          <Mascot mood="sporty" hasSomething={false} size={72} />
           <Card>
             <Muted>Scanned</Muted>
             <Text selectable style={{ fontSize: 16 }}>{scanned}</Text>

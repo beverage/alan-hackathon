@@ -8,7 +8,7 @@ import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { NOTICE, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Toy } from "../lib/toy.tsx";
+import { Mascot } from "../lib/mascot.tsx";
 import {
   Avatar,
   Berries,
@@ -57,7 +57,7 @@ export default function Home() {
               <Title>Hi {home.member.name}</Title>
             </View>
             <Berries amount={home.berries} />
-            <Toy hasSomething={hasSomething} onPress={openCompanion} size={44} />
+            <Mascot mood="idle" hasSomething={hasSomething} onPress={openCompanion} size={48} />
           </Row>
 
           <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />

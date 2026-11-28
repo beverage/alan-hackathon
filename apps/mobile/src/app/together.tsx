@@ -3,6 +3,7 @@
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { NOTICE, clock, last, names } from "../lib/move-together.ts";
+import { Mascot } from "../lib/mascot.tsx";
 import { useUser } from "../lib/session.ts";
 import { AvatarStack, Body, Button, Card, Multiplier, Muted, Notice, PlanBars, Row, Screen, Title, theme } from "../lib/ui.tsx";
 
@@ -20,7 +21,10 @@ export default function Together() {
       {r && (
         <>
           <Card tone="primary" style={{ padding: 20, gap: 12 }}>
-            <AvatarStack names={[me?.name ?? "You", ...r.together]} size={44} />
+            <Row style={{ justifyContent: "space-between" }}>
+              <AvatarStack names={[me?.name ?? "You", ...r.together]} size={44} />
+              <Mascot mood="happy" hasSomething={false} size={72} />
+            </Row>
             <Title onPrimary style={{ fontSize: theme.font.size.display, lineHeight: 34 }}>
               {r.together.length ? "You showed up together" : "You showed up"}
             </Title>
