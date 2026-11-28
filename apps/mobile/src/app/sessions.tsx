@@ -11,6 +11,8 @@ import { AvatarStack, Body, Muted, Notice, Pill, PressableCard, Problem, Row, Sc
 export default function Sessions() {
   const me = useUser();
   const { data: list, error } = usePoll(() => (me ? api().sessions(me.id) : Promise.resolve(null)));
+  // Whether she has an approved plan decides the subtitle, not who ranked the list.
+  const { data: home } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)), 30_000);
   const c = theme.color;
   return (
     <Screen>
@@ -19,7 +21,7 @@ export default function Sessions() {
         <View style={{ gap: 4 }}>
           <Muted>{longDate(list.date)}</Muted>
           <Title>Picked for you</Title>
-          <Muted>{list.rankedBy === "model" ? "Inside your approved plan" : "General suggestions, not personalised yet"}</Muted>
+          <Muted>{home?.plan?.personalised ? "Inside your approved plan" : "General suggestions, not personalised yet"}</Muted>
         </View>
       )}
       {list?.items.map(({ session: s, friendsGoing, friendNames, privateReason, sharedReason }) => (

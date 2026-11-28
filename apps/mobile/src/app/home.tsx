@@ -13,6 +13,7 @@ import {
   Avatar,
   Berries,
   Body,
+  Button,
   Card,
   ChoiceRow,
   Heading,
@@ -58,7 +59,7 @@ export default function Home() {
             <Toy hasSomething={hasSomething} onPress={openCompanion} size={44} />
           </Row>
 
-          <PlanCard plan={home.plan} />
+          <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />
 
           {invitations.map((i) => (
             <Card key={i.id}>
@@ -124,14 +125,32 @@ export default function Home() {
   );
 }
 
-function PlanCard({ plan }: { plan: MemberHome["plan"] }) {
-  if (!plan)
-    return (
-      <Card tone="tint">
-        <Label>Your plan</Label>
-        <Body>No plan yet</Body>
-      </Card>
-    );
+/** Before she has a plan (spec 5 of the mockup changes): today's first two sessions, marked as not personalised. */
+function GeneralSuggestions({ memberId, onBook }: { memberId: string; onBook: (sessionId: string) => void }) {
+  const c = theme.color;
+  // Ranking asks the model, so this list refreshes every 30 seconds rather than every 2.
+  const { data: list } = usePoll(() => api().sessions(memberId), 30_000);
+  const top = list?.items.slice(0, 2) ?? [];
+  return (
+    <Card tone="tint" style={{ gap: 12 }}>
+      <Label>Your plan</Label>
+      <Body>No plan yet. Until there is one, these are general suggestions, not personalised.</Body>
+      {top.map(({ session: s, friendsGoing }) => (
+        <Pressable key={s.id} onPress={() => onBook(s.id)} accessibilityRole="button" accessibilityLabel={`${s.start}, ${s.name}`}>
+          <Row style={{ gap: 12 }}>
+            <Text style={{ fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: c.text }}>{s.start}</Text>
+            <Body style={{ flex: 1 }}>{s.name}</Body>
+            {friendsGoing > 0 && <Muted>{friendsGoing === 1 ? "1 friend" : `${friendsGoing} friends`}</Muted>}
+          </Row>
+        </Pressable>
+      ))}
+      <Button title="All of today's sessions" variant="secondary" onPress={() => router.push("/sessions")} />
+    </Card>
+  );
+}
+
+function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; memberId: string; onBook: (sessionId: string) => void }) {
+  if (!plan) return <GeneralSuggestions memberId={memberId} onBook={onBook} />;
   const { doneThisWeek: done, weeklyDose: dose } = plan;
   const footer =
     plan.status !== "approved"
