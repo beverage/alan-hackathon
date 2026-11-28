@@ -150,19 +150,10 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     expect([notThis.booking, notThis.actions]).toEqual([null, []]);
   });
 
-  it("step 2: liked it but stiff moves to ease off; the swap frees Thursday, tells Marc, books Friday, tells Léa", async () => {
+  it("step 2: liked it but stiff moves to ease off (the swap needs Postgres: move-together-act.test.ts)", async () => {
     setNow("2026-12-02T13:45:00");
     const after = await answer("sophie", { momentId: "mo-sophie-2", choice: "loved_it", words: "Loved it, my back is a bit stiff" });
     expect([after.level, after.message]).toEqual(["ease_off", say("easeOff")]);
-    setNow("2026-12-02T13:50:00");
-    const swap = await answer("sophie", { momentId: "mo-sophie-3", choice: "yes" });
-    expect(swap.actions.map((a) => [a.action, a.outcome, a.sessionId])).toEqual([
-      ["release_spot", "done", "c06-s1@2026-12-03"],
-      ["tell_friend", "done", "c06-s1@2026-12-03"],
-      ["book", "done", "c08-s3@2026-12-04"],
-      ["tell_friend", "done", "c08-s3@2026-12-04"],
-    ]);
-    for (const a of swap.actions.filter((a) => a.action === "tell_friend")) expect(hasHealthWord(a.text)).toBe(false);
   });
 
   it("a red-flag sentence gets the fixed doctor line, nothing booked, and the same Berries as any answer", async () => {
