@@ -17,4 +17,4 @@
 - The toy is our own creature, never Alan's mascot. It shows a dot and never pops up on its own.
 - No new native module. `expo-audio` (play a voice line) and `expo-speech-recognition` are in the build already; hold-to-talk is `record.tsx`.
 - The doctor lines and the companion's limits are fixed sentences: show them as they come, in full.
-- A friend sees "Streak paused", never a reason. Every surface shows "A hackathon prototype with made-up data. Not a product, not medical advice." After 17:00, no mobile app change.
+- A friend sees "Streak paused", never a reason. Every surface shows "A hackathon prototype with made-up data. Not a product, not medical advice." At 15:30 the app is locked and you test it end to end on the phones; after that only fixes for what you find, and after 17:00 no mobile app change.

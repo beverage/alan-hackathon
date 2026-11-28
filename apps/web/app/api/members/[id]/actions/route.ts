@@ -1,14 +1,16 @@
-// STUB: "What I did for you" from fixtures/actions.json up to now(), newest first — owner: Alex's lane.
-// The real one reads the private log.
+// "What I did for you": her private log up to now(), newest first — owner: Alex's lane (companion.md, section 12).
+// Lines come from act(), swap() and the say route's refusals.
 import { now } from "@base/core";
+import { db } from "@base/db";
 import { ActionLog } from "@base/shared";
-import { fixture } from "@/server/http.ts";
-import data from "@packs/move-together/fixtures/actions.json" with { type: "json" };
+import { ok } from "@/server/http.ts";
+import { listActions } from "@/server/move-together-private.ts";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const t = now();
-  return fixture(ActionLog, { memberId: id, now: t, items: data.items.filter((i) => i.at <= t).reverse() });
+  const items = (await listActions(db(), id, t)).map(({ params: _, ...line }) => line);
+  return ok(ActionLog, { memberId: id, now: t, items });
 }

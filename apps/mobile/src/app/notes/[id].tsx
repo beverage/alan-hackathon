@@ -3,7 +3,8 @@ import { useLocalSearchParams } from "expo-router";
 import { Text } from "react-native";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../../lib/api.ts";
-import { Card, Muted, Screen } from "../../lib/ui.tsx";
+import { NOTICE } from "../../lib/move-together.ts";
+import { Card, Muted, Notice, Screen } from "../../lib/ui.tsx";
 
 export default function NoteDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,6 +21,7 @@ export default function NoteDetail() {
           <Muted>{note.userId} · {note.createdAt.replace("T", " ")}</Muted>
         </Card>
       )}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }

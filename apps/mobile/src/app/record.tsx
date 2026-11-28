@@ -3,7 +3,8 @@ import { useState } from "react";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { Pressable, Text } from "react-native";
 import { api } from "../lib/api.ts";
-import { Muted, Screen, colors } from "../lib/ui.tsx";
+import { NOTICE } from "../lib/move-together.ts";
+import { Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
 export default function Record() {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -48,6 +49,7 @@ export default function Record() {
         </Text>
       </Pressable>
       {result && <Muted>{result}</Muted>}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }

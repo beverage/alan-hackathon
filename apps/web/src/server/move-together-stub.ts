@@ -1,15 +1,10 @@
 // Helpers the delegate's stub routes share. Stub only: the real routes read the database and the private store.
-// shortcut: plan, sharing and mandate come from the fixtures, not the member's rows; replace with the real reads.
-import type { AgentAction, DelegateAction, RefusalReason } from "@base/shared";
-import mandate from "@packs/move-together/fixtures/mandate.json" with { type: "json" };
+// shortcut: planHasId reads fixtures/plan.json, not her plan row.
+import type { AgentAction, RefusalReason } from "@base/shared";
 import plan from "@packs/move-together/fixtures/plan.json" with { type: "json" };
-import member from "@packs/move-together/fixtures/sharing.json" with { type: "json" };
 import timetable from "@packs/move-together/fixtures/timetable.json" with { type: "json" };
 import { say } from "./move-together-words.ts";
 
-export const stubMember = member;
-export const levelOf = (action: DelegateAction) => (mandate.entries.find((e) => e.action === action)?.level ?? "ask") as "auto" | "ask" | "never";
-export const planHasLabel = (label: string) => plan.activityTypes.some((t) => t.label === label);
 export const planHasId = (id: string) => plan.activityTypes.some((t) => t.activityId === id);
 
 /** Undo works until two hours before the session; null once that has passed. */
