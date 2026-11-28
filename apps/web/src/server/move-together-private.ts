@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
 import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
 import { sharingFriends } from "./move-together-friends.ts";
+import { weekOf } from "./move-together-game.ts";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, memoryAllows, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 import { momentLine, say } from "./move-together-words.ts";
@@ -99,7 +100,7 @@ export async function standingHandled(sql: Sql, memberId: string): Promise<Set<s
 // ── Moments and her answers (companion.md, sections 4 and 8) ───────────────────────────────────────────────────────
 
 type MomentRow = {
-  id: string; member_id: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
+  id: string; member_id: string; source: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
   choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null; friend_id: string | null;
   s_id: string | null; s_name: string | null; s_activity: string | null; s_date: string | null; s_start: string | null;
   r_id: string | null; r_name: string | null; r_activity: string | null; r_date: string | null; r_start: string | null; r_friend: string | null;
@@ -124,7 +125,7 @@ async function momentRows(
 ): Promise<(Moment & { answered: boolean; friendId: string | null; weeklyDose: number | null })[]> {
   const rows = await sql<MomentRow[]>`
     with visible as (${sharingFriends(sql, memberId)})
-    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
+    select m.id, m.member_id, m.source, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
       s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
       r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
       case when m.kind = 'dose_reached' then
@@ -136,7 +137,7 @@ async function momentRows(
     left join session_instance s on s.id = m.session_id left join activity_type st on st.id = s.activity
     left join session_instance r on r.id = m.replaces_session_id left join activity_type rt on rt.id = r.activity
     left join visible rf on rf.id = m.replaces_friend_id
-    where (m.friend_id is null or f.id is not null or m.kind = 'slow_start') and (m.replaces_friend_id is null or rf.id is not null)
+    where (m.friend_id is null or f.id is not null or (m.kind = 'slow_start' and m.source = 'history')) and (m.replaces_friend_id is null or rf.id is not null)
       and m.status <> 'expired' and m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
   const kept: MomentRow[] = [];
@@ -152,15 +153,36 @@ async function momentRows(
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose }));
 }
 
+/** Members whose latest available snapshot describes a slow start this week. A pre-existing rehearsal opener or a
+ * card already generated for the same week claims the slot. No older snapshot may override a newer normal week. */
+export async function slowStartMembers(sql: Sql, day: string): Promise<string[]> {
+  const { monday, sunday } = weekOf(day);
+  const rows = await sql<{ member_id: string }[]>`
+    with latest as (
+      select distinct on (src.member_id) src.member_id, ctx.slow_week
+      from private_wearable_source src join private_wearable_context ctx using (source_id)
+      join member m on m.id = src.member_id and not m.incognito
+      where ctx.demo_day <= ${day} and ctx.data_through <= ${day}
+      order by src.member_id, ctx.demo_day desc)
+    select member_id from latest l where slow_week->>'status' = 'detected'
+      and slow_week->>'week_start_demo' = ${monday} and slow_week->>'known_from_demo' <= ${day}
+      and not exists (select 1 from pause p where p.member_id = l.member_id and p.week = ${monday})
+      and not exists (select 1 from private_moment m where m.member_id = l.member_id and m.kind = 'slow_start'
+        and left(m.at, 10) between ${monday} and ${sunday} and m.status <> 'expired')`;
+  return rows.map(r => r.member_id);
+}
+
 /** A slow_start card follows her data (decision 2026-11-28-1331). With no snapshot by that day, the scripted card
  *  stands, so the demo and CI run without the private import. With one, it comes only when the slow week is detected
  *  and known by then, and plain code picks what it proposes (slowStartPick); with nothing to propose, no card. */
 async function slowStartCard(sql: Sql, memberId: string, r: MomentRow): Promise<MomentRow | null> {
   const day = r.at.slice(0, 10);
   const ctx = await readCompanionContext(sql, memberId, day, "slow_week");
-  if (ctx.status === "unavailable") return r.friend_id && !r.friend ? null : r;
+  if (ctx.status === "unavailable") return r.source === "history" && (!r.friend_id || r.friend) ? r : null;
   const week = ctx.evidence as z.infer<typeof SlowWeek>;
-  if (week.status !== "detected" || week.known_from_demo > day) return null;
+  if (week.status !== "detected" || week.known_from_demo > day || week.week_start_demo !== weekOf(day).monday) return null;
+  // Generated cards pin the friend and session chosen when the signal was available.
+  if (r.source === "app") return r;
   const pick = await slowStartPick(sql, memberId, r.at);
   if (!pick) return null;
   return { ...r, friend: pick.friend, friend_id: pick.friend_id, s_id: pick.s_id, s_name: pick.s_name, s_activity: pick.s_activity, s_date: pick.s_date,

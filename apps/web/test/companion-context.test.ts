@@ -6,7 +6,8 @@ import { connect } from "@base/db";
 import * as S from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import { topicsIn } from "../src/server/companion-context.ts";
-import { slowStartPick, storeWearableContext } from "../src/server/move-together-private.ts";
+import { dueEvents } from "../src/server/move-together-triggers.ts";
+import { dueMoments, slowStartPick, storeWearableContext } from "../src/server/move-together-private.ts";
 import { momentLine, say } from "../src/server/move-together-words.ts";
 
 describe("topicsIn", () => {
@@ -129,4 +130,34 @@ describe.skipIf(!url)("POST say: her wearable questions", () => {
     await sql`delete from booking`;
     expect(await slowStartPick(sql, "sophie", "2026-12-02T12:25:00")).toBeNull();
   });
+  it("generates one weekly opener for another member only after a detected signal is available and a sharing friend fits", async () => {
+    const second = `U${"0".repeat(3)}2`;
+    const from = "2026-12-02T12:19:59", to = "2026-12-02T12:20:00";
+    const cards = async () => (await dueMoments(sql, "marc", to)).filter(m => m.kind === "slow_start");
+    const snapshot = (slow_week: typeof entry.slow_week) => sql.begin(tx =>
+      storeWearableContext(tx, second, "2026-12-02", "2026-12-01", { ...entry, slow_week }, "marc"));
+    await sql`insert into plan (id, member_id, status, weekly_dose, activity_types)
+      select 'plan-marc', 'marc', status, weekly_dose, activity_types from plan where member_id = 'sophie'`;
+    await sql`insert into booking (id, member_id, session_id, created_at) values
+      ('sophie-going', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T12:10:00')`;
+    await dueEvents(sql, from, to);
+    expect(await cards()).toHaveLength(0);
+    for (const slow_week of [
+      { ...entry.slow_week, status: "insufficient_data" as const }, { ...entry.slow_week, status: "not_detected" as const },
+      { ...entry.slow_week, known_from_demo: "2026-12-03" }, { ...entry.slow_week, week_start_demo: "2026-11-23" },
+    ]) {
+      await snapshot(slow_week);
+      await dueEvents(sql, from, to);
+      expect(await cards()).toHaveLength(0);
+    }
+    await snapshot(entry.slow_week);
+    await sql`update member set sharing = false where id = 'sophie'`;
+    await dueEvents(sql, from, to);
+    expect(await cards()).toHaveLength(0);
+    await sql`update member set sharing = true where id = 'sophie'`;
+    await Promise.all([dueEvents(sql, from, to), dueEvents(sql, from, to)]);
+    expect((await cards()).map(m => [m.friendName, m.session?.id])).toEqual([["Sophie", "c08-s2@2026-12-02"]]);
+    expect(await sql`select count(*)::int as n from private_moment where member_id = 'sophie' and kind = 'slow_start'`).toEqual([{ n: 1 }]);
+  });
+
 });

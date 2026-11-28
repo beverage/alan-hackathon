@@ -1,13 +1,14 @@
 // Generate the member's cards from real events as the clock advances. IDs describe the event so a replay cannot duplicate it.
 import type { Sql } from "@base/db";
 import type { Moment } from "@base/shared";
+import { isNight } from "./move-together-companion.ts";
 import { weekOf } from "./move-together-game.ts";
-import { easeOffEvents, latestCare, mandateLevel, repeatedYes, writeMoment } from "./move-together-private.ts";
+import { easeOffEvents, latestCare, mandateLevel, repeatedYes, recall, slowStartMembers, writeMoment } from "./move-together-private.ts";
 import { candidatesFor } from "./move-together-sessions.ts";
 import { momentLine } from "./move-together-words.ts";
 
 type Session = NonNullable<Moment["session"]>;
-type Kind = "afterwards" | "ease_off" | "dose_reached" | "standing_offer" | "welcome_back" | "friend_going" | "tomorrow" | "week_at_risk";
+type Kind = "slow_start" | "afterwards" | "ease_off" | "dose_reached" | "standing_offer" | "welcome_back" | "friend_going" | "tomorrow" | "week_at_risk";
 type Event = { member_id: string; at: string; session_id: string; };
 
 const proposal = [{ id: "yes", label: "Yes" }, { id: "not_this_one", label: "Not this one" }, { id: "not_now", label: "Not now" }];
@@ -17,7 +18,7 @@ const choices: Record<Kind, Moment["choices"]> = {
   tomorrow: [{ id: "still_going", label: "Still going" }, { id: "not_sure", label: "Not sure yet" }],
   week_at_risk: [{ id: "yes", label: "Join" }, { id: "pause_week", label: "Pause my week" }, { id: "not_now", label: "Not now" }],
   standing_offer: [{ id: "yes", label: "Yes, every week" }, { id: "not_now", label: "Not now" }],
-  ease_off: proposal, welcome_back: proposal, friend_going: proposal,
+  slow_start: proposal, ease_off: proposal, welcome_back: proposal, friend_going: proposal,
 };
 
 function card(memberId: string, at: string, kind: Kind, key: string, session: Session | null, vars: Record<string, string | number>): Moment {
@@ -31,6 +32,29 @@ function card(memberId: string, at: string, kind: Kind, key: string, session: Se
 
 const shift = (wall: string, minutes: number) => new Date(Date.parse(wall + "Z") + minutes * 60_000).toISOString().slice(0, 19);
 const sessionOf = (c: Session & { label: string }): Session => ({ id: c.id, name: c.name, activity: c.label, date: c.date, start: c.start });
+
+async function slowStarts(sql: Sql, at: string) {
+  if (isNight(at)) return;
+  const day = at.slice(0, 10);
+  const week = weekOf(day).monday;
+  for (const memberId of await slowStartMembers(sql, day)) {
+    const [approved] = await sql`select 1 from plan where member_id = ${memberId} and status = 'approved'`;
+    if (!approved || await mandateLevel(sql, memberId, "book") === "never") continue;
+    const { candidates } = await candidatesFor(sql, memberId, day, at);
+    const booked = await sql<{ session_id: string }[]>`select session_id from booking where member_id = ${memberId} and created_at <= ${at}`;
+    const mine = new Set(booked.map(r => r.session_id));
+    const { weights } = await recall(sql, memberId, at);
+    for (const c of candidates) {
+      if (mine.has(c.id)) continue;
+      const friends = c.friendIds.map((id, i) => ({ id, name: c.friendNames[i]!, weight: weights.friend[id] ?? 0 }));
+      const friend = friends.filter(f => f.weight >= 0).sort((a,b) => b.weight - a.weight)[0];
+      if (!friend) continue;
+      const s = sessionOf(c);
+      await writeMoment(sql, card(memberId, at, "slow_start", week, s, { friend: friend.name, activity: s.activity, start: s.start }), friend.id);
+      break;
+    }
+  }
+}
 
 async function attendance(sql: Sql, from: string, to: string) {
   const due = await sql<(Event & Session & { dose: number | null; attendance: number; week: string; completed_at: string })[]>`
@@ -192,6 +216,7 @@ async function weekAtRisk(sql: Sql, from: string, to: string) {
 
 export async function dueEvents(sql: Sql, from: string, to: string) {
   if (to <= from) return;
+  await slowStarts(sql, to);
   await attendance(sql, from, to);
   // A clock jump across days did not show her the skipped days' invitations. Do not count them as ignored.
   const today = to.slice(0, 10) + "T00:00:00";
