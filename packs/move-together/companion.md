@@ -34,7 +34,8 @@ The checks below include the merged wording, model-input privacy and backoff cha
   - [x] Editing memory lines (#38)
   - [x] Speech distinguishes questions, preferences and explicit bookings. `readIntent` can suggest a clarification from allowed action words (`move-together-speech.test.ts`).
   - [x] Members can request a week pause in their own words or from a Friday card. Both paths check their mandate.
-  - [ ] `move_booking`, `invite_friend`, `spend_berries`
+  - [x] `move_booking` moves one named booking to a requested time or the next eligible slot, optionally with a sharing friend who has booked. Undo restores the original spot when available (`move-together-speech.test.ts`).
+  - [ ] `invite_friend`, `spend_berries`
 
 **Order of work of section 13**
 

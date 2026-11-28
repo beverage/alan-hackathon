@@ -5,6 +5,7 @@ import type { SayResult } from "@base/shared";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
+import { moveBooking } from "./move-together-reschedule.ts";
 import { weeklyProgress } from "./move-together-home.ts";
 import { weekOf } from "./move-together-game.ts";
 import { latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
@@ -121,6 +122,21 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
 
   const activities = await sql<Activity[]>`select id, label from activity_type`;
+  if (/^(?:please )?(?:move|reschedule) my /.test(words)) {
+    const cmd = words.match(new RegExp(`^(?:please )?(?:move|reschedule) my (.+?) from (${whenPattern}) at (${timePattern}) to (?:(?:the )?next available slot|(${whenPattern}) at (${timePattern}))(?: with ([\\p{L}'-]+))?[.!]?$`, "u"));
+    const activity = activities.find(a => cmd && names(a).includes(cmd[1]!));
+    const validDay = (day: string | undefined) => {
+      if (!day?.includes("-")) return true;
+      const timestamp = Date.parse(day + "T12:00:00Z");
+      return Number.isFinite(timestamp) && new Date(timestamp).toISOString().startsWith(day);
+    };
+    if (!cmd || !activity || !validDay(cmd[2]) || !validDay(cmd[4])) return result(say("moveHelp"));
+    if (care === "see_doctor") return doctor();
+    const date = (day: string) => dateRange(at.slice(0, 10), day, "").from;
+    const moved = await moveBooking(sql, memberId, activity.id, { date: date(cmd[2]!), start: cmd[3]!.padStart(5, "0") },
+      cmd[4] ? { date: date(cmd[4]), start: cmd[5]!.padStart(5, "0") } : null, cmd[6], care);
+    return result(moved.message, moved.line ? [moved.line] : []);
+  }
   const book = bookingCommand(words, activities);
   const activity = namedActivity(words, activities);
   const day = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];

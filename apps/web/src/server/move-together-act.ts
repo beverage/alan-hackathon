@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { now } from "@base/core";
 import type { QuerySql, Sql } from "@base/db";
 import type { AgentAction, Booking, CareLevel } from "@base/shared";
+import { undoMove } from "./move-together-reschedule.ts";
 import { pauseWeek } from "./move-together-pauses.ts";
 import { book, findBooking, unbook } from "./move-together-bookings.ts";
 import { sharingFriends } from "./move-together-friends.ts";
@@ -239,6 +240,7 @@ export async function undo(sql: Sql, memberId: string, actionId: string): Promis
   const a = await findAction(sql, memberId, actionId);
   if (!a) return "not_found";
   if (a.outcome !== "done" || !a.undoUntil || now() > a.undoUntil) return "too_late";
+  if (a.action === "move_booking") return undoMove(sql, a);
   // shortcut: undoing a booking doesn't tell the friend she won't come; add tell_friend "cant_make" with release_spot.
   if (a.action === "book" && a.params.sessionId) await unbook(sql, memberId, a.params.sessionId);
   // shortcut: a freed spot comes back even if the session filled up meanwhile; check spots_left once booking counts them.

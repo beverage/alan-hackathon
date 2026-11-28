@@ -22,12 +22,12 @@ export async function findBooking(sql: QuerySql, memberId: string, sessionId: st
 
 /** Books her into the session once. `created` is false when she was already booked (that row is returned).
  *  Null when the member or the session doesn't exist. */
-export async function book(sql: QuerySql, memberId: string, sessionId: string): Promise<{ booking: Booking; created: boolean } | null> {
+export async function book(sql: QuerySql, memberId: string, sessionId: string, bookingId = `bk-${memberId}-${sessionId}`): Promise<{ booking: Booking; created: boolean } | null> {
   const [known] = await sql`select (select count(*) from member where id = ${memberId})::int as m,
     (select count(*) from session_instance where id = ${sessionId})::int as s`;
   if (!known?.m || !known.s) return null;
   const [made] = await sql<Row[]>`insert into booking (id, member_id, session_id, created_at)
-    values (${`bk-${memberId}-${sessionId}`}, ${memberId}, ${sessionId}, ${now()})
+    values (${bookingId}, ${memberId}, ${sessionId}, ${now()})
     on conflict (member_id, session_id) do nothing returning *`;
   if (made) {
     // Joining is booking: her card for this session is answered, whichever way she booked.
