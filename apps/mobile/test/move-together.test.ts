@@ -27,9 +27,10 @@ describe("move together wording", () => {
 
 describe("a friend's QR link", () => {
   it("carries the code and reads it back", () => {
-    expect(friendLink("https://example.test/", "482193")).toBe("https://example.test/f/482193");
-    expect(friendCode(friendLink("https://example.test", "482193"))).toBe("482193");
-    expect(friendCode(friendLink("", "482193"))).toBe("482193");
+    expect(friendLink("team4kthisrepo", "482193")).toBe("team4kthisrepo://f/482193");
+    expect(friendCode(friendLink("team4kthisrepo", "482193"))).toBe("482193");
+    // A phone still on the build before this one shows a web address: the scanner reads that too.
+    expect(friendCode("https://example.test/f/482193")).toBe("482193");
   });
   it("ignores other links and codes that aren't six digits", () => {
     expect(friendCode("https://example.test/c/c08-s2")).toBeNull();

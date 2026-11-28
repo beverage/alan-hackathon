@@ -5,7 +5,8 @@ import { useState } from "react";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { usePoll } from "@base/shared/poll";
-import { api, apiUrl } from "../lib/api.ts";
+import { api } from "../lib/api.ts";
+import { SCHEME } from "../lib/friends.ts";
 import { NOTICE, friendLink, last } from "../lib/move-together.ts";
 import { Qr } from "../lib/qr.tsx";
 import { useUser } from "../lib/session.ts";
@@ -43,7 +44,7 @@ export default function CheckIn() {
         </Text>
         {p ? (
           <View style={{ alignItems: "center", gap: 8 }}>
-            <Qr value={friendLink(apiUrl(), p.code)} size={200} label={`QR code for your code ${p.code}`} />
+            <Qr value={friendLink(SCHEME, p.code)} size={200} label={`QR code for your code ${p.code}`} />
             <Text style={{ fontFamily: theme.font.family, color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.bold, letterSpacing: 4 }}>
               {`${p.code.slice(0, 3)} ${p.code.slice(3)}`}
             </Text>

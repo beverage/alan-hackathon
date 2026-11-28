@@ -32,6 +32,7 @@ export default function RootLayout() {
         <Stack.Screen name="notes/index" options={{ title: "Notes" }} />
         <Stack.Screen name="notes/[id]" options={{ title: "Note" }} />
         <Stack.Screen name="scan" options={{ title: "Scan" }} />
+        <Stack.Screen name="f/[code]" options={{ title: "A friend's code" }} />
         <Stack.Screen name="record" options={{ title: "Hold to talk" }} />
         <Stack.Screen name="settings" options={{ title: "Settings", headerRight: () => null }} />
         <Stack.Screen name="home" options={{ title: "Move Together" }} />

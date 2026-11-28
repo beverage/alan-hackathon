@@ -85,7 +85,7 @@ The specs were written for a web member page. Where they disagree with this list
 
 1. **Phone screens are native screens** in the Expo app, not pages under `/member`.
 2. **"No login, member chosen in the address"** becomes a demo-member picker inside the app.
-3. **Check-in:** the in-app scanner is the main path, and the typed 6-digit code stays as the fallback. The QR still carries a link, so a phone without the app lands on a page.
+3. **Check-in:** the in-app scanner is the main path, and the typed 6-digit code stays as the fallback. The QR carries a link into the app (`<scheme>://f/<code>`), so the iPhone camera opens the app and does the same exchange; a phone without the app does nothing with it.
 4. **Voice:** the app can use the microphone. Whether to build a voice button is open.
 5. **Deploy:** Qovery, through the organisers' environment. The specs' Vercel steps and pinned version need a Qovery equivalent.
 6. **Unchanged:** the 2-second polling and the club screen at `/projector`. The AI functions, the records and the routes changed with `companion.md`; the clinician page is a nice to have.
