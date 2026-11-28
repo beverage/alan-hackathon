@@ -2,13 +2,14 @@
 // Screens never write a literal colour, size of radius or shadow: they take them from `theme` or use a component
 // below. Changing the look is a change to `theme` only. Current values: the original Move Together design
 // (indigo on soft lilac), see ~/alan-hack/design/design-digest.md. The system font is used on purpose (no font files).
+import { keyboardOverlap } from "./keyboard-overlap.ts";
 import { artFor, portraitFor } from "./social-art.ts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Image,
   Keyboard,
-  LayoutAnimation,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -133,36 +134,53 @@ export function Screen({
       contentContainerStyle={s.content}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode={follow ? "interactive" : "none"}
+      onLayout={follow ? () => scroll.current?.scrollToEnd({ animated: false }) : undefined}
       onContentSizeChange={follow ? () => scroll.current?.scrollToEnd() : undefined}
     >
       {children}
     </ScrollView>
   );
+  const { bottom } = useSafeAreaInsets();
   if (!footer) return body;
+  if (follow) return <ChatFrame body={body} bottom={bottom}>{footer}</ChatFrame>;
   return (
     <View style={s.screen}>
       {body}
-      <Footer>{footer}</Footer>
+      <View style={[s.footer, { paddingBottom: Math.max(bottom, 12) }]}>{footer}</View>
     </View>
   );
 }
 
-function Footer({ children }: { children: ReactNode }) {
-  const { bottom } = useSafeAreaInsets();
-  const [keyboard, setKeyboard] = useState(0);
-  useEffect(() => {
-    // Move with the keyboard, on its own curve, instead of jumping.
-    const follow = (e: KeyboardEvent, height: number) => {
-      if (e.duration) LayoutAnimation.configureNext(LayoutAnimation.create(e.duration, LayoutAnimation.Types.keyboard, LayoutAnimation.Properties.opacity));
-      setKeyboard(height);
-    };
-    const subs = [
-      Keyboard.addListener("keyboardWillShow", (e) => follow(e, e.endCoordinates.height)),
-      Keyboard.addListener("keyboardWillHide", (e) => follow(e, 0)),
-    ];
-    return () => subs.forEach((x) => x.remove());
+function ChatFrame({ body, bottom, children }: { body: ReactNode; bottom: number; children: ReactNode }) {
+  const root = useRef<View>(null);
+  const keyboardTop = useRef<number | undefined>(undefined);
+  const [inset, setInset] = useState<number | null>(null);
+  const measure = useCallback(() => {
+    const top = keyboardTop.current;
+    if (top === undefined) { setInset(null); return; }
+    root.current?.measureInWindow((_x, y, _width, height) => {
+      if (keyboardTop.current === top && height > 0) setInset(keyboardOverlap(y, height, top));
+    });
   }, []);
-  return <View style={[s.footer, { paddingBottom: keyboard ? keyboard + 8 : Math.max(bottom, 12) }]}>{children}</View>;
+  useEffect(() => {
+    const shown = (event: KeyboardEvent) => {
+      Keyboard.scheduleLayoutAnimation(event);
+      keyboardTop.current = event.endCoordinates.screenY;
+      measure();
+    };
+    const hidden = () => { keyboardTop.current = undefined; setInset(null); };
+    const subs = Platform.OS === "ios"
+      ? [Keyboard.addListener("keyboardWillChangeFrame", shown), Keyboard.addListener("keyboardWillHide", hidden),
+        Keyboard.addListener("keyboardDidHide", hidden)]
+      : [Keyboard.addListener("keyboardDidShow", shown), Keyboard.addListener("keyboardDidHide", hidden)];
+    keyboardTop.current = Keyboard.metrics()?.screenY;
+    measure();
+    return () => { keyboardTop.current = undefined; subs.forEach(sub => sub.remove()); };
+  }, [measure]);
+  return <View ref={root} collapsable={false} onLayout={measure} style={s.screen}>
+    {body}
+    <View style={[s.footer, { paddingBottom: inset === null ? Math.max(bottom, 12) : inset + 8 }]}>{children}</View>
+  </View>;
 }
 
 export function Card({

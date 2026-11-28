@@ -5,6 +5,7 @@ import { File, Paths } from "expo-file-system";
 import { ExpoSpeechRecognitionModule as mic, useSpeechRecognitionEvent } from "expo-speech-recognition";
 import type { SayResult } from "@base/shared";
 import { api, apiUrl } from "./api.ts";
+import { VoiceStatus } from "./voice-waveform.tsx";
 import { Button, Muted, Row } from "./ui.tsx";
 
 type Props = {
@@ -132,8 +133,8 @@ export function LiveVoice({ memberId, onWords, onReply, onClose }: Props) {
   }, []);
 
   return <View style={{ gap: 6 }}>
-    <Row style={{ justifyContent: "space-between" }}>
-      <Muted>{phase}</Muted>
+    <Row style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+      <VoiceStatus phase={phase} />
       {phase === "Speaking" && <Button title="Interrupt" variant="secondary" onPress={listen} />}
       {phase === "Voice paused" && <Button title="Retry" variant="secondary" onPress={listen} />}
       <Button title="End voice" onPress={onClose} />

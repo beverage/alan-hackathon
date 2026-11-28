@@ -15,7 +15,7 @@ const audience = { member: "Only you", pair: "You two", friends: "Friends", invo
 const title: Record<FeedItem["kind"], string> = {
   booked: "Booked a session", checked_in: "Checked in", together: "Checked in together",
   streak_paused: "Streak paused", streak_resumed: "Streak resumed", invitation: "Invitation",
-  guest_pass: "Guest pass", newcomer: "New member", companion: "Your companion",
+  guest_pass: "Guest pass", newcomer: "New member", companion: "Mo",
   berries: "Your Berries", plan_done: "Plan completed", donation: "Donation", club_session: "Club announcement",
 };
 
