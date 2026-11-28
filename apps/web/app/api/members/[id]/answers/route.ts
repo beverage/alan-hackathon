@@ -17,6 +17,7 @@ import { setStanding } from "@/server/move-together-standing.ts";
 import { offerExpired, raiseWhy } from "@/server/move-together-companion.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
 import { findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
+import { isWearableCheck } from "@/server/wearable-check-in.ts";
 import { dayName } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
 
@@ -30,9 +31,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const sql = db();
   const moment = await findMoment(sql, id, input.momentId, at);
   if (!moment) return fail(404, `no moment ${input.momentId} for ${id}`);
-  const words = input.words ?? "";
+  const wearable = isWearableCheck(moment.id);
+  if (wearable && !moment.choices.some(choice => choice.id === input.choice)) return fail(400, "Unknown check-in choice.");
+  const dismiss = wearable && input.choice === "dismiss";
+  const words = dismiss ? "" : input.words ?? "";
+  const feeling = dismiss ? null : input.feeling ?? null;
   // Her scores of the last two days count too: two days at 4 or lower is ease off (companion.md, section 5).
-  const feelings = [...(await recentFeelings(sql, id, at)), ...(input.feeling ? [input.feeling] : [])];
+  const feelings = [...(await recentFeelings(sql, id, at)), ...(feeling ? [feeling] : [])];
   const reading = careLevel({ words, feelings, read: null });
   // What this answer says, but never gentler than what she has already told the companion: a plain yes after a red
   // flag books nothing.
@@ -41,7 +46,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (offerExpired(moment, at)) return fail(409, say("sessionStarted"));
     if (moment.socialPaused) return fail(409, say("socialOfferPaused"));
   }
-  const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at };
+  const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling, words, at };
   await saveAnswer(sql, answer, reading);
   const lines: AgentAction[] = [];
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };

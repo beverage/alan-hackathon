@@ -29,6 +29,7 @@ COPY --from=build /repo/packs ./packs
 COPY --from=build /repo/node_modules/postgres ./node_modules/postgres
 # db/cli.ts seeds through the same private store as the app. Node loads its TypeScript source at startup.
 COPY --from=build \
+    /repo/apps/web/src/server/wearable-check-in.ts \
     /repo/apps/web/src/server/move-together-private.ts \
     /repo/apps/web/src/server/move-together-delegate.ts \
     /repo/apps/web/src/server/move-together-game.ts \

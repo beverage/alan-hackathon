@@ -1,9 +1,10 @@
 // Generate the member's cards from real events as the clock advances. IDs describe the event so a replay cannot duplicate it.
 import type { Sql } from "@base/db";
 import type { Moment } from "@base/shared";
-import { isNight } from "./move-together-companion.ts";
+import { companionMember, isNight, moments } from "./move-together-companion.ts";
 import { weekOf } from "./move-together-game.ts";
-import { easeOffEvents, latestCare, mandateLevel, repeatedYes, recall, slowStartMembers, writeMoment } from "./move-together-private.ts";
+import { trendQuestion, wearableCheckId } from "./wearable-check-in.ts";
+import { checkInObservations, easeOffEvents, latestCare, mandateLevel, repeatedYes, recall, slowStartMembers, writeMoment } from "./move-together-private.ts";
 import { candidatesFor } from "./move-together-sessions.ts";
 import { momentLine } from "./move-together-words.ts";
 
@@ -32,6 +33,24 @@ function card(memberId: string, at: string, kind: Kind, key: string, session: Se
 
 const shift = (wall: string, minutes: number) => new Date(Date.parse(wall + "Z") + minutes * 60_000).toISOString().slice(0, 19);
 const sessionOf = (c: Session & { label: string }): Session => ({ id: c.id, name: c.name, activity: c.label, date: c.date, start: c.start });
+
+async function wearableChecks(sql: Sql, at: string) {
+  if (isNight(at)) return;
+  const day = at.slice(0, 10);
+  const monday = weekOf(day).monday;
+  for (const [memberId, days] of await checkInObservations(sql, day, monday)) {
+    const text = trendQuestion(days, day);
+    if (!text || await latestCare(sql, memberId, at) === "see_doctor" || await mandateLevel(sql, memberId, "propose") === "never") continue;
+    // The frozen phone contract already renders a private, optional rating and words on a card with no action.
+    const question: Moment = {
+      id: wearableCheckId(memberId, monday), memberId, at, kind: "slow_start", text,
+      action: null, session: null, friendName: null, replaces: null, feeling: true, words: true,
+      choices: [{ id: "check_in", label: "Save my check-in" }, { id: "dismiss", label: "Skip" }],
+    };
+    const member = await companionMember(sql, memberId, at);
+    if (moments({ ...member, due: [...member.due, question] }, at)?.id === question.id) await writeMoment(sql, question);
+  }
+}
 
 async function slowStarts(sql: Sql, at: string) {
   if (isNight(at)) return;
@@ -216,6 +235,7 @@ async function weekAtRisk(sql: Sql, from: string, to: string) {
 
 export async function dueEvents(sql: Sql, from: string, to: string) {
   if (to <= from) return;
+  await wearableChecks(sql, to);
   await slowStarts(sql, to);
   await attendance(sql, from, to);
   // A clock jump across days did not show her the skipped days' invitations. Do not count them as ignored.

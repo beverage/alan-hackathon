@@ -14,7 +14,11 @@ import { demoLog, demoSamples } from "./demo.ts";
 import { HEROES, only, stream } from "./stream.ts";
 import s from "./projector.module.css";
 
-const api = createClient("");
+const api = createClient("", (url, init) => {
+  const headers = new Headers(init?.headers);
+  headers.set("x-move-together-surface", "projector");
+  return fetch(url, { ...init, headers });
+});
 const W = 1440;
 const H = 810;
 const JUMPS = [
