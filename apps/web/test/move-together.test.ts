@@ -142,6 +142,9 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     ] as const;
     for (const [t, kind] of steps) expect([t, (await momentAt("sophie", t)).moment?.kind]).toEqual([t, kind]);
     expect((await momentAt("sophie", "2026-12-02T08:00:00")).moment).toBeNull();
+    // check 1 through the route: the day's moments have come, but at night the companion says nothing.
+    expect((await momentAt("sophie", "2026-12-02T20:59:00")).moment?.kind).toBe("ease_off");
+    expect((await momentAt("sophie", "2026-12-02T22:00:00")).moment).toBeNull();
   });
 
   it("step 1: \"not this one\" books nothing (the yes needs Postgres: move-together-act.test.ts)", async () => {

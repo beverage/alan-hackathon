@@ -2,7 +2,14 @@
 // moment and which one. No model call here, no database: the caller reads her moments from the private store
 // (move-together-private.ts) and passes them in, so this stays a pure function of what she has and the clock.
 // Owner: the ai lane (cards/ai.md). Only the member's own routes (/api/members/[id]/...) may import it.
+import type { Sql } from "@base/db";
 import type { Member, Moment } from "@base/shared";
+
+/** Her incognito switch, from the member row (server data, not the private store). False when she is unknown. */
+export async function readIncognito(sql: Sql, memberId: string): Promise<boolean> {
+  const [m] = await sql<{ incognito: boolean }[]>`select incognito from member where id = ${memberId}`;
+  return m?.incognito ?? false;
+}
 
 /** Quiet hours (*proposed*): the companion says nothing unprompted from 21:00 until 08:00. */
 export const NIGHT_FROM = "21:00";

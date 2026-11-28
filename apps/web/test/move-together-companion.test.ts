@@ -1,6 +1,9 @@
-// moments(member, now) with a moved clock: companion.md check 1. Pure, no database, no model.
-import { describe, expect, it } from "vitest";
-import { Moment } from "@base/shared";
+// moments(member, now) with a moved clock: companion.md check 1. Pure, no database, no model; then the route.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setNow } from "@base/core";
+import { connect } from "@base/db";
+import { CurrentMoment, Moment } from "@base/shared";
+import { migrate, seed } from "../../../db/run.ts";
 import { isNight, moments, type CompanionMember } from "../src/server/move-together-companion.ts";
 import fixture from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
@@ -39,5 +42,40 @@ describe("moments(member, now): check 1 of companion.md", () => {
 
   it("never gives another member's moment", () => {
     expect(moments({ id: "marc", incognito: false, due }, "2026-12-02T12:25:00")).toBeNull();
+  });
+});
+
+// The route with a real Postgres (TEST_DATABASE_URL): her incognito switch, read from her member row.
+const url = process.env.TEST_DATABASE_URL;
+const schema = `t_moment_${process.pid}`;
+
+describe.skipIf(!url)("GET members/[id]/moment with a database: none in incognito", () => {
+  const admin = url ? connect(url, schema) : (undefined as never); // the body runs even when skipped
+  const get = async (t: string) => {
+    setNow(t);
+    const { GET } = await import("../app/api/members/[id]/moment/route.ts");
+    const res = await GET(new Request("http://t"), { params: Promise.resolve({ id: "sophie" }) });
+    return CurrentMoment.parse(await res.json());
+  };
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url;
+    process.env.DB_SCHEMA = schema;
+    await migrate(admin, schema);
+    await seed(admin);
+  });
+  afterAll(async () => {
+    setNow(null);
+    await admin.unsafe(`drop schema if exists "${schema}" cascade`);
+    await admin.end();
+    const { db } = await import("@base/db");
+    await db().end();
+  });
+
+  it("gives the slow start with incognito off, and nothing once she switches it on", async () => {
+    await admin`update member set incognito = false where id = 'sophie'`;
+    expect((await get("2026-12-02T12:25:00")).moment?.kind).toBe("slow_start");
+    await admin`update member set incognito = true where id = 'sophie'`;
+    expect((await get("2026-12-02T12:25:00")).moment).toBeNull();
   });
 });
