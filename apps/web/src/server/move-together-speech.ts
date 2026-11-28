@@ -117,7 +117,7 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   if (/^(?:hello|hi|hey|good (?:afternoon|evening))(?:[, ]+mo)?[!.?]*$/.test(words) || /^(?:who are you|what is your name|what's your name)[!?.]*$/.test(words)) return result(say("introMo"));
   if (/^(?:thanks|thank you)[!.]?$/.test(words)) return result(say("welcomeMo"));
 
-  if (/^(?:(?:hey )?mo[, ]+)?(?:tell me )?(?:what (?:you can|can you|do you) do(?: for me)?|how can you help(?: me)?)[?!.]*$/.test(words))
+  if (/^(?:(?:hey )?mo[, ]+)?(?:tell me )?(?:what (?:you can(?: do)?|(?:can you|do you) do)(?: for me)?|how can you help(?: me)?)[?!.]*$/.test(words))
     return result(say("speechCapabilities"));
 
   if (!sql) return result(say("speechUnavailable"));
