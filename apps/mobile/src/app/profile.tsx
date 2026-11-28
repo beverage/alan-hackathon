@@ -85,7 +85,7 @@ export default function Profile() {
             <Title>{p.member.name}</Title>
             {incognito && (
               <View style={{ backgroundColor: c.neutral, borderRadius: theme.radius.pill, paddingHorizontal: 12, paddingVertical: 5 }}>
-                <Text style={{ color: c.textSecondary, fontSize: theme.font.size.meta, fontWeight: theme.font.weight.bold }}>Incognito</Text>
+                <Text style={{ fontFamily: theme.font.family, color: c.textSecondary, fontSize: theme.font.size.meta, fontWeight: theme.font.weight.bold }}>Incognito</Text>
               </View>
             )}
           </View>

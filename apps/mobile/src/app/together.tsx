@@ -75,7 +75,7 @@ function Sticker({ amount }: { amount: number }) {
         marginVertical: 4,
       }}
     >
-      <Text style={{ color: c.onGood, fontSize: theme.font.size.title, fontWeight: theme.font.weight.heavy }}>+{amount} Berries</Text>
+      <Text style={{ fontFamily: theme.font.family, color: c.onGood, fontSize: theme.font.size.title, fontWeight: theme.font.weight.heavy }}>+{amount} Berries</Text>
     </View>
   );
 }

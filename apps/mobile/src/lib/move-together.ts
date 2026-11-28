@@ -23,6 +23,12 @@ export function longDate(wall: string): string {
 /** "2026-12-02T12:27:00" → "12:27". */
 export const clock = (wall: string) => wall.slice(11, 16);
 
+/** Two flat colours ("#RRGGBB") multiplied, as two overlapping inks: the colour of the place where two fields meet. */
+export function blend(a: string, b: string): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return "#" + [0, 1, 2].map((i) => Math.round((channel(a, i) * channel(b, i)) / 255).toString(16).padStart(2, "0")).join("");
+}
+
 /** ["Marc"] → "Marc"; ["Marc", "Léa"] → "Marc and Léa"; three or more → "A, B and C". */
 export function names(list: string[]): string {
   if (list.length <= 1) return list[0] ?? "";

@@ -1,36 +1,51 @@
-// The companion's card (companion.md, sections 4, 5 and 9): what it says first, one tap to answer, a 1 to 10 feeling
-// when it asks, a few words when it offers (the keyboard's dictation works; hold-to-talk is in record.tsx).
+// The companion as a chat (companion.md, sections 4, 5 and 9): what it says on the left, what she answers on the right,
+// and one message box at the foot of the page. A card that asks gets one tap to answer and a 1 to 10 feeling when it
+// asks; when it offers words, what is in the message box goes with her answer (the keyboard's dictation works;
+// hold-to-talk is in record.tsx). The thread is what was said on this phone since the page opened: nothing more is stored.
 // The toy itself, its dot and its voice line are the screens lane's. Owner: screens.
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
-import type { AgentAction, AnswerResult, SayResult } from "@base/shared";
+import { ActionSheetIOS, Pressable, Text, View } from "react-native";
+import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Toy } from "../lib/toy.tsx";
-import { Berries, Body, Button, Card, Input, Label, Muted, Note, NoteText, Notice, Pill, Problem, Row, Screen, theme } from "../lib/ui.tsx";
+import { Mascot } from "../lib/mascot.tsx";
+import { Berries, Body, Button, Card, Input, Label, MoreIcon, Muted, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
 
 const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
+/** The message bar's two buttons: the input's corners, so the three read as one row. */
+const bar = { paddingHorizontal: 18, borderRadius: theme.radius.input, borderWidth: 0, backgroundColor: theme.color.surface };
+
+/** One line of the thread: something said (hers on the right), or the companion's reply with what it did. */
+type Line = { text: string; mine?: boolean } | { reply: AnswerResult | SayResult };
 
 export default function Companion() {
   const me = useUser();
   const { data, error } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
+  const [thread, setThread] = useState<Line[]>([]);
+  // The poll can still hold a card for a moment after she answered it.
+  const [answered, setAnswered] = useState<string[]>([]);
   const [feeling, setFeeling] = useState<number | null>(null);
-  const [words, setWords] = useState("");
-  const [result, setResult] = useState<AnswerResult | SayResult | null>(null);
-  const [said, setSaid] = useState("");
+  const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const moment = data?.moment ?? null;
+  const moment = data?.moment && !answered.includes(data.moment.id) ? data.moment : null;
+  const add = (...lines: Line[]) => setThread((t) => [...t, ...lines]);
 
-  async function answer(choice: string) {
+  async function answer(choice: { id: string; label: string }) {
     if (!me || !moment) return;
-    setBusy(choice);
+    const words = moment.words ? draft.trim() : "";
+    setBusy(choice.id);
     try {
-      setResult(await api().answerMoment(me.id, { momentId: moment.id, choice, feeling: feeling ?? undefined, words: words.trim() || undefined }));
+      const reply = await api().answerMoment(me.id, { momentId: moment.id, choice: choice.id, feeling: feeling ?? undefined, words: words || undefined });
+      // An answered card leaves the poll: the thread keeps the exchange.
+      add({ text: moment.text }, { mine: true, text: [choice.label, feeling && `${feeling} of 10`, words].filter(Boolean).join("\n") }, { reply });
+      setAnswered((ids) => [...ids, moment.id]);
+      setFeeling(null);
+      if (words) setDraft("");
       setSendError(null);
     } catch (e) {
       setSendError((e as Error).message);
@@ -39,63 +54,56 @@ export default function Companion() {
     }
   }
 
-  async function speak() {
-    if (!me || !said) return;
+  // From the keyboard's send key, `typed` is what the field holds: the state can be a keystroke behind.
+  async function speak(typed = draft) {
+    const text = typed.trim();
+    if (!me || !text || busy) return;
+    setDraft("");
+    add({ mine: true, text });
+    setBusy("say");
     try {
-      setResult(await api().say(me.id, { text: said }));
+      add({ reply: await api().say(me.id, { text }) });
+      setSendError(null);
     } catch (e) {
       setSendError((e as Error).message);
+    } finally {
+      setBusy(null);
     }
-  }
-
-  if (result) {
-    const doctor = result.level === "see_doctor";
-    // A spoken request (SayResult) books nothing here and earns no Berries.
-    const booking = "booking" in result ? result.booking : null;
-    const berries = "berries" in result ? result.berries : 0;
-    return (
-      <Screen>
-        <Face />
-        <Card style={[{ gap: 12 }, doctor && { borderColor: theme.color.lineStrong, borderWidth: 2 }]}>
-          <Body style={{ fontSize: theme.font.size.lead, fontWeight: theme.font.weight.bold }}>{result.message}</Body>
-          {result.help.map((h) => (
-            <Body key={h} style={{ fontSize: theme.font.size.lead, fontWeight: theme.font.weight.bold }}>
-              {h}
-            </Body>
-          ))}
-        </Card>
-        {booking && !doctor && (
-          <Button title="Check in when you're there" onPress={() => router.push({ pathname: "/check-in", params: { sessionId: booking.sessionId } })} />
-        )}
-        {berries > 0 && (
-          <Row style={{ gap: 10 }}>
-            <Berries amount={berries} plus />
-            <Muted>for answering, whatever the answer</Muted>
-          </Row>
-        )}
-        {result.actions.map((a: AgentAction) => (
-          <Card key={a.id} style={{ gap: 8 }}>
-            <Body>{a.text}</Body>
-            <Pill tone={a.outcome === "done" ? "good" : "neutral"}>{a.outcome}</Pill>
-          </Card>
-        ))}
-        <Button title="Back home" variant={booking && !doctor ? "secondary" : "primary"} onPress={() => router.back()} />
-        <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
-        <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
-        <Button title="What I may do for you" variant="text" onPress={() => router.push("/mandate")} />
-        <Limits />
-        <Notice>{NOTICE}</Notice>
-      </Screen>
-    );
   }
 
   const c = theme.color;
   return (
-    <Screen>
+    <Screen
+      follow
+      footer={
+        <>
+          <Row style={{ gap: 8 }}>
+            <Button variant="secondary" accessibilityLabel="Companion settings" onPress={openMenu} style={[bar, { alignSelf: "stretch" }]}>
+              <MoreIcon />
+            </Button>
+            <Input
+              value={draft}
+              onChangeText={setDraft}
+              maxLength={500}
+              placeholder={moment?.words ? "Add a few words" : "Write a message"}
+              returnKeyType="send"
+              submitBehavior="submit"
+              onSubmitEditing={(e) => void speak(e.nativeEvent.text)}
+              style={{ flex: 1, borderWidth: 0 }}
+            />
+            <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} />
+          </Row>
+          <Notice>{NOTICE}</Notice>
+        </>
+      }
+    >
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
       <Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
+      <Limits />
 
-      {data && !moment && <Bubble>Nothing to say right now.</Bubble>}
+      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
+      {busy === "say" && <Bubble>…</Bubble>}
+      {data && !moment && thread.length === 0 && <Bubble>Nothing to say right now.</Bubble>}
 
       {moment && (
         <>
@@ -104,6 +112,7 @@ export default function Companion() {
             <Pill tone="neutral" big>
               <Text
                 style={{
+                  fontFamily: theme.font.family,
                   fontSize: theme.font.size.small,
                   fontWeight: theme.font.weight.bold,
                   color: theme.color.textSecondary,
@@ -118,7 +127,7 @@ export default function Companion() {
             </Pill>
           )}
           {moment.session && (
-            <Pill tone="good" big>
+            <Pill tone="surface" big style={moment.friendName ? { backgroundColor: fieldFor(moment.friendName) } : undefined}>
               {`${moment.session.activity} · ${moment.session.start}${moment.friendName ? ` · with ${moment.friendName}` : ""}`}
             </Pill>
           )}
@@ -139,16 +148,16 @@ export default function Companion() {
                       style={({ pressed }) => ({
                         width: 48,
                         height: 48,
-                        borderRadius: 12,
+                        borderRadius: 24,
                         borderWidth: theme.border.width,
-                        borderColor: on ? c.primary : c.line,
+                        borderColor: on ? c.text : c.line,
                         alignItems: "center",
                         justifyContent: "center",
-                        backgroundColor: on ? c.primary : c.surface,
+                        backgroundColor: on ? c.text : c.surface,
                         opacity: pressed ? 0.75 : 1,
                       })}
                     >
-                      <Text style={{ fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: on ? c.onPrimary : c.text }}>{n}</Text>
+                      <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: on ? c.onPrimary : c.text }}>{n}</Text>
                     </Pressable>
                   );
                 })}
@@ -160,17 +169,6 @@ export default function Companion() {
             </Card>
           )}
 
-          {moment.words && (
-            <Input
-              value={words}
-              onChangeText={setWords}
-              multiline
-              maxLength={500}
-              placeholder="A few words, if you like"
-              style={{ minHeight: 96, textAlignVertical: "top" }}
-            />
-          )}
-
           <View style={{ gap: theme.space.gap }}>
             {moment.choices.map((ch, i) => (
               <Button
@@ -178,27 +176,45 @@ export default function Companion() {
                 title={busy === ch.id ? "…" : ch.label}
                 variant={i === 0 ? "primary" : "secondary"}
                 disabled={busy !== null}
-                onPress={() => void answer(ch.id)}
+                onPress={() => void answer(ch)}
               />
             ))}
           </View>
-          <Note>
-            <NoteText>Only you see your answers. Your friends never do.</NoteText>
-          </Note>
+          <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
-
-      <Row style={{ gap: theme.space.gap }}>
-        <Input value={said} onChangeText={setSaid} maxLength={500} placeholder="Tell the companion something" style={{ flex: 1 }} />
-        <Button title="Send" variant="secondary" disabled={!said} onPress={() => void speak()} style={{ paddingHorizontal: 18 }} />
-      </Row>
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
-      <Button title="What the companion remembers" variant="text" onPress={() => router.push("/memory")} />
-      <Button title="What I did for you" variant="text" onPress={() => router.push("/actions")} />
-      <Button title="What I may do for you" variant="text" onPress={() => router.push("/mandate")} />
-      <Limits />
-      <Notice>{NOTICE}</Notice>
     </Screen>
+  );
+}
+
+/** The companion's reply: its sentences in full, then what it did. A spoken request (SayResult) books nothing here and
+ *  earns no Berries. */
+function Reply({ reply }: { reply: AnswerResult | SayResult }) {
+  const booking = "booking" in reply && reply.level !== "see_doctor" ? reply.booking : null;
+  const berries = "berries" in reply ? reply.berries : 0;
+  return (
+    <>
+      <Bubble>{reply.message}</Bubble>
+      {reply.help.map((h) => (
+        <Bubble key={h}>{h}</Bubble>
+      ))}
+      {booking && (
+        <Button title="Check in when you're there" onPress={() => router.push({ pathname: "/check-in", params: { sessionId: booking.sessionId } })} />
+      )}
+      {berries > 0 && (
+        <Row style={{ gap: 10 }}>
+          <Berries amount={berries} plus />
+          <Muted>for answering, whatever the answer</Muted>
+        </Row>
+      )}
+      {reply.actions.map((a) => (
+        <Card key={a.id} style={{ gap: 8 }}>
+          <Body>{a.text}</Body>
+          <Pill tone={a.outcome === "done" ? "good" : "neutral"}>{a.outcome}</Pill>
+        </Card>
+      ))}
+    </>
   );
 }
 
@@ -206,7 +222,7 @@ export default function Companion() {
 function Face({ caption }: { caption?: string }) {
   return (
     <Row style={{ gap: 12 }}>
-      <Toy hasSomething={false} size={52} />
+      <Mascot hasSomething={false} size={64} />
       <View style={{ flex: 1 }}>
         <Body style={{ fontWeight: theme.font.weight.heavy }}>Your companion</Body>
         {caption && <Muted>{caption}</Muted>}
@@ -215,28 +231,42 @@ function Face({ caption }: { caption?: string }) {
   );
 }
 
-/** What the companion says, as a speech bubble. */
-function Bubble({ children }: { children: ReactNode }) {
+/** A speech bubble: the companion's on the left in white, hers on the right in her own field colour (`mine`). */
+function Bubble({ children, mine }: { children: ReactNode; mine?: string }) {
   const c = theme.color;
   return (
     <View
-      style={{
-        backgroundColor: c.good,
-        borderWidth: theme.border.width,
-        borderColor: c.goodLine,
-        borderRadius: theme.radius.bubble,
-        borderTopLeftRadius: theme.radius.bubbleTail,
-        padding: 18,
-      }}
+      style={[
+        { maxWidth: "88%", borderRadius: theme.radius.bubble, padding: 18 },
+        mine
+          ? { alignSelf: "flex-end", backgroundColor: mine, borderBottomRightRadius: theme.radius.bubbleTail }
+          : { alignSelf: "flex-start", backgroundColor: c.surface, borderTopLeftRadius: theme.radius.bubbleTail },
+      ]}
     >
-      <Text style={{ fontSize: theme.font.size.heading, lineHeight: 26, fontWeight: theme.font.weight.semibold, color: c.text }}>{children}</Text>
+      <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.heading, lineHeight: 26, fontWeight: theme.font.weight.semibold, color: c.text }}>
+        {children}
+      </Text>
     </View>
   );
 }
 
-/** The companion's limits, in the server's own words, in full. */
-const Limits = () => (
-  <Note>
-    <NoteText>{COMPANION_LIMITS}</NoteText>
-  </Note>
-);
+/** Everything about the companion that isn't the conversation, behind the "more" button beside the message box. */
+const MENU = [
+  ["What the companion remembers", "/memory"],
+  ["What I did for you", "/actions"],
+  ["What I may do for you", "/mandate"],
+] as const;
+
+function openMenu() {
+  ActionSheetIOS.showActionSheetWithOptions(
+    { title: "Your companion", options: [...MENU.map(([label]) => label), "Cancel"], cancelButtonIndex: MENU.length },
+    (i) => {
+      const item = MENU[i];
+      if (item) router.push(item[1]);
+    },
+  );
+}
+
+/** The companion's limits, in the server's own words, in full: a fixed sentence, so it stays on the page, as the
+ *  quiet line that opens the thread. */
+const Limits = () => <Muted style={{ paddingHorizontal: 6 }}>{COMPANION_LIMITS}</Muted>;

@@ -2,70 +2,104 @@
 // invitations, friends. Owner: screens (the toy in a corner is theirs).
 import { useState } from "react";
 import { router } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { usePoll } from "@base/shared/poll";
 import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
-import { NOTICE, longDate } from "../lib/move-together.ts";
+import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Toy } from "../lib/toy.tsx";
+import { Pager, usePager } from "../lib/pager.tsx";
+import { Mascot } from "../lib/mascot.tsx";
+import Companion from "./companion.tsx";
+import Feed from "./feed.tsx";
 import {
   Avatar,
   Berries,
   Body,
   Button,
   Card,
+  ChevronIcon,
   ChoiceRow,
+  fieldFor,
+  formatMultiplier,
   Heading,
   Label,
-  Multiplier,
   Muted,
   Notice,
   PauseIcon,
-  PlanDots,
-  Divider,
   Problem,
   Row,
   Screen,
-  Section,
-  Title,
   theme,
+  Title,
 } from "../lib/ui.tsx";
 
+// Home is the middle page: the companion one swipe to the left, the feed one to the right.
 export default function Home() {
   const me = useUser();
-  const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
+  const hasSomething = Boolean(now?.moment);
+  return (
+    <Pager
+      start={1}
+      pages={[
+        { label: "Companion", dot: hasSomething, render: () => <Companion /> },
+        { label: "Home", render: () => <HomePage hasSomething={hasSomething} /> },
+        { label: "Feed", render: () => <Feed /> },
+      ]}
+    />
+  );
+}
+
+function HomePage({ hasSomething }: { hasSomething: boolean }) {
+  const me = useUser();
+  const pager = usePager();
+  const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   // "Not this week" puts the card away here and tells the server, so that activity isn't offered again until Monday.
   // Nobody is told.
   const [putAway, setPutAway] = useState<Set<string>>(new Set());
   const book = (sessionId: string) => router.push({ pathname: "/confirm", params: { sessionId } });
-  const openCompanion = () => router.push("/companion");
-  const hasSomething = Boolean(now?.moment);
+  const openCompanion = () => (pager ? pager(0) : router.push("/companion"));
+  const c = theme.color;
 
   const invitations = home?.invitations.filter((i) => !putAway.has(i.id)) ?? [];
+  // The pair that leads the page: the longest streak still running, else the first friend.
+  const lead = home ? ([...home.friends].filter((f) => !f.paused).sort((x, y) => y.streakWeeks - x.streakWeeks)[0] ?? home.friends[0]) : undefined;
+  const others = home?.friends.filter((f) => f.id !== lead?.id) ?? [];
 
   return (
-    <Screen>
+    <Screen
+      footer={
+        <Button
+          accessibilityLabel="Check in together"
+          onPress={() => router.push("/check-in")}
+          style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, paddingLeft: 26, paddingRight: 8 }}
+        >
+          <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.onAction }}>Check in together</Text>
+          <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.text, alignItems: "center", justifyContent: "center" }}>
+            <ChevronIcon color={c.action} />
+          </View>
+        </Button>
+      }
+    >
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
       {home && (
         <>
           <Row style={{ gap: 12 }}>
-            <Avatar name={home.member.name} size={44} />
             <View style={{ flex: 1 }}>
-              <Muted>{longDate(home.now)}</Muted>
               <Title>Hi {home.member.name}</Title>
+              <Muted>{longDate(home.now)}</Muted>
             </View>
             <Berries amount={home.berries} />
-            <Toy hasSomething={hasSomething} onPress={openCompanion} size={44} />
+            <Mascot hasSomething={hasSomething} onPress={openCompanion} size={48} />
           </Row>
 
-          <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />
+          {lead && <Together me={home.member.name} friend={lead} />}
 
           {invitations.map((i) => (
-            <Card key={i.id} tone="good">
+            <Card key={i.id} style={{ backgroundColor: fieldFor(i.friendName) }}>
               <Row style={{ gap: 12, alignItems: "flex-start" }}>
-                <Avatar name={i.friendName} size={48} />
+                <Avatar name={i.friendName} size={52} ring />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Body style={{ fontWeight: theme.font.weight.bold, fontSize: theme.font.size.lead }}>{i.text}</Body>
                   <Muted>
@@ -84,45 +118,80 @@ export default function Home() {
             </Card>
           ))}
 
-          {home.friends.length > 0 && (
-            <Section title="Going together">
-              <Card tone="streak" style={{ gap: 14 }}>
-                {home.friends.map((f) => (
-                  <Row key={f.id} style={{ gap: 12 }}>
-                    <Avatar name={f.name} size={40} />
-                    <View style={{ flex: 1 }}>
-                      <Body style={{ fontWeight: theme.font.weight.bold }}>{f.name}</Body>
-                      {f.paused ? (
-                        <Row style={{ gap: 6 }}>
-                          <PauseIcon />
-                          <Muted>Paused, it&apos;s safe</Muted>
-                        </Row>
-                      ) : (
-                        <Muted>{f.streakWeeks === 0 ? "No streak yet" : `Week ${f.streakWeeks} together`}</Muted>
-                      )}
-                    </View>
-                    <Multiplier value={f.multiplier} paused={f.paused} />
-                  </Row>
-                ))}
-              </Card>
-            </Section>
-          )}
+          {others.map((f) => (
+            <Row key={f.id} style={{ gap: 14, backgroundColor: fieldFor(f.name), borderRadius: theme.radius.pill, padding: 10, paddingRight: 22 }}>
+              <Avatar name={f.name} size={56} ring />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>{f.name}</Text>
+                <Muted>{f.paused ? "Paused, it's safe" : f.streakWeeks === 0 ? "No streak yet" : `Week ${f.streakWeeks} together`}</Muted>
+              </View>
+              {f.paused ? (
+                <PauseIcon color={c.text} big />
+              ) : (
+                <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>×{formatMultiplier(f.multiplier)}</Text>
+              )}
+            </Row>
+          ))}
+
+          <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />
         </>
       )}
 
-      <View style={{ gap: theme.space.gap }}>
-        <Row style={{ gap: theme.space.gap }}>
-          <Tile title="Sessions today" caption="Times and who is going" onPress={() => router.push("/sessions")} />
-          <Tile title="Check in" caption="Scan each other's phones" onPress={() => router.push("/check-in")} strong />
-        </Row>
-        <Row style={{ gap: theme.space.gap }}>
-          <Tile title="Feed" caption="What friends are up to" onPress={() => router.push("/feed")} />
-          <Tile title="Profile" caption="Friends and Berries" onPress={() => router.push("/profile")} />
-        </Row>
-      </View>
-
+      <Row style={{ justifyContent: "center", gap: 8 }}>
+        <Button title="Today's sessions" variant="text" onPress={() => router.push("/sessions")} />
+        <Button title="Profile" variant="text" onPress={() => router.push("/profile")} />
+      </Row>
       <Notice>{NOTICE}</Notice>
     </Screen>
+  );
+}
+
+/** The pair as two fields of colour, hers and the friend's: where they overlap is the streak. */
+function Together({ me, friend }: { me: string; friend: MemberHome["friends"][number] }) {
+  const c = theme.color;
+  const { width } = useWindowDimensions();
+  const d = Math.round(width * 0.84);
+  const drop = 64;
+  const big = friend.paused ? "Paused" : friend.streakWeeks > 0 ? `Week ${friend.streakWeeks}` : `With ${friend.name}`;
+  const small = friend.paused ? `with ${friend.name}. It's safe.` : friend.streakWeeks > 0 ? `together with ${friend.name}` : "No streak yet";
+  const portrait = { position: "absolute" as const, padding: 4, borderRadius: 60, backgroundColor: c.surface };
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${big} ${small}`}
+      style={{ height: d + drop, marginHorizontal: -theme.space.screen, overflow: "hidden" }}
+    >
+      <View style={{ position: "absolute", left: width - d * 0.78, top: drop, width: d, height: d, borderRadius: d / 2, backgroundColor: fieldFor(friend.name) }} />
+      {/* Her field on top, clipped round; inside it, the friend's disc again in the colour the two make together. */}
+      <View style={{ position: "absolute", left: -d * 0.22, top: 0, width: d, height: d, borderRadius: d / 2, backgroundColor: fieldFor(me), overflow: "hidden" }}>
+        <View
+          style={{ position: "absolute", left: width - d * 0.56, top: drop, width: d, height: d, borderRadius: d / 2, backgroundColor: blend(fieldFor(me), fieldFor(friend.name)) }}
+        />
+      </View>
+      <View style={[portrait, { left: 22, top: 20 }]}>
+        <Avatar name={me} size={96} />
+      </View>
+      <View style={[portrait, { right: 22, bottom: 20 }]}>
+        <Avatar name={friend.name} size={96} />
+      </View>
+      <View style={{ position: "absolute", left: 16, right: 16, top: (d + drop) / 2 - 62, alignItems: "center" }}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={{ fontFamily: theme.font.family, fontSize: 84, lineHeight: 88, fontWeight: theme.font.weight.heavy, letterSpacing: -3, color: c.text }}
+        >
+          {big}
+        </Text>
+        <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.hero, fontWeight: theme.font.weight.bold, color: c.text }}>{small}</Text>
+      </View>
+      {!friend.paused && friend.streakWeeks > 0 && (
+        <View style={{ position: "absolute", left: 22, bottom: 30, backgroundColor: c.surface, borderRadius: theme.radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}>
+          <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.heading, fontWeight: theme.font.weight.heavy, color: c.text }}>
+            ×{formatMultiplier(friend.multiplier)} together
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -160,44 +229,14 @@ function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; member
         ? "The approved plan"
         : "General suggestions, not personalised yet";
   return (
-    <Card style={{ padding: 18, gap: 14 }}>
-      <Row style={{ gap: 12, alignItems: "flex-start" }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Heading>Your plan this week</Heading>
-          <Muted>{footer}</Muted>
-        </View>
-        <Heading style={{ fontSize: theme.font.size.big }}>
-          {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"}` : `${done} of ${dose}`}
-        </Heading>
-      </Row>
-      <Divider dashed />
-      <PlanDots done={done} total={dose} />
-    </Card>
-  );
-}
-
-function Tile({ title, caption, onPress, strong = false }: { title: string; caption: string; onPress: () => void; strong?: boolean }) {
-  const c = theme.color;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        {
-          flex: 1,
-          minHeight: 84,
-          borderRadius: theme.radius.tile,
-          padding: 14,
-          justifyContent: "space-between",
-          backgroundColor: strong ? c.primary : c.surface,
-          borderWidth: theme.border.width,
-          borderColor: strong ? c.primary : c.line,
-        },
-        pressed && { opacity: 0.85 },
-      ]}
-    >
-      <Text style={{ fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: strong ? c.onPrimary : c.text }}>{title}</Text>
-      <Text style={{ fontSize: theme.font.size.tiny, color: strong ? c.onPrimarySoft : c.textSecondary }}>{caption}</Text>
-    </Pressable>
+    <Row style={{ gap: 12, paddingHorizontal: 6 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Heading>Your plan this week</Heading>
+        <Muted>{footer}</Muted>
+      </View>
+      <Heading style={{ fontSize: theme.font.size.big }}>
+        {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"}` : `${done} of ${dose}`}
+      </Heading>
+    </Row>
   );
 }

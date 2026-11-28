@@ -35,21 +35,21 @@ export default function CheckIn() {
   return (
     <Screen>
       <Card tone="dark" style={{ alignItems: "center", paddingVertical: 24, gap: 14 }}>
-        <Text style={{ color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, textAlign: "center" }}>
+        <Text style={{ fontFamily: theme.font.family, color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, textAlign: "center" }}>
           Check in together
         </Text>
-        <Text style={{ color: c.onDarkSoft, fontSize: theme.font.size.small, textAlign: "center", lineHeight: 20 }}>
+        <Text style={{ fontFamily: theme.font.family, color: c.onDarkSoft, fontSize: theme.font.size.small, textAlign: "center", lineHeight: 20 }}>
           One of you shows this code, the other scans it. That&apos;s how we know you came together.
         </Text>
         {p ? (
           <View style={{ alignItems: "center", gap: 8 }}>
             <Qr value={friendLink(apiUrl(), p.code)} size={200} label={`QR code for your code ${p.code}`} />
-            <Text style={{ color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.bold, letterSpacing: 4 }}>
+            <Text style={{ fontFamily: theme.font.family, color: c.onDark, fontSize: theme.font.size.big, fontWeight: theme.font.weight.bold, letterSpacing: 4 }}>
               {`${p.code.slice(0, 3)} ${p.code.slice(3)}`}
             </Text>
           </View>
         ) : (
-          <Text style={{ color: c.onDarkSoft }}>Loading your code…</Text>
+          <Text style={{ fontFamily: theme.font.family, color: c.onDarkSoft }}>Loading your code…</Text>
         )}
       </Card>
 

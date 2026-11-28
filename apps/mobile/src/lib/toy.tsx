@@ -107,7 +107,7 @@ export function Toy({ hasSomething, onPress, size = 44 }: { hasSomething: boolea
   );
 }
 
-function useReduceMotion(): boolean {
+export function useReduceMotion(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setOn);

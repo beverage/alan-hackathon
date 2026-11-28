@@ -1,6 +1,6 @@
 // Art illustrates the type of session. Attendance, actors and visibility come from the member's feed.
 import { useState } from "react";
-import { FlatList, Image, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { FeedItem } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
@@ -8,7 +8,7 @@ import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Mascot } from "../lib/mascot.tsx";
 import { artFor, legacyPostDetails } from "../lib/social-art.ts";
-import { Avatar, AvatarStack, Body, Card, Heading, Muted, Notice, Problem, Row, theme } from "../lib/ui.tsx";
+import { Avatar, AvatarStack, BerryIcon, Body, Card, Label, Muted, Notice, PauseIcon, Problem, Row, fieldFor, theme } from "../lib/ui.tsx";
 
 const audience = { member: "Only you", pair: "You two", friends: "Friends", involved: "Those involved", nearby: "Nearby" };
 const title: Record<FeedItem["kind"], string> = {
@@ -18,36 +18,45 @@ const title: Record<FeedItem["kind"], string> = {
   berries: "Your Berries", plan_done: "Plan completed", donation: "Donation", club_session: "Club announcement",
 };
 
+// What friends and clubs do gets a field in that person's colour, with the illustration when there is one.
+// Her own lines (Berries, her companion, a paused streak) are quiet rows between them.
 function Post({ item, myName }: { item: FeedItem; myName: string }) {
+  const c = theme.color;
   const legacy = item.activityId ? {} : legacyPostDetails(item.kind, item.text);
   const art = artFor(item.activityId ?? legacy.activityId);
   const actor = item.actorName ?? legacy.actorName;
+  const meta = [item.clubName && item.actorName ? item.clubName : null, clock(item.at), audience[item.audience]].filter(Boolean).join(" · ");
+  const words = (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Body style={actor || art ? { fontWeight: theme.font.weight.bold, fontSize: theme.font.size.lead } : undefined}>{item.text}</Body>
+      <Muted>{meta}</Muted>
+    </View>
+  );
+  if (!actor && !art)
+    return (
+      <Row style={{ gap: 12, paddingHorizontal: 6, alignItems: "flex-start" }}>
+        <View style={{ width: 36, alignItems: "center", paddingTop: 2 }}>
+          {item.kind === "companion" ? <Mascot hasSomething={false} size={34} /> : item.kind === "streak_paused" ? <PauseIcon /> : <BerryIcon />}
+        </View>
+        {words}
+      </Row>
+    );
   return (
-    <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+    <View style={{ backgroundColor: actor ? fieldFor(actor) : c.surface, borderRadius: theme.radius.card, overflow: "hidden" }}>
       {art && (
         <View style={{ width: "100%", aspectRatio: 16 / 9 }}>
           <Image source={art} resizeMode="cover" accessibilityLabel="Simulated group activity illustration"
             style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} />
+          <View style={{ position: "absolute", left: 12, bottom: 12, backgroundColor: c.surface, borderRadius: theme.radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+            <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.tiny, fontWeight: theme.font.weight.bold, color: c.text }}>Illustration</Text>
+          </View>
         </View>
       )}
-      <Row style={{ padding: 14, gap: 10 }}>
-        {item.kind === "companion" && <Mascot hasSomething={false} size={40} />}
-        {actor && (item.kind === "together"
-          ? <AvatarStack names={[myName, actor]} />
-          : <Avatar name={actor} size={38} />)}
-        <View style={{ flex: 1 }}>
-          <Body style={{ fontWeight: theme.font.weight.bold }}>
-            {item.kind === "together" && actor ? `You and ${actor}` : actor ?? item.clubName ?? title[item.kind]}
-          </Body>
-          <Muted>{clock(item.at)} · {audience[item.audience]}</Muted>
-        </View>
+      <Row style={{ padding: 14, gap: 12, alignItems: "flex-start" }}>
+        {actor && (item.kind === "together" ? <AvatarStack names={[myName, actor]} size={40} /> : <Avatar name={actor} size={44} ring />)}
+        {words}
       </Row>
-      <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 4 }}>
-        <Body>{item.text}</Body>
-        {item.clubName && item.actorName && <Muted>{item.clubName}</Muted>}
-        {art && <Muted>Activity illustration</Muted>}
-      </View>
-    </Card>
+    </View>
   );
 }
 
@@ -57,22 +66,22 @@ export default function FeedScreen() {
   const [groups, setGroups] = useState(false);
   const items = [...(data?.items ?? [])].filter(i => !groups || ["booked", "together", "checked_in", "invitation", "club_session"].includes(i.kind))
     .sort((a, b) => b.at.localeCompare(a.at));
-  return <FlatList style={{ backgroundColor: theme.color.bg }} contentContainerStyle={{ padding: theme.space.screen, gap: theme.space.gap }}
+  return <FlatList style={{ backgroundColor: theme.color.bg }} contentContainerStyle={{ padding: theme.space.screen, gap: theme.space.card }}
     data={items} keyExtractor={i => i.id}
     ListHeaderComponent={<View style={{ gap: 12 }}>
       <Row style={{ gap: 8 }}>{["All updates", "Group activities"].map((label, index) => {
         const selected = groups === (index === 1);
         return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected }}
-          onPress={() => setGroups(index === 1)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: theme.radius.pill,
-            backgroundColor: selected ? theme.color.primary : theme.color.surfaceAlt }}>
-          <Body style={{ color: selected ? theme.color.onPrimary : theme.color.text }}>{label}</Body>
+          onPress={() => setGroups(index === 1)} style={{ paddingHorizontal: 16, paddingVertical: 11, borderRadius: theme.radius.pill,
+            backgroundColor: selected ? theme.color.text : theme.color.surface }}>
+          <Body style={{ fontWeight: theme.font.weight.bold, color: selected ? theme.color.surface : theme.color.text }}>{label}</Body>
         </Pressable>;
       })}</Row>
       {error && <Problem>Can&apos;t reach the server just now. Trying again… ({error.message})</Problem>}
     </View>}
     ListEmptyComponent={data ? <Card><Body>{groups ? "No group activity updates yet." : "Nothing here yet."}</Body></Card> : undefined}
     renderItem={({ item, index }) => <View style={{ gap: theme.space.gap }}>
-      {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Heading>{longDate(item.at.slice(0, 10))}</Heading>}
+      {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Label>{longDate(item.at.slice(0, 10))}</Label>}
       <Post item={item} myName={me?.name ?? "You"} />
     </View>}
     ListFooterComponent={<Notice>{NOTICE}</Notice>} />;
