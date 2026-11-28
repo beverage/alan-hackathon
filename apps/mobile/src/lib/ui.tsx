@@ -48,6 +48,7 @@ const color = {
     onDark: "#FFFFFF",
     onDarkSoft: "#A8A9FF",
     dot: "#F26B3A", // "the companion has something to say" (warm orange, never red)
+    recording: "#F26B3A", // the hold-to-talk button while it records (warm orange, never red)
     shadow: "#1B1A3A",
     primaryShadow: "#4B4DED",
     /** Avatar discs, picked by name so a person keeps the same colour everywhere. */
