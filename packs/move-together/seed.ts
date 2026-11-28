@@ -22,7 +22,7 @@ type Timetable = {
     elite: boolean;
     beginner_friendly: boolean;
     notes?: string;
-    sessions: { id: string; weekday: string; start: string; duration_min: number; spots_left: number }[];
+    sessions: { id: string; weekday: string; start: string; duration_min: number; spots_left: number; added_at?: string; beginner?: boolean }[];
   }[];
 };
 
@@ -119,9 +119,11 @@ export async function seed(sql: Sql): Promise<void> {
     await sql`insert into club ${sql(club)} on conflict (id) do update set name = excluded.name, area = excluded.area,
       price_eur = excluded.price_eur, notes = excluded.notes, checkin_code = excluded.checkin_code`;
     for (const s of sessions) {
-      const pattern = { id: s.id, club_id: c.id, weekday: s.weekday, start: s.start, duration_min: s.duration_min, spots_left: s.spots_left };
+      const pattern = { id: s.id, club_id: c.id, weekday: s.weekday, start: s.start, duration_min: s.duration_min, spots_left: s.spots_left,
+        added_at: s.added_at ?? null, beginner: s.beginner ?? false };
       await sql`insert into session_pattern ${sql(pattern)} on conflict (id) do update set
-        weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left`;
+        weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left,
+        added_at = excluded.added_at, beginner = excluded.beginner`;
       // The demo week and the week after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December).
       for (const week of [demoWeek, nextWeek]) {
       const date = week[weekdays.indexOf(s.weekday)];

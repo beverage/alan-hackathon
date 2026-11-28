@@ -69,6 +69,9 @@ create table if not exists session_pattern (
   duration_min integer not null,
   spots_left integer not null
 );
+-- A session time or a beginner session the club added (the feed, companion.md section 7). Null: the usual timetable.
+alter table session_pattern add column if not exists added_at text;
+alter table session_pattern add column if not exists beginner boolean not null default false;
 
 -- One dated session. id is "<pattern id>@<date>".
 create table if not exists session_instance (

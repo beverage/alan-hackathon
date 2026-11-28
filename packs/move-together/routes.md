@@ -25,7 +25,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | `GET memory` | → `MemoryList` | Real: `recall()` at `now()`, newest first | ai | `memory` → phone `memory` |
 | `PATCH memory/[lineId]` | `UpdateMemoryLine` → `MemoryList` | Real: her words replace the fixed sentence, the weight doesn't move | ai | `updateMemoryLine` → phone `memory` |
 | `DELETE memory/[lineId]` | → `MemoryList` | Real: `forget()`; the weight reads as 0, and older check-ins don't bring it back | ai | `deleteMemoryLine` → phone `memory` |
-| `GET feed` | → `Feed` | Real: `feed()` from bookings, check-ins, pauses (and the Monday each ends), the ledger, invitations and her companion lines, only what she may see, up to `now()`, newest first; `feed.json` without a database | game | `feed` → phone `feed` |
+| `GET feed` | → `Feed` | Real: `feed()` from bookings, check-ins, pauses (and the Monday each ends), the ledger, invitations, her companion lines and sessions a club added (`session_pattern.added_at`, everyone counts as near), only what she may see, up to `now()`, newest first; `feed.json` without a database | game | `feed` → phone `feed` |
 | `GET pause-reason?week=` | → `WeekPause` | Real: whether she paused the week holding `week` (default today), and her reason | game | `weekPause` → phone `profile` |
 | `POST pause-reason` | `SetPauseReason` → `PauseReasonSet` | Real: her reason for a week she paused, or null for "No reason", in `private_pause_reason`; 404 when that week isn't paused | game | `setPauseReason` → phone `profile` |
 

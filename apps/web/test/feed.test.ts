@@ -101,6 +101,22 @@ describe.skipIf(!url)("move-together feed", () => {
     ]);
   });
 
+  it("a session a club added reaches everyone from the moment it's added", async () => {
+    const club = async (m: string) => (await lines(m)).filter(([k]) => k === "club_session");
+    setNow("2026-12-03T09:59:00");
+    expect(await club("sophie")).toEqual([]);
+    setNow("2026-12-03T10:00:00");
+    const walk = ["club_session", "nearby", "Montsouris Morning Walkers added a beginner session: Walking, Saturdays at 10:00"];
+    for (const m of ["sophie", "marc", "lea"]) expect(await club(m)).toEqual([walk]);
+
+    await sql`update session_pattern set added_at = '2026-12-03T08:00:00' where id = 'c08-s3'`;
+    try {
+      expect(await club("marc")).toEqual([walk, ["club_session", "nearby", "Pilates Collective Republique added a session: Pilates, Fridays at 17:00"]]);
+    } finally {
+      await sql`update session_pattern set added_at = null where id = 'c08-s3'`;
+    }
+  });
+
   it("nothing for friends or the pair carries a health word; an unknown member is a 404", async () => {
     for (const m of ["sophie", "marc", "lea"])
       for (const i of (await feedOf(m)).items.filter((i) => i.audience !== "member")) expect([i.text, hasHealthWord(i.text)]).toEqual([i.text, false]);

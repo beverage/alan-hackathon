@@ -161,7 +161,9 @@
           "weekday": "sat",
           "start": "10:00",
           "duration_min": 45,
-          "spots_left": 15
+          "spots_left": 15,
+          "added_at": "2026-12-03T10:00:00",
+          "beginner": true
         },
         {
           "id": "c01-s2",
