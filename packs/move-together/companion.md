@@ -55,6 +55,8 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] 5. A deleted line stays deleted and reads as 0 (`move-together-memory.test.ts`)
 - [x] 6. `clashes()` and `isFree()` are tested, and the import test covers `private_busy` (`move-together-busy.test.ts`, `move-together.test.ts`)
 
+Members can ask “Help me move more”, “Help me unwind”, or “Help me connect with someone” for an optional next step. Asking for guidance creates no booking, invitation or goal.
+
 **The other sections**
 
 - [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`
@@ -68,6 +70,8 @@ The checks below include the merged wording, model-input privacy and backoff cha
 Members can choose one private mental goal and one private social goal. “Set my mental goal to take a quiet break 3 days a week” sets an action in the member’s own words. “I completed my mental goal today” counts one day; “Show my wellbeing goals” reads the current week’s reports. Changing the action starts fresh. “Remove my mental goal” deletes its reports. Friends, clinicians and the projector do not receive these goals.
 
 A member can ask “Good morning” for today’s upcoming bookings and weekly progress. If the day is free and the approved goal has room, it offers up to two available sessions ranked by her activity and time preferences. She can ask “What’s my goal?” for the approved target and actual attendance. “Turn on my morning agenda at 08:30” enables a private daily card at the chosen morning time (08:00–11:59, default 09:00). “Turn off my morning agenda” or the card’s **Turn off morning agendas** button stops it. The server clock step delivers at most one agenda per day. Existing cards, the daily nudge budget, incognito, pauses, care and quiet hours take priority. `morning-agenda.test.ts` exercises the member routes against Postgres.
+
+If she has set a mental or social goal, the morning agenda can offer a small step for a quiet break or reaching out to someone. For a custom goal it offers to open the member’s own description. Mo alternates between eligible goals, leaves out a goal after its weekly target, and stops suggesting steps for the day once she records one. The member can ignore the suggestion or record completing it herself. Only her own screen renders this line. Editing or removing a goal updates an open agenda.
 
 ## 1. What changed
 

@@ -137,6 +137,17 @@ describe.skipIf(!url)("member speech service", () => {
     expect(next.actions[0]!.sessionId).not.toBe("new-sat");
   });
 
+  it("gives everyday guidance without acting or storing a goal, and honors a doctor hold", async () => {
+    expect((await ask("What can you do?")).message).toContain("Help me move more");
+    expect((await ask("How can I improve my mental health today?")).message).toContain("one minute");
+    expect((await ask("Help me connect with someone")).message).toContain("How’s your week?");
+    expect((await ask("Help me move more")).message).toContain("weekly target is 3");
+    expect(await listActions(sql, "sophie", at)).toEqual([]);
+    await ask("My leg is weaker");
+    expect((await ask("Help me unwind")).level).toBe("see_doctor");
+    expect((await ask("Help me move more")).message).not.toContain("available to book");
+  });
+
   it("offers only available sessions, and resolves simultaneous sessions by venue", async () => {
     await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
       values ('same-time', 'pilates', '2026-12-04', '17:00', 'North Hall', 'North', 2, 0, 30),
