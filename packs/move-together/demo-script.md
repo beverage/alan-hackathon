@@ -23,7 +23,7 @@ The clock column is what "Next step" moves to. *Live* means a presenter does it 
 
 | # | Clock | What happens | Who acts | Shows |
 | --- | --- | --- | --- | --- |
-| 1 | Wed 2 Dec 12:25 | Her Monday and Tuesday were well under her usual, from her own watch data. The toy has a dot: "A slow start to the week. Marc is going to Pilates at 12:30. Want to go together?" She taps yes. The companion books it and tells Marc | Sophie, live | Wearable signal, the moment engine, the toy, `book` and `tell_friend` through `act()`, her calendar left 12:30 free |
+| 1 | Wed 2 Dec 12:25 | Her Monday and Tuesday were well under her usual, from her own watch data. The toy has a dot: "A slow start to the week. Marc is going to Pilates at 12:30. Want to go together?" The pairing is picked in plain code (`slowStartPick()`): Marc's booking (seeded), her plan, her calendar, her memory. She taps yes. The companion books it and tells Marc | Sophie, live | Wearable signal, the pick, the moment engine, the toy, `book` and `tell_friend` through `act()`, her calendar left 12:30 free |
 | 2 | Wed 12:30 | Sophie and Marc check in together. The screen chimes: "Sophie and Marc showed up together · week 3", Berries at Marc's multiplier | Sophie and Marc, live | Check-in, pair streaks, Berries (10 × the highest friend multiplier) |
 | 3 | Wed 13:45 | "How did it go?" She holds to talk: loved it, back a bit stiff. Ease off: the companion offers to free Thursday's swim with Marc and book Friday's 17:00 Pilates with Léa instead. Yes: Thursday freed, Marc told she can't make it, Friday booked, Léa told. It skipped the 14:00 yoga because of her team meeting | Sophie, live | Voice, `readFeedback`, `careLevel()` at ease off, `release_spot`, `swap_gentler`, the calendar filter |
 | 4 | Thu 3 Dec 09:00, then Fri 17:00 and 17:50 | Thursday: "Léa is walking at Montsouris on Saturday at 10:00. Join her?" Yes: booked, Léa told. Friday 17:00: Sophie and Léa check in together. At 17:50 her weekly dose is done: "With Saturday's walk, that's your 3 sessions this week. Rest counts too", and nothing more is proposed | Sophie and Léa, live | `friend_going`, a second pair streak, `dose_reached`, Berries capped at the dose |
@@ -67,7 +67,7 @@ Not in the stepped script: adding a friend by QR or code, sharing off, Profile, 
 
 ## What the script needs before it runs
 
-Checked against `main` on 28 November at 14:00, after #51, #54 and #57.
+Checked against `main` on 28 November, after #51, #54, #57 and #64.
 
 **Done**
 
@@ -78,11 +78,16 @@ Checked against `main` on 28 November at 14:00, after #51, #54 and #57.
 
 **Still to do**
 
-1. **Load the cast's snapshot into the deployed database.** An operator does this, because the data stays local and untracked. Without it, beat 1 has no card.
-2. **Merge PR 65.** It adds the `dose_reached` (Fri 4 Dec 17:50) and `welcome_back` (Mon 14 Dec 09:00) moments, and sessions for the week of 14 December. With it, every moment in the script is scripted: `slow_start` 12:25, `afterwards` 13:45 (beat 3 starts there), `ease_off` 13:50, `friend_going` Thu 09:00, `dose_reached`, `standing_offer` Tue 8 Dec 09:00 and `welcome_back`.
-3. **Phone-to-phone check-in** (beats 2, 4 and 8). A check-in is still the club's QR (`method: "qr"`) or its 6-digit code, and scanning a friend's Profile QR adds a friend. This needs a phone change, so it must land before the 15:30 mobile lock. Fallback, which works today: on stage, each pair scans the club's sticker QR, held up by the narrator.
-4. **Make the clock's steps the script's steps.** `apps/web/src/demo-steps.ts` takes them from the moment times in `fixtures/moments.json`. It should list the clock times above, with 13:45 for beat 3. Once PR 65 is in, the moment times already cover beats 1, 3, 4, 6 and 9; the check-ins, the pause, the standing booking and the requests in beats 10 to 12 still need their own steps.
-5. **Check-ins and "together" on the projector** (beats 2, 4 and 8). `/projector` gets them from `GET /api/projector/current`, which still returns a fixture. Until that route is real, the stream shows the companion's lines but not the check-ins.
+1. **Load the cast's snapshot into the deployed database.** An operator does this, because the data stays local and untracked. Without a snapshot, beat 1 shows the scripted card, with the same words. With one, the card follows her data (#64), so check it before going on stage: if the snapshot doesn't say `slow_week` is detected by Wednesday, or the pick finds nothing, there is no card at all. The pick also needs Marc sharing and not in incognito.
+2. **The friends' side of each booking.** A check-in needs both people booked. Only Marc's Wednesday 2 December Pilates is seeded. For the check-ins to work:
+   - Léa joins Friday's Pilates from the invitation she gets at beat 3.
+   - Marc joins Wednesday 9 December from the one he gets at beat 7.
+   - Thursday's card says Léa is walking on Saturday, but nothing books her there.
+   *Recommended:* seed Léa on both of her sessions and Marc on 9 December, as history, so no beat hangs on a tap.
+3. **Merge PR 65.** It adds the `dose_reached` (Fri 4 Dec 17:50) and `welcome_back` (Mon 14 Dec 09:00) moments, and sessions for the week of 14 December. With it, every moment in the script is scripted: `slow_start` 12:25, `afterwards` 13:45 (beat 3 starts there), `ease_off` 13:50, `friend_going` Thu 09:00, `dose_reached`, `standing_offer` Tue 8 Dec 09:00 and `welcome_back`.
+4. **Phone-to-phone check-in** (beats 2, 4 and 8). A check-in is still the club's QR (`method: "qr"`) or its 6-digit code, and scanning a friend's Profile QR adds a friend. This needs a phone change, so it must land before the 15:30 mobile lock. Fallback, which works today: on stage, each pair scans the club's sticker QR, held up by the narrator.
+5. **Make the clock's steps the script's steps.** `apps/web/src/demo-steps.ts` takes them from the moment times in `fixtures/moments.json`. It should list the clock times above, with 13:45 for beat 3. Once PR 65 is in, the moment times already cover beats 1, 3, 4, 6 and 9; the check-ins, the pause, the standing booking and the requests in beats 10 to 12 still need their own steps.
+6. **Check-ins and "together" on the projector** (beats 2, 4 and 8). `/projector` gets them from `GET /api/projector/current`, which still returns a fixture. Until that route is real, the stream shows the companion's lines but not the check-ins.
 
 ## Open
 
