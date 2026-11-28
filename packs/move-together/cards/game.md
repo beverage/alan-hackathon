@@ -1,6 +1,15 @@
-# Lane card: game (proposed: Sundar, with Alex)
+# Lane card: game, and everything not handed out yet (Alex)
+
+Alex holds this lane and hands parts of it out as people become free. Take a part by telling Alex, then say so in the team chat.
 
 **Owns:** challenge 2 (`companion.md`, sections 6 and 7): bookings, friendships, sharing, "Friends may nudge me" and incognito, Home and profile (spec 3); check-ins, `rewardFor`, `advanceStreaks`, pauses and the ledger (spec 4, with the new Berries table); the feed; spending Berries; fair play (T4); and the clinician summary as a nice to have (T5).
+
+**Also held here until handed out**
+
+- T6: loading the real data into the deployed database (`qovery shell … -c node -c db/cli.ts -c seed`, which handles no secret), and spec 7's demo reset (deletes `source = 'app'` rows, the private store included, and puts the clock back).
+- The companion as a delegate (actions, a mandate, a log with undo), if the team takes it on: the shapes must land before 17:00.
+- The ai lane after Hlib stops at 16:00.
+- The open points of `companion.md`, section 11: the clinician page's place, the voice lines, what the gateway keeps, who confirms the red-flag list, a pain score, spending Berries.
 
 **Starts from**
 
