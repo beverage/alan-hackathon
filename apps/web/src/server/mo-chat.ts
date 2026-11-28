@@ -15,6 +15,7 @@ const signals = {
   availability: /\b(?:availab\w*|openings?|a spot|options?|could i go|where can i|find me)\b/i,
   goal: /\b(?:goals?|targets?|progress|on track|how many more|times (?:left|remaining)|need to show up)\b/i,
   preferences: /\b(?:prefer\w*|remember|enjoy(?:ed|ing)|memor(?:y|ies)|what i like|what do i like|favourites?|favorites?)\b/i,
+  tailored: /\b(?:personali[sz]e\w*|tailor\w*|based on|what suits me|that suit(?:s)? me|picked for me|fit my preferences)\b/i,
   device: /\b(?:wearable|tracker|device|watch|sleep|slept|steps|resting heart rate|readings?)\b/i,
   lab: /\b(?:lab|labs|blood test)\b/i,
   projection: /\b(?:what if|what would happen|preview|scenario|simulate|what difference|if i (?:walk|add))\b/i,
@@ -59,7 +60,9 @@ const tools = {
 } as const;
 export type MoReadTool = keyof typeof tools;
 type ReceiptTopic = "booking" | "schedule" | "goal" | "preference" | "sharing";
-export type MoReadResult = string | { text: string; status: "available" | "empty" | "limited"; topic?: ReceiptTopic } | null;
+// The public timetable's categories; new or member-authored identifiers must never enter the model prompt by accident.
+const catalogue = new Set("walking nordic_walking running_moderate running_intensive yoga pilates tai_chi swimming aqua_fitness cycling judo golf tennis boxing horse_riding climbing padel fencing".split(" "));
+export type MoReadResult = string | { text: string; status: "available" | "empty" | "limited"; topic?: ReceiptTopic; activityPreferences?: string[] } | null;
 
 const toolNames = Object.keys(tools) as [MoReadTool, ...MoReadTool[]];
 const planSchema = z.object({ tools: z.array(z.enum(toolNames)).max(2) }).strict();
@@ -103,7 +106,7 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
   let requested: MoReadTool[] = ["receipt"];
   if (!receipt) {
     const planned = await extract(model, { task: "mo.chat.plan", instructions: system +
-      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. When the user asks for a personal fact choose the relevant tool.",
+      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. For a tailored activity idea based on what the member likes, use memory alongside physical or sessions when useful. For a personal fact choose the relevant tool.",
       input: JSON.stringify({signals: meaning, words, tools: menu.map(name => ({name, use: tools[name]}))}),
       schema: planSchema, fallback: { tools: [] } });
     if (planned.source !== "model" || planned.value.tools.includes("receipt")) return null;
@@ -121,11 +124,14 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
     if (hint) return {tool, guidance:hint};
     facts.push(value.text);
     const topic = value.topic && ["booking","schedule","goal","preference","sharing"].includes(value.topic) ? value.topic : undefined;
-    return {tool, ref:"F" + facts.length, status:value.status, topic};
+    const wantsPreferences = meaning.includes("tailored") || (meaning.includes("preferences") && (meaning.includes("activities") || meaning.includes("movement")));
+    const activityPreferences = tool === "memory" && wantsPreferences && value.status === "available" &&
+      Array.isArray(value.activityPreferences) ? [...new Set(value.activityPreferences.filter(p => catalogue.has(p)))].slice(0, 3) : [];
+    return {tool, ref:"F" + facts.length, status:value.status, topic, ...(activityPreferences.length ? {activityPreferences} : {})};
   });
   if (receipt && !facts.length) return null;
   const composed = await extract(model, {task:"mo.chat.compose", instructions: system +
-    " Write your own concise conversational answer, usually 1–3 sentences. Avoid a follow-up after a straightforward lookup unless it resolves a genuine ambiguity. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. For a receipt set reply to exactly {F1}, then choose a relevant receiptNext matching its topic, clarify for a limited or empty outcome, or none. The factual receipt is immutable. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals.",
+    " Write your own concise conversational answer, usually 1–3 sentences. Avoid a follow-up after a straightforward lookup unless it resolves a genuine ambiguity. For everyday coaching acknowledge the specific situation, offer one feasible idea, and ask a relevant follow-up only if useful. For no lookup, answer or ask a natural question. Respect negation and time pressure. For a local fact, place its {F1} or {F2} exactly once intact; each expands to a complete authoritative sentence. Never paraphrase or add a private fact. If approved activityPreferences are present, you may use one of those public activity names to tailor an optional suggestion, without implying an available class or making a booking. For a receipt set reply to exactly {F1}, then choose a relevant receiptNext matching its topic, clarify for a limited or empty outcome, or none. The factual receipt is immutable. An unavailable or empty result must never become a factual claim. No invented names or times. Do not refer to tools or internal privacy signals.",
     input:JSON.stringify({signals:meaning,words,results:hints}),schema:composeSchema,fallback:{reply:""}});
   if (composed.source === "model") {
     if (receipt) {
