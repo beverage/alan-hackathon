@@ -2,6 +2,8 @@
 
 Our idea for the Alan AI Health Hack, entered for challenge 1 (a companion that remembers, acts and speaks first) and challenge 2 (a game). The idea is Hlib's. This folder holds the documents, the scaffold's tables, seed and fixtures, and one card per lane.
 
+Start with the [hackathon brief and data rules](kickoff.md) for the event criteria, our demo cast and what belongs in Git.
+
 ## The idea in one paragraph
 
 Alan's back pain programme runs for two weeks at home. Move Together is what comes after: a clinician approves a plan (limits, a weekly dose, activity types), and a small companion inside a social app speaks first at the right moment. It proposes real sessions near the member inside that plan, ideally with a friend who is going, books on a yes, asks how it went, and remembers. The member goes with friends, they check in together at the club, and showing up together grows a shared streak and earns Berries. Plain code decides when to ease off and when to say "talk to a doctor", in fixed sentences. Her personal data stays in a private store that no friend, club or clinician route can reach, and nothing goes to a practitioner automatically.
