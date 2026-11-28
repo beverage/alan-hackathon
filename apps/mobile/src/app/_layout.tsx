@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Stack, router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Pressable, Text } from "react-native";
+import { Platform, Pressable, Text } from "react-native";
 import { PrivateStepsProvider } from "../lib/private-steps.tsx";
 import { loadApiUrl } from "../lib/api.ts";
 import { loadUser } from "../lib/session.ts";
@@ -57,7 +57,13 @@ export default function RootLayout() {
         <Stack.Screen name="session" options={{ title: "Session" }} />
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
         <Stack.Screen name="together" options={{ title: "" }} />
-        <Stack.Screen name="companion" options={{ title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1], sheetGrabberVisible: true, sheetExpandsWhenScrolledToEdge: true }} />
+        <Stack.Screen name="companion" options={Platform.OS === "android" ? {
+          presentation: "transparentModal", headerShown: false, animation: "fade",
+          contentStyle: { backgroundColor: "transparent" },
+        } : {
+          title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1],
+          sheetGrabberVisible: true, sheetExpandsWhenScrolledToEdge: true,
+        }} />
         <Stack.Screen name="memory" options={{ title: "What it remembers", ...sheet }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />
         <Stack.Screen name="actions" options={{ title: "What I did for you", ...sheet }} />

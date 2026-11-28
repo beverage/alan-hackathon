@@ -6,7 +6,8 @@
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
@@ -23,7 +24,44 @@ const bar = { paddingHorizontal: 18, borderRadius: theme.radius.input, borderWid
 /** One line of the thread: something said (hers on the right), or the companion's reply with what it did. */
 type Line = { text: string; mine?: boolean } | { reply: AnswerResult | SayResult };
 
-export default function Companion({ visible = true }: { visible?: boolean } = {}) {
+export default function Companion() {
+  return Platform.OS === "android" ? <AndroidChatSheet /> : <CompanionChat />;
+}
+
+function AndroidChatSheet() {
+  const [expanded, setExpanded] = useState(false);
+  const { top } = useSafeAreaInsets();
+  useEffect(() => {
+    const keyboard = Keyboard.addListener("keyboardDidShow", () => setExpanded(true));
+    return () => keyboard.remove();
+  }, []);
+
+  return (
+    <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.32)" }}>
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => router.back()} />
+      <View accessibilityViewIsModal style={{
+        height: expanded ? "100%" : "55%", paddingTop: expanded ? top : 0,
+        backgroundColor: theme.color.bg, borderTopLeftRadius: expanded ? 0 : 24,
+        borderTopRightRadius: expanded ? 0 : 24, overflow: "hidden",
+      }}>
+        <Row style={{ paddingHorizontal: 16, justifyContent: "space-between" }}>
+          <Body style={{ fontWeight: theme.font.weight.heavy }}>Mo</Body>
+          <Row>
+            <Pressable accessibilityRole="button" onPress={() => setExpanded(value => !value)} style={{ padding: 12 }}>
+              <Body>{expanded ? "Collapse" : "Expand"}</Body>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ padding: 12 }}>
+              <Body>Close</Body>
+            </Pressable>
+          </Row>
+        </Row>
+        <CompanionChat />
+      </View>
+    </View>
+  );
+}
+
+export function CompanionChat({ visible = true }: { visible?: boolean } = {}) {
   const me = useUser();
   const [voice, setVoice] = useState(false);
   useFocusEffect(useCallback(() => () => setVoice(false), []));
