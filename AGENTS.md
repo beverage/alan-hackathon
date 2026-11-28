@@ -18,6 +18,8 @@ A hackathon base: an Expo phone app (iPhone), a Next.js web app that holds the A
 
 **Cutoffs on the day:** at 15:30 the mobile app is locked and goes to Kyrylo for full testing; after that only fixes for what he finds. After 17:00 no change to API shapes and no mobile app change. A new native module (anything in `apps/mobile` that needs `expo install` of a native package) needs Alex: it means rebuilding and re-cabling three phones.
 
+**Progress** is kept in the pack, not in `specs.md` (a frozen export). The pull request that finishes an item ticks it in the pack's status list ("Where it stands" in `packs/<idea>/companion.md`) and names the test that proves it. One that changes a route updates its row in `packs/<idea>/routes.md`.
+
 **Decisions** that constrain someone else or reverse a direction get one short file each in `docs/decisions/` (its README has the format). Not every choice: details go in the code. Check the titles there when your work touches someone else's.
 
 ## Commands
