@@ -1,6 +1,6 @@
 // Home (spec 3, companion.md): plan progress, Berries, the companion with a dot when it has something to say,
 // invitations, friends. Owner: screens (the toy in a corner is theirs).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { usePoll } from "@base/shared/poll";
@@ -8,6 +8,7 @@ import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { playScanSound } from "../lib/sound.ts";
 import { Pager } from "../lib/pager.tsx";
 import { WeeklyGoalTrail } from "../lib/weekly-goal-trail.tsx";
 import Feed from "./feed.tsx";
@@ -40,6 +41,10 @@ export default function Home() {
   const me = useUser();
   const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const hasSomething = Boolean(now?.moment);
+  // A new message from Mo dings and taps, once per message.
+  // shortcut: only while the app is open on these pages, a locked phone needs push (expo-notifications, a rebuild).
+  const momentId = now?.moment?.id;
+  useEffect(() => { if (momentId) playScanSound(); }, [momentId]);
   return (
     <Pager
       companion={{ hasSomething }}

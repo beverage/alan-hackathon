@@ -61,7 +61,7 @@ export default function RootLayout() {
           presentation: "transparentModal", headerShown: false, animation: "fade",
           contentStyle: { backgroundColor: "transparent" },
         } : {
-          title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1],
+          title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1], sheetInitialDetentIndex: 1,
           sheetGrabberVisible: true, sheetExpandsWhenScrolledToEdge: true,
         }} />
         <Stack.Screen name="memory" options={{ title: "Memory", ...sheet }} />
