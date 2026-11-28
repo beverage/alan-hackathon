@@ -63,7 +63,7 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [ ] Section 14: not started
 
 
-Member speech now distinguishes schedule questions, explicit preferences and booking requests. A booking with multiple matches asks for a day and time. A request to stop offers incognito. The route checks are in `move-together-speech.test.ts`.
+A member can ask “Good morning” for the next booking and weekly progress, or “What’s my goal?” for the approved target and actual attendance. The agenda is on demand. An automatic morning digest and a member-selected reminder time remain product proposals.
 
 ## 1. What changed
 
