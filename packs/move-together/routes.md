@@ -39,6 +39,7 @@ Every route under `apps/web/app/api`, as of 28 Nov at 14:00, after PR 51 (32 rou
 | `POST /api/friendships` | `CreateFriendship` → `Friendship` | Real: by id or by her friend's code; 400 her own code, 404 unknown | game | `createFriendship` → phone `profile`, `scan` |
 | `GET /api/projector/current` | → `ProjectorCurrent` | Real: the session open for check-in at `now()` (else the next one booked that day), who is in (sharing, not incognito), and once two friends are in, "together" with the pair's streak week and the group's Berries. `code` and `link` are null: no sticker (decision 2026-11-28-1435). Fixture without a database | screens | `projector` → web `/projector` |
 | `GET /api/fairplay` | → `FairPlay` | Stub | game | `fairPlay` → web `/fairplay` |
+| `GET /api/metrics` | → `Impact` | Stub: `fixtures/impact.json`. Totals and rates only, no member id. `impact-baseline.ts` writes the baseline weeks from the raw files; placeholders until it has run | Alex | `impact` → web `/impact` |
 
 ## Clinician routes
 
@@ -75,10 +76,10 @@ Every real route. The ones that keep a fixture for a bare server (`home`, `profi
 
 ## Gaps worth knowing
 
-- Four routes are still stubs (`fairplay` and the clinician's three), and `home` is mostly fixture.
+- Five routes are still stubs (`fairplay`, `metrics` and the clinician's three), and `home` is mostly fixture.
 - `updatePlan` has no caller: the clinician's dose edit, whose review state the pivot removed.
 - `backOff()` and `memoryAllows()` are built and tested, but no route calls them yet.
 - `POST say` doesn't use `readIntent` yet, and nothing handles "stop".
-- There is no metrics route yet: see the stretch goal in `companion.md`, section 14.
+- `GET /api/metrics` serves the impact page from a fixture; the measures from the tables are still the stretch goal in `companion.md`, section 14.
 - Spending Berries has no route (`companion.md`, section 11, open question 6).
 - After 17:00, no route may change its shape.

@@ -59,7 +59,7 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [x] Section 7: the feed (#48, #50)
 - [ ] Section 8: steps 1, 2, 4, 5, 6 and 7 have route tests. Steps 3 and 8 have none, and no step has been run on the phones.
 - [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
-- [ ] Section 14: not started
+- [ ] Section 14: the page `/impact` and `GET /api/metrics` are in, on a fixture (`impact.test.ts`). Grey lines are the pool's weeks without the app, blue lines are worked out from them by `simulate()` under the assumptions the page states, and the tiles and the funnel are a simulated cohort. Still to do: run `packs/move-together/impact-baseline.ts` on the raw files, since the baseline weeks are placeholders until then and the page says so; the five headline measures from the tables; the private store's aggregate; the event log.
 
 
 ## 1. What changed
