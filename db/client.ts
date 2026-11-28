@@ -3,6 +3,7 @@
 import postgres from "postgres";
 
 export type Sql = postgres.Sql;
+export type QuerySql = postgres.ISql;
 
 let shared: Sql | null = null;
 

@@ -24,9 +24,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // no store: her history is unknown, so nothing counts as answered or ignored
     const moment = moments({ id, incognito: false, due: mine.map((f) => Moment.parse(f.moment)), answers: null }, t);
     const level = CareLevel.parse(mine.filter((f) => f.moment.at <= t).at(-1)?.level ?? "carry_on");
-    return ok(CurrentMoment, { now: t, level, moment });
+    return ok(CurrentMoment, { now: t, level, moment: level === "see_doctor" ? null : moment });
   }
   const sql = db();
-  const pick = moments(await companionMember(sql, id, t), t);
-  return ok(CurrentMoment, { now: t, level: await latestCare(sql, id, t), moment: pick ? Moment.parse(pick) : null });
+  const level = await latestCare(sql, id, t);
+  const pick = level === "see_doctor" ? null : moments(await companionMember(sql, id, t), t);
+  return ok(CurrentMoment, { now: t, level, moment: pick ? Moment.parse(pick) : null });
 }

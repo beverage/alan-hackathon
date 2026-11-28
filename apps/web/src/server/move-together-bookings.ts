@@ -6,7 +6,7 @@
 // shortcut: spots aren't counted; a full session can still be booked. Count app bookings against spots_left (and give
 // them back on undo and reset) if a session can ever fill up in the demo.
 import { now } from "@base/core";
-import type { Sql } from "@base/db";
+import type { QuerySql, Sql } from "@base/db";
 import type { Booking, BookingCreated, CreateBooking } from "@base/shared";
 import { quote, weekOf } from "./move-together-game.ts";
 import { inviteFriends } from "./move-together-invitations.ts";
@@ -15,9 +15,14 @@ import { say } from "./move-together-words.ts";
 type Row = { id: string; member_id: string; session_id: string; created_at: string; source: Booking["source"] };
 const toBooking = (r: Row): Booking => ({ id: r.id, memberId: r.member_id, sessionId: r.session_id, createdAt: r.created_at, source: r.source });
 
+export async function findBooking(sql: QuerySql, memberId: string, sessionId: string): Promise<Booking | null> {
+  const [row] = await sql<Row[]>`select * from booking where member_id = ${memberId} and session_id = ${sessionId}`;
+  return row ? toBooking(row) : null;
+}
+
 /** Books her into the session once. `created` is false when she was already booked (that row is returned).
  *  Null when the member or the session doesn't exist. */
-export async function book(sql: Sql, memberId: string, sessionId: string): Promise<{ booking: Booking; created: boolean } | null> {
+export async function book(sql: QuerySql, memberId: string, sessionId: string): Promise<{ booking: Booking; created: boolean } | null> {
   const [known] = await sql`select (select count(*) from member where id = ${memberId})::int as m,
     (select count(*) from session_instance where id = ${sessionId})::int as s`;
   if (!known?.m || !known.s) return null;
@@ -29,13 +34,13 @@ export async function book(sql: Sql, memberId: string, sessionId: string): Promi
     await sql`update invitation set state = 'joined' where for_member = ${memberId} and session_id = ${sessionId} and state = 'shown'`;
     return { booking: toBooking(made), created: true };
   }
-  const [had] = await sql<Row[]>`select * from booking where member_id = ${memberId} and session_id = ${sessionId}`;
-  return { booking: toBooking(had!), created: false };
+  const had = await findBooking(sql, memberId, sessionId);
+  return had && { booking: had, created: false };
 }
 
 /** Frees her spot; false when there was none. Only a booking made in the app: history rows stay, so the demo reset
  *  (which deletes app rows only) never loses one. */
-export async function unbook(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
+export async function unbook(sql: QuerySql, memberId: string, sessionId: string): Promise<boolean> {
   const r = await sql`delete from booking where member_id = ${memberId} and session_id = ${sessionId} and source = 'app'`;
   return r.count > 0;
 }

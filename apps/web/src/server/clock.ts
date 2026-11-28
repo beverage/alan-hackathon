@@ -15,3 +15,13 @@ export async function loadClock(sql: Sql): Promise<void> {
   const [row] = await sql<{ now: string }[]>`select now from demo_clock`;
   setNow(row?.now ?? null);
 }
+
+
+const state = globalThis as { __clockChange?: Promise<void> };
+
+/** A single clock serves this process. Overlapping steps and resets run in request order. */
+export function serializeClockChange<T>(work: () => Promise<T>): Promise<T> {
+  const result = (state.__clockChange ?? Promise.resolve()).then(work);
+  state.__clockChange = result.then(() => {}, () => {});
+  return result;
+}

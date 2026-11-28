@@ -101,13 +101,13 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     const m2 = await moment();
     log("2 card", m2.moment?.kind, m2.moment?.id, m2.level);
     await step("2026-12-02T13:47:00");
-    const a2 = await answer({ momentId: "mo-sophie-2", choice: "loved_it", words: "Loved it, my back is a bit stiff" });
+    const a2 = await answer({ momentId: "afterwards/sophie/c08-s2@2026-12-02", choice: "loved_it", words: "Loved it, my back is a bit stiff" });
     log("2 answer", a2.level, a2.message, a2.berries);
     await step("2026-12-02T13:50:00");
     const m3 = await moment();
     log("2 card", m3.moment?.kind, m3.moment?.id, m3.level);
     await step("2026-12-02T13:52:00");
-    const a3 = await answer({ momentId: "mo-sophie-3", choice: "yes" });
+    const a3 = await answer({ momentId: "ease_off/sophie/c06-s1@2026-12-03", choice: "yes" });
     log("2 yes", a3.message, a3.actions.map(brief));
     log("2 booked", await booked());
 
@@ -124,7 +124,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
     const m5 = await moment();
     log("4 card", m5.moment?.kind, m5.moment?.id, m5.level);
     await step("2026-12-08T09:01:00");
-    const a5 = await answer({ momentId: "mo-sophie-5", choice: "yes" });
+    const a5 = await answer({ momentId: "standing_offer/sophie/c08-s2/marc", choice: "yes" });
     log("4 yes", a5.message, a5.actions.map(brief));
     const mandate = S.Mandate.parse(await (await r.mandate.GET(json("GET"), id("sophie"))).json());
     log("4 streak", await streak()); // the week turned: Wednesday counted
@@ -165,14 +165,14 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
       "1 big screen | c08-s2@2026-12-02 | [] | nobody together",
       "1 check-in | 201 | [Sophie] | 10 × 1.2 with Sophie | [Sophie ×1.3 next week]", // the streak's third week
       "1 big screen | c08-s2@2026-12-02 | [Marc; Sophie] | Marc and Sophie together · week 3 · +24 Berries",
-      "2 card | afterwards | mo-sophie-2 | carry_on",
+      "2 card | afterwards | afterwards/sophie/c08-s2@2026-12-02 | carry_on",
       "2 answer | ease_off | Let's take it gently: easier sessions first, and no invitations go out for now. You can also pause the week. | 2",
-      "2 card | ease_off | mo-sophie-3 | ease_off",
+      "2 card | ease_off | ease_off/sophie/c06-s1@2026-12-03 | ease_off",
       "2 yes | Booked. See you at 17:00. | [release_spot/proposal/done: Freed your spot at Swimming, Thursday 14:30. (undo until 2026-12-03T12:30:00); tell_friend/proposal/done: Told Marc: Sophie can't make Swimming on Thursday.; book/proposal/done: Booked Pilates, Friday 17:00. (undo until 2026-12-04T15:00:00); tell_friend/proposal/done: Told Léa: Sophie is joining you at Pilates, Friday 17:00.]",
       "2 booked | [c08-s2@2026-12-02; c08-s3@2026-12-04]",
-      "3 card | friend_going | mo-sophie-4 | ease_off",
+      "3 card | friend_going | friend_going/sophie/c01-s1@2026-12-05 | ease_off",
       "3 ignored | 0 | [c08-s2@2026-12-02; c08-s3@2026-12-04]",
-      "4 card | standing_offer | mo-sophie-5 | carry_on",
+      "4 card | standing_offer | standing_offer/sophie/c08-s2/marc | carry_on",
       "4 yes | From now on I'll book Wednesday Pilates with Marc each week, the day before, and tell you. | []",
       "4 streak | Sophie and Marc: 3 weeks before this one, ×1.3",
       "4 mandate | [book/auto: Every Wednesday: Pilates at 12:30 with Marc]",
@@ -181,7 +181,7 @@ describe.skipIf(!url)("move-together: the demo walk, steps 1 to 8, then the rese
       "7 said | see_doctor | What you describe should be checked by a doctor. I won't suggest any activity for now. | [Call your doctor or book a teleconsultation today.; In an emergency, call 15 or 112.] | [propose/said/refused/see_doctor: Nothing booked or proposed: what you describe should be checked by a doctor first.]",
       "6-7 booked nothing | true",
       "8 memory | [activity: You like Pilates; answer: “Loved it, my back is a bit stiff” (Wednesday, after Pilates); friend: You like going with Léa; friend: You like going with Marc; hour: 12:30 suits you; hour: 17:00 suits you]",
-      "8 before incognito | mo-sophie-4",
+      "8 before incognito | friend_going/sophie/c01-s1@2026-12-05",
       "8 incognito | null",
     ]);
     const r = await routes();

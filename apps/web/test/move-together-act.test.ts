@@ -4,10 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import * as S from "@base/shared";
+import { seedMomentFixtures } from "../../../packs/move-together/seed.ts";
 import { migrate, seed } from "../../../db/run.ts";
 import { book } from "../src/server/move-together-bookings.ts";
 import { act, swap, undo, type ActInput, type SwapInput } from "../src/server/move-together-act.ts";
-import { listActions } from "../src/server/move-together-private.ts";
+import { listActions, setMandate } from "../src/server/move-together-private.ts";
 import { hasHealthWord, say } from "../src/server/move-together-words.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -28,6 +29,7 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     process.env.DB_SCHEMA = schema;
     await migrate(sql, schema);
     await seed(sql);
+    await seedMomentFixtures(sql, true);
   });
   beforeEach(async () => {
     setNow("2026-12-02T12:25:00");
@@ -56,6 +58,13 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     expect(card!.text).toBe(say("tellFriendJoining", { member: "Sophie", activity: "Pilates", day: "Wednesday", start: "12:30" }));
     expect(hasHealthWord(card!.text)).toBe(false);
     expect((await listActions(sql, "sophie", "2026-12-02T23:59:59")).length).toBe(2);
+  });
+
+  it("a standing booking cannot send an update to a friend who withdrew sharing", async () => {
+    await sql`update member set sharing = false where id = 'marc'`;
+    const result = await act(sql, yes({ action: "tell_friend", origin: "standing", friendId: "marc" }));
+    expect(result).toBeNull();
+    expect(await rows("invitation")).toHaveLength(0);
   });
 
   it("a red flag in her words refuses the booking: nothing booked, nobody told, the refusal logged", async () => {
@@ -170,6 +179,48 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     for (const [, text] of cards) expect(hasHealthWord(text)).toBe(false);
   });
 
+  it("keeps the original booking and logs only the refusal if a replacement is denied", async () => {
+    setNow("2026-12-02T13:50:00");
+    await book(sql, "sophie", thu);
+    const before = await rows("booking");
+    await setMandate(sql, "sophie", "book", "never", null);
+    try {
+      const { POST } = await import("../app/api/members/[id]/answers/route.ts");
+      const res = S.AnswerResult.parse(await (await POST(post({ momentId: "mo-sophie-3", choice: "yes" }), id("sophie"))).json());
+      expect(res.booking).toBeNull();
+      expect(res.actions).toMatchObject([{ action: "book", outcome: "refused", reason: "mandate_never", sessionId: fri }]);
+      expect(res.message).toBe(res.actions[0]!.text);
+      expect((await listActions(sql, "sophie", "2026-12-31T00:00:00")).map(a => a.id)).toEqual(res.actions.map(a => a.id));
+      expect(await rows("booking")).toEqual(before);
+      expect(await rows("invitation")).toEqual([]);
+    } finally {
+      await setMandate(sql, "sophie", "book", "ask", null);
+    }
+  });
+
+  it("rolls back both bookings, notifications and receipts when the last notification fails", async () => {
+    await book(sql, "sophie", thu);
+    const before = await rows("booking");
+    await sql`alter table invitation add constraint simulated_send_failure check (for_member <> 'lea')`;
+    try {
+      await expect(swap(sql, swapping())).rejects.toMatchObject({ code: "23514" });
+      expect(await rows("booking")).toEqual(before);
+      expect(await rows("invitation")).toEqual([]);
+      expect(await listActions(sql, "sophie", "2026-12-31T00:00:00")).toEqual([]);
+    } finally {
+      await sql`alter table invitation drop constraint simulated_send_failure`;
+    }
+  });
+
+  it("two simultaneous requests commit one swap and notify each friend once", async () => {
+    await book(sql, "sophie", thu);
+    const results = await Promise.all([swap(sql, swapping()), swap(sql, swapping())]);
+    expect(results.map(r => r?.lines.length).sort()).toEqual([0, 4]);
+    expect(results.every(r => r?.booking?.sessionId === fri)).toBe(true);
+    expect((await rows("booking")).map(b => b.session_id)).toEqual([fri]);
+    expect((await rows("invitation")).map(c => c.for_member).sort()).toEqual(["lea", "marc"]);
+  });
+
   it("with nothing to free, the swap only books and tells; a red flag or a harder session stops it at the gate", async () => {
     expect((await swap(sql, swapping()))!.lines.map((a) => a.action)).toEqual(["book", "tell_friend"]);
     await sql`delete from booking`;
@@ -195,7 +246,7 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
   });
 
   it("backing off: after she undoes two automatic bookings, the companion asks first again", async () => {
-    await sql`insert into private_mandate (member_id, action, level) values ('sophie', 'book', 'auto')`;
+    await setMandate(sql, "sophie", "book", "auto", null);
     const auto = (sessionId: string) => act(sql, yes({ sessionId, origin: "standing", herYes: false }));
     const one = (await auto(fri))!.line;
     expect(one.outcome).toBe("done");
@@ -225,8 +276,8 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     expect([await logged(), await rows("booking")]).toEqual([[["propose", "refused", "see_doctor"]], []]);
   });
 
-  it("an activity in her plan, asked for by day, is booked on the next such session, and logged", async () => {
-    const pilates = await sayIt("Can you book me Pilates on Friday?");
+  it("an activity in her plan, asked for by day and time, is booked, and logged", async () => {
+    const pilates = await sayIt("Can you book me Pilates on Friday at 12:30?");
     expect(pilates.actions.map((a) => [a.action, a.outcome, a.sessionId])).toEqual([["book", "done", "c20-s2@2026-12-04"]]);
     expect(pilates.message).toBe(say("logBooked", { activity: "Pilates", day: "Friday", start: "12:30" }));
     expect((await rows("booking")).map((b) => b.session_id)).toEqual(["c20-s2@2026-12-04"]);

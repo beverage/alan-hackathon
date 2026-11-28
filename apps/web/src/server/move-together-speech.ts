@@ -1,0 +1,225 @@
+import { createHash } from "node:crypto";
+import { now, type Provider } from "@base/core";
+import type { Sql } from "@base/db";
+import type { SayResult } from "@base/shared";
+import { topicsIn, wearableAnswer } from "./companion-context.ts";
+import { readIntent } from "./move-together-ai.ts";
+import { act, actPauseWeek, refuse } from "./move-together-act.ts";
+import { weeklyProgress } from "./move-together-home.ts";
+import { weekOf } from "./move-together-game.ts";
+import { latestCare, mandateLevel, remember, stricter } from "./move-together-private.ts";
+import { candidatesFor, friendsLine } from "./move-together-sessions.ts";
+import { dayName, refusalText } from "./move-together-stub.ts";
+import { careLevel, say } from "./move-together-words.ts";
+
+type Activity = { id: string; label: string };
+const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const aliases: Record<string, string[]> = {
+  running_intensive: ["interval run", "intervals"], running_moderate: ["easy run"],
+  swimming: ["swim"], walking: ["walk"], nordic_walking: ["nordic walk"],
+};
+const clean = (s: string) => s.toLowerCase().replaceAll("’", "'").replace(/\s+/g, " ").trim();
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function names(activity: Activity) {
+  return [activity.label.toLowerCase(), ...(aliases[activity.id] ?? [])];
+}
+
+function namedActivity(words: string, activities: Activity[]) {
+  return activities.flatMap(activity => names(activity).map(name => ({ name, activity })))
+    .sort((a, b) => b.name.length - a.name.length)
+    .find(({ name }) => new RegExp(`\\b${escaped(name)}\\b`).test(words))?.activity;
+}
+
+const timePattern = "(?:[01]?\\d|2[0-3]):[0-5]\\d";
+const whenPattern = `(?:\\d{4}-\\d{2}-\\d{2}|today|tomorrow|${days.join("|")})`;
+
+/** A mutation requires the entire utterance to be an affirmative command naming exactly one activity.
+ * Modifiers we cannot honour (negation, conditions, a second activity, another person) never disappear. */
+export function bookingCommand(words: string, activities: Activity[]) {
+  const command = clean(words).match(/^(?:(?:can|could|would) you )?(?:please )?(?:book|reserve) (?:me )?(?:the |a )?(.+?)[?!.]?$/);
+  if (!command) return null;
+  for (const activity of activities) {
+    const match = command[1]!.match(new RegExp(`^(?:${names(activity).map(escaped).join("|")})(?: (?:on )?(${whenPattern}))?(?: at (${timePattern}))?(?: at "([^"]+)")?(?: please)?$`));
+    if (match) return { activity, day: match[1], start: match[2]?.padStart(5, "0"), venue: match[3] };
+  }
+  return null;
+}
+
+function dateRange(today: string, day: string | undefined, words: string) {
+  const d = new Date(today + "T12:00:00Z");
+  const after = (offset: number) => new Date(d.getTime() + offset * 86400000).toISOString().slice(0, 10);
+  if (day?.includes("-")) return { from: day, to: day };
+  if (words.includes("next week")) {
+    const next = weekOf(after(7));
+    if (!day) return { from: next.monday, to: next.sunday };
+    const offset = (days.indexOf(day) + 6) % 7;
+    const date = new Date(new Date(next.monday + "T12:00:00Z").getTime() + offset * 86400000).toISOString().slice(0, 10);
+    return { from: date, to: date };
+  }
+  if (!day) return { from: today, to: words.includes("this week") ? weekOf(today).sunday : after(6) };
+  const offset = day === "today" ? 0 : day === "tomorrow" ? 1 : (days.indexOf(day) - d.getUTCDay() + 7) % 7;
+  const date = after(offset === 0 && words.includes(`next ${day}`) ? 7 : offset);
+  return { from: date, to: date };
+}
+
+type Slot = { date: string; start: string; label: string; area: string; friendNames?: string[] };
+const list = (rows: Slot[]) => rows.slice(0, 5).map(r =>
+  [say("speechSlot", { day: dayName(r.date), date: r.date, start: r.start, activity: r.label, area: r.area }), friendsLine(r.friendNames ?? [])].filter(Boolean).join(". ")).join("\n");
+
+type BookingOption = Slot & { name: string };
+
+function chooseBooking(eligible: BookingOption[], matches: BookingOption[]) {
+  const commands = eligible.map(c => say("speechCommand", {
+    activity: c.label, date: c.date, start: c.start, venue: c.name,
+  }));
+  const ambiguous = eligible.some(c => c.name.includes('"') || matches.filter(other =>
+    c.date === other.date && c.start === other.start && clean(c.name) === clean(other.name)).length > 1);
+  if (ambiguous)
+    return say("speechChooseOnScreen");
+  return say("speechChoose", { options: commands.slice(0, 5).join("\n") });
+}
+
+/** The explicit request service. Only the member route may call it. */
+export async function answerSpeech(sql: Sql | null, memberId: string, text: string, model: () => Provider): Promise<SayResult | null> {
+  const at = now();
+  const words = clean(text);
+  const reading = careLevel({ words, feelings: [], read: null });
+  if (sql && !(await sql`select 1 from member where id = ${memberId}`).length) return null;
+  const care = sql ? stricter(reading, await latestCare(sql, memberId, at)) : reading;
+  const result = (message: string, actions: SayResult["actions"] = [], help: string[] = []): SayResult => ({ level: care, message, actions, help });
+  const doctor = (actions: SayResult["actions"] = []) => result(say("seeDoctor"), actions, [say("doctorToday"), say("emergency")]);
+  if (reading === "see_doctor") {
+    const line = sql && await refuse(sql, memberId, "propose", reading, say("refused_see_doctor"), "said");
+    return doctor(line ? [line] : []);
+  }
+  if (/^(?:please )?(?:stop(?: the (?:nudges|reminders))?|stop nudging me|quiet this week|leave me alone)[.!]?$/.test(words))
+    return result(say("speechQuiet"));
+  if (/^(?:hello|hi|thanks|thank you)[!.]?$/.test(words)) return result(say("noted"));
+
+  if (!sql) return result(say("speechUnavailable"));
+  if (/^(?:(?:can|could|would) you )?(?:please )?pause (?:my|this|the) week(?: please)?[.!?]?$/.test(words)) {
+    const outcome = await actPauseWeek(sql, { memberId, week: at.slice(0, 10), origin: "said", herYes: true, care });
+    if ("status" in outcome) return outcome.status === 404 ? null : result(outcome.error);
+    return result(outcome.line.text, [outcome.line]);
+  }
+  const morning = /^(?:good morning|morning (?:agenda|briefing)|what's on today)[?!.]?$/.test(words);
+  if (morning || /^(?:what(?:'s| is) my (?:weekly )?(?:goal|target)|how am i doing this week)[?!.]?$/.test(words)) {
+    const progress = await weeklyProgress(sql, memberId, at);
+    const parts = [progress?.personalised
+      ? say("speechGoal", { dose: progress.weeklyDose, done: progress.doneThisWeek })
+      : say("speechNoGoal")];
+    if (morning) {
+      const bookings = await sql<Slot[]>`select s.date, s.start, t.label, s.area from booking b
+        join session_instance s on s.id = b.session_id join activity_type t on t.id = s.activity
+        where b.member_id = ${memberId} and b.created_at <= ${at} and s.date = ${at.slice(0, 10)}
+          and s.start >= ${at.slice(11, 16)} order by s.start, s.id limit 1`;
+      parts.push(bookings.length ? list(bookings) : say("speechNothingBookedToday"));
+    }
+    return result(parts.join("\n"));
+  }
+  if (topicsIn(words).length) return result((await wearableAnswer(sql, memberId, at.slice(0, 10), text))!);
+
+  const activities = await sql<Activity[]>`select id, label from activity_type`;
+  const book = bookingCommand(words, activities);
+  const activity = namedActivity(words, activities);
+  const day = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
+  const range = dateRange(at.slice(0, 10), book ? book.day : day, book ? "" : words);
+  if (book) {
+    if (care === "see_doctor") {
+      const line = await refuse(sql, memberId, "book", care, say("refused_see_doctor"), "said");
+      return doctor([line]);
+    }
+    if (await mandateLevel(sql, memberId, "book") === "never") {
+      const line = await refuse(sql, memberId, "book", "mandate_never", refusalText("mandate_never", book.activity.label), "said");
+      return result(line.text, [line]);
+    }
+    const matchingTimes = await sql<(Slot & { id: string; name: string; spots: number })[]>`
+      select si.id, si.date, si.start, t.label, si.area, si.name,
+      si.spots_left - (select count(*)::int from booking b where b.session_id = si.id) as spots from session_instance si join activity_type t on t.id = si.activity
+      where si.activity = ${book.activity.id} and si.date between ${range.from} and ${range.to}
+      and si.date || 'T' || si.start > ${at.slice(0, 16)} ${book.start ? sql`and si.start = ${book.start}` : sql``}
+      order by si.date, si.start, si.id`;
+    const slots = matchingTimes.filter(s => !book.venue || clean(s.name) === book.venue);
+    if (slots.length !== 1) {
+      const [plan] = await sql`select 1 from plan where member_id = ${memberId} and status = 'approved'
+        and activity_types @> jsonb_build_array(jsonb_build_object('activityId', ${book.activity.id}::text))`;
+      if (plan) {
+        const matching = new Set(slots.map(slot => slot.id));
+        const eligible: BookingOption[] = [];
+        for (const date of new Set(slots.map(slot => slot.date))) {
+          const { candidates } = await candidatesFor(sql, memberId, date, at, { spokenCare: care });
+          eligible.push(...candidates.filter(c => matching.has(c.id)));
+        }
+        return result(eligible.length ? chooseBooking(eligible, slots) : say("speechNoMatch"));
+      }
+      const line = await refuse(sql, memberId, "book", "outside_plan", refusalText("outside_plan", book.activity.label), "said");
+      return result(line.text, [line]);
+    }
+    if (slots[0]!.spots <= 0) return result(say("speechNoMatch"));
+    const made = await act(sql, { memberId, action: "book", sessionId: slots[0]!.id, origin: "said", herYes: true, care });
+    return made && result(made.line.text, [made.line]);
+  }
+  const ownBookings = /\b(my bookings|my schedule|my week|i (?:have )?booked|am i booked)\b/.test(words)
+    || (activity && /\bdo i have\b/.test(words) && !/\boptions?\b/.test(words));
+  if (ownBookings) {
+    const rows = await sql<Slot[]>`select si.date, si.start, t.label, si.area from booking b
+      join session_instance si on si.id = b.session_id join activity_type t on t.id = si.activity
+      where b.member_id = ${memberId} and b.created_at <= ${at} and si.date between ${range.from} and ${range.to}
+      and si.date || 'T' || si.start >= ${at.slice(0, 16)} ${activity ? sql`and si.activity = ${activity.id}` : sql``}
+      order by si.date, si.start, si.id`;
+    return result(rows.length ? list(rows) : say("speechNoBookings"));
+  }
+  if (care === "see_doctor") return doctor();
+  if (/\b(when|what time|which session|find|available|options?|can i go|could i go|like company)\b/.test(words)) {
+    const dates = await sql<{ date: string }[]>`select distinct date from session_instance
+      where date between ${range.from} and ${range.to} order by date`;
+    const friend = words.match(/\bwith ([\p{L}'-]+)\b/u)?.[1] ?? words.match(/\bwhen is ([\p{L}'-]+) going\b/u)?.[1];
+    const duration = words.match(/\b(\d+) minutes?\b/)?.[1];
+    const maxMinutes = duration ? Number(duration) : words.includes("half an hour") ? 30 : Infinity;
+    const company = /\b(company|with (?:a |my )?friends?)\b/.test(words);
+    const time = words.match(new RegExp(`\\bat (${timePattern})\\b`))?.[1]?.padStart(5, "0");
+    const rows: Slot[] = [];
+    for (const date of dates) {
+      const { candidates } = await candidatesFor(sql, memberId, date.date, at, { spokenCare: care });
+      rows.push(...candidates.filter(c => (!activity || c.activity === activity.id) && c.durationMin <= maxMinutes && (!time || c.start === time) &&
+        (!company || c.friendNames.length > 0) && (!friend || company || c.friendNames.some(n => clean(n) === friend)) && (!words.includes("evening") || c.start >= "17:00")));
+      if (rows.length >= 5) break;
+    }
+    return result(rows.length ? list(rows) : say("speechNoMatch"));
+  }
+
+  // Only explicit, lasting preferences are stored. A one-off clash must not become a lasting dislike.
+  const preferenceParts = words.match(/^i (?:like|love) (.+?)[.,] (?:but |it\x27s (?:the )?)?(.+)$/);
+  const correction = preferenceParts?.[2]?.replace(/^(?:the )?(.+) slot (?:that )?doesn\x27t work(?: for me)?[.!]?$/, "$1 is a bad time");
+  const preferenceText = preferenceParts && activity && names(activity).includes(preferenceParts[1]!) ? correction ?? words : words;
+  if (preferenceText.includes("lunchtime") && /bad time|doesn\x27t work/.test(preferenceText))
+    return result(say("speechWhichTime"));
+  const badTime = preferenceText.match(new RegExp(`^(?:remember (?:that )?)?(${timePattern}) (?:is (?:always )?a bad time|never works for me)[.!]?$`));
+  const preference = words.match(/^(?:remember (?:that )?)?i (like|dislike|don't like) (.+?)[.!]?$/);
+  const ref = createHash("sha256").update(JSON.stringify([memberId, at, words])).digest("hex");
+  if (badTime) {
+    const start = badTime[1]!.padStart(5, "0");
+    await remember(sql, memberId, { kind: "bad_time", start }, at, ref);
+    return result(say("memoryBadHour", { start }));
+  }
+  if (preference && activity && names(activity).includes(preference[2]!)) {
+    const liked = preference[1] === "like";
+    await remember(sql, memberId, { kind: liked ? "loved_it" : "not_for_me", activity: activity.id }, at, ref);
+    return result(say(liked ? "memoryLikesActivity" : "memoryNotActivity", { activity: activity.label }));
+  }
+  // Give the model only the action vocabulary. Its suggestions can prompt a clarification, never dispatch an action.
+  const keywords = words.match(/\b(?:book|reserve|move|reschedule|cancel|release|pause|stop|week|booking|spot|session)\b/g);
+  if (keywords) {
+    const intent = await readIntent(model(), { text: keywords.join(" "), moment: null });
+    if (intent.value.kind === "request") {
+      switch (intent.value.request?.action) {
+        case "stop": return result(say("speechQuiet"));
+        case "pause_week": return result(say("speechPause"));
+        case "release_spot":
+        case "move_booking": return result(say("speechManage"));
+      }
+    }
+  }
+  return result(say("speechClarify"));
+}

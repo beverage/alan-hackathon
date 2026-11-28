@@ -24,6 +24,7 @@ function ClinicianPage() {
   const v: ClinicianView | null | undefined = sample ? firstApprovalSample : polled;
 
   async function approve(plan: Plan) {
+    if (sample) return;
     setPending(true);
     setApproveError(null);
     try {
@@ -39,20 +40,21 @@ function ClinicianPage() {
     <div className={styles.root}>
       <main className={styles.wrap}>
         {!sample && error && !v && <p className={styles.muted}>Can&apos;t reach the API: {error.message}</p>}
-        {v && <Body v={v} plan={pickPlan(approvedLocal, v.plan)} pending={pending} approveError={approveError} onApprove={approve} />}
+        {v && <Body v={v} plan={sample ? v.plan : pickPlan(approvedLocal, v.plan)} pending={pending} sample={sample} approveError={approveError} onApprove={approve} />}
       </main>
     </div>
   );
 }
 
-function Body({ v, plan, pending, approveError, onApprove }: {
+function Body({ v, plan, pending, sample, approveError, onApprove }: {
   v: ClinicianView;
   plan: Plan;
   pending: boolean;
+  sample: boolean;
   approveError: string | null;
   onApprove: (p: Plan) => void;
 }) {
-  const draft = plan.status === "draft";
+  const draft = plan.status !== "approved";
   const approvedPill =
     plan.approvedBy && plan.approvedAt
       ? `Plan approved ${shortDate(plan.approvedAt)} by ${clinicianName(plan.approvedBy)}`
@@ -107,7 +109,7 @@ function Body({ v, plan, pending, approveError, onApprove }: {
             </div>
           </div>
 
-          {draft && (
+          {draft && !sample && (
             <div className={styles.actions}>
               <button type="button" className={styles.approve} disabled={pending} onClick={() => onApprove(plan)}>
                 {pending ? "Approving…" : "Approve"}
