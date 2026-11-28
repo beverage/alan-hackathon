@@ -1,0 +1,76 @@
+// Exercise the member chat service with a real provider and a fresh fictional profile.
+// REHEARSAL_DATABASE_URL and the usual Claude gateway settings must be provided.
+import { it } from "vitest";
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+import { setNow, type ModelRequest } from "@base/core";
+import { connect } from "../../../db/client.ts";
+import { setup } from "../../../db/run.ts";
+import { provider } from "../src/server/model.ts";
+import { remember } from "../src/server/move-together-private.ts";
+import { answerSpeech } from "../src/server/move-together-speech.ts";
+
+it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictional member", async () => {
+  const url = process.env.REHEARSAL_DATABASE_URL;
+  if (!url) throw new Error("Set REHEARSAL_DATABASE_URL to a local Postgres database.");
+  const claude = provider();
+  assert.match(claude.name, /^(?:gateway|anthropic|bedrock):.*claude/i);
+  const schema = "mo_chat_eval_" + randomUUID().replaceAll("-", "");
+  const sql = connect(url, schema);
+  let created = false;
+  const failures: string[] = [];
+  const scenarios = [
+    { ask: "When is my next session?", expect: /12:30/ },
+    { ask: "My mornings are hectic and I'd love to feel less scattered. Any ideas?", expect: /morning|night before|tonight|routine|scattered/i },
+    { ask: "Would a short walk with a neighbour be a good way to ease into my week?", expect: /walk|stroll/i },
+    { ask: "Suggest something based on my preferences", expect: /pilates/i },
+    { ask: "Book pilots on Friday at five", expect: /pilates/i },
+  ];
+  try {
+    assert(sql.options.host.every(host => host.startsWith("/") || ["localhost", "127.0.0.1", "::1"].includes(host)), "Use a local database");
+    await sql`create schema ${sql(schema)}`;
+    created = true;
+    await setup(sql, schema);
+    setNow("2026-12-02T12:25:00");
+    await sql`delete from booking where member_id = 'sophie'`;
+    await sql`insert into booking (id, member_id, session_id, created_at)
+      values ('mo-eval-booking', 'sophie', 'c08-s2@2026-12-02', '2026-12-01T09:00:00')`;
+    await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-02T12:24:00", "mo-eval-preference");
+    for (const scenario of scenarios) {
+      const calls: string[] = [];
+      const member = await answerSpeech(sql, "sophie", scenario.ask, () => ({
+        name: claude.name,
+        async generate(req: ModelRequest) {
+          const value = await claude.generate(req);
+          calls.push(req.task);
+          return value;
+        },
+      }));
+      assert(member);
+      console.log(JSON.stringify({ question: scenario.ask, provider: claude.name, calls, reply: member.message, actions: member.actions.length }));
+      try {
+        if (!scenario.ask.startsWith("Book ")) assert(calls.includes("mo.chat.plan"), "Expected a successful Claude tool-selection call");
+        assert(calls.includes("mo.chat.compose"), "Expected a successful Claude reply-composition call");
+        assert.match(member.message, scenario.expect);
+        if (scenario.ask === "When is my next session?") assert.doesNotMatch(member.message, /Swimming|18:30|14:30|17:00/);
+        if (scenario.ask === "Suggest something based on my preferences") {
+          assert.doesNotMatch(member.message, /Swimming|18:30/);
+          assert.match(member.message, /try|start|could|how about|consider|short|gentle|mat|class|move/i);
+        }
+        assert.equal(member.actions.length, 0);
+      } catch (error) {
+        failures.push(scenario.ask + " — " + String(error));
+      }
+    }
+    const [bookings] = await sql`select count(*)::integer as n from booking where member_id = 'sophie'`;
+    assert.equal(bookings?.n, 1);
+    assert.deepEqual(failures, []);
+  } finally {
+    setNow(null);
+    try {
+      if (created) await sql`drop schema ${sql(schema)} cascade`;
+    } finally {
+      await sql.end();
+    }
+  }
+}, 120_000);
