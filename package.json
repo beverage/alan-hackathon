@@ -23,6 +23,7 @@
     "build:web": "npm run build -w @base/web",
     "bootstrap": "node scripts/bootstrap.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "companion:rehearse": "node scripts/rehearse-wearables.ts",
     "schema:diagrams": "node scripts/schema-diagrams.mjs"
   },
   "devDependencies": {
