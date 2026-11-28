@@ -114,7 +114,7 @@ export const say = sentences({
   mentalAlternative: "If a break feels hard to start, write down one thing that can wait until later. What would you like to put aside for a moment?",
   socialAlternative: "If sending a message feels like a lot, you could start with someone you already see regularly. Would saying hello next time feel manageable?",
   speechCapabilities: "I can find activities, help you book a session, or check your weekly progress. Try “Help me move more” or ask “How am I doing this week?”",
-  introMo: "Hi, I’m Mo. I can help you find an activity, check your plans, or think of a small way to unwind or connect. What’s on your mind?",
+  introMo: "Hi, I’m Mo, your Alan companion. What’s on your mind today?",
   welcomeMo: "You’re welcome.",
   whichSessionDay: "Which day should I look up for that activity?",
   bookingClarifier: "Which activity, day and start time do you mean? I’ll need an exact match before I book it.",
@@ -126,7 +126,7 @@ export const say = sentences({
   suggestionInPlan: "{activity} is one of the activities in your approved plan.",
   whyNoOption: "I can’t find an available {activity} session that fits your current options in that period.",
   whyWhich: "Which activity would you like me to explain?",
-  speechClarify: "I didn’t catch what you wanted to do. Are you asking about a booking, your progress, or an idea for today?",
+  speechClarify: "What would help most today: finding time to move, checking your plans, or talking something through?",
   // Her own wearable numbers, only to her, never interpreted (companion-context.ts).
   wearableLast7: "{topic}: {value} on average over your last 7 days.",
   wearableUsual: "Your usual is {usual}.",
