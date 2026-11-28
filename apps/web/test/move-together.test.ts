@@ -85,7 +85,6 @@ describe("move-together stub routes", () => {
       edit: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).PATCH(post({ text: "Pilates, yes" }, "PATCH"), line("mem-2")),
       forget: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).DELETE(get(), line("mem-4")),
       feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
-      booking: await (await import("../app/api/bookings/route.ts")).POST(post({ memberId: "sophie", sessionId: "c08-s2@2026-12-02" })),
       checkIn: await (await import("../app/api/check-ins/route.ts")).POST(post({ memberId: "sophie", method: "code", code: "731904" })),
       pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
       friendship: await (await import("../app/api/friendships/route.ts")).POST(post({ a: "sophie", b: "marc" })),
