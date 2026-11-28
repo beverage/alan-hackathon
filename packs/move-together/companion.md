@@ -34,7 +34,8 @@ The checks below include the merged wording, model-input privacy and backoff cha
   - [x] Editing memory lines (#38)
   - [x] Speech distinguishes questions, preferences and explicit bookings. `readIntent` can suggest a clarification from allowed action words (`move-together-speech.test.ts`).
   - [x] Members can request a week pause in their own words or from a Friday card. Both paths check their mandate.
-  - [ ] `move_booking`, `invite_friend`, `spend_berries`
+  - [x] “Invite Léa to my Pilates today at 12:30” invites one opted-in friend to an existing booking. Her friend chooses whether to join.
+  - [ ] `move_booking`, `spend_berries`
 
 **Order of work of section 13**
 
@@ -63,7 +64,7 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [ ] Section 14: the page `/impact` and `GET /api/metrics` are in, on a fixture (`impact.test.ts`). Grey lines are the pool's weeks without the app, blue lines are worked out from them by `simulate()` under the assumptions the page states, and the tiles and the funnel are a simulated cohort. Still to do: run `packs/move-together/impact-baseline.ts` on the raw files, since the baseline weeks are placeholders until then and the page says so; the five headline measures from the tables; the private store's aggregate; the event log.
 
 
-A member can ask “Good morning” for the next booking and weekly progress, or “What’s my goal?” for the approved target and actual attendance. The agenda is on demand. An automatic morning digest and a member-selected reminder time remain product proposals.
+A member can ask “Good morning” for today’s upcoming bookings and weekly progress. If the day is free and the approved goal has room, it offers up to two available sessions ranked by her activity and time preferences. She can ask “What’s my goal?” for the approved target and actual attendance. “Turn on my morning agenda at 08:30” enables a private daily card at the chosen morning time (08:00–11:59, default 09:00). “Turn off my morning agenda” or the card’s **Turn off morning agendas** button stops it. The server clock step delivers at most one agenda per day. Existing cards, the daily nudge budget, incognito, pauses, care and quiet hours take priority. `morning-agenda.test.ts` exercises the member routes against Postgres.
 
 ## 1. What changed
 

@@ -20,6 +20,7 @@ import { wordedText, type WordingStore } from "./move-together-wording.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
+  "private_morning_agenda",
   "private_wearable_day",
   "private_signal",
   "private_moment",
@@ -168,6 +169,44 @@ async function momentRows(
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose, socialPaused: blocked.has(r.id) }));
 }
 
+export async function morningAgendaTime(sql: Sql, memberId: string): Promise<string | null> {
+  const [row] = await sql<{ send_at: string }[]>`select send_at from private_morning_agenda where member_id = ${memberId}`;
+  return row?.send_at ?? null;
+}
+
+export async function setMorningAgenda(sql: Sql, memberId: string, time: string | null, at: string) {
+  await sql.begin(async tx => {
+    if (time) {
+      await tx`insert into private_morning_agenda (member_id, send_at, enabled_at) values (${memberId}, ${time}, ${at})
+        on conflict (member_id) do update set send_at = excluded.send_at, enabled_at = excluded.enabled_at
+        where private_morning_agenda.send_at <> excluded.send_at`;
+    } else {
+      await tx`delete from private_morning_agenda where member_id = ${memberId}`;
+      await tx`update private_moment set status = 'expired' where member_id = ${memberId}
+        and id = ${`morning-agenda/${memberId}/${at.slice(0, 10)}`}`;
+    }
+  });
+}
+
+export function dueAgendaPreferences(sql: Sql, from: string, to: string) {
+  const day = to.slice(0, 10);
+  return sql<{ member_id: string; at: string }[]>`
+    with scheduled as (
+      select a.member_id, a.enabled_at, ${day} || 'T' || a.send_at || ':00' as at
+      from private_morning_agenda a join member m on m.id = a.member_id and not m.incognito
+      where not exists (select 1 from pause p where p.member_id = m.id and p.week = ${weekOf(day).monday}))
+    select member_id, at from scheduled where at > ${from} and at <= ${to} and enabled_at <= at`;
+}
+
+/** Lock the live subscription so a simultaneous opt-out also retires this card. */
+export async function saveDueAgenda(sql: Sql, card: Moment) {
+  await sql.begin(async tx => {
+    const [sub] = await tx`select 1 from private_morning_agenda where member_id = ${card.memberId}
+      and send_at = ${card.at.slice(11, 16)} and enabled_at <= ${card.at} for update`;
+    if (sub) await writeMoment(tx, card);
+  });
+}
+
 /** Three completed observation days, each from its own next-day snapshot for the same assigned source. */
 export async function checkInObservations(sql: Sql, day: string, monday: string) {
   const rows = await sql<{ member_id: string; day: string; metrics: unknown }[]>`
@@ -257,7 +296,7 @@ export const dueMoments = async (sql: Sql, memberId: string, now: string) => wor
 
 /** A card the companion raises itself, such as asking why after two declines (move-together-companion.ts). Written
  *  once per id, with source 'app', so the demo reset clears it. */
-export async function writeMoment(sql: Sql, m: Moment, friendId: string | null = null, replacesFriendId: string | null = null): Promise<void> {
+export async function writeMoment(sql: QuerySql, m: Moment, friendId: string | null = null, replacesFriendId: string | null = null): Promise<void> {
   const social = m.session && isSocialOffer(m.action, m.kind, friendId, replacesFriendId);
   await sql`insert into private_moment (id, member_id, kind, at, text, session_id, action, choices, feeling, words, friend_id, replaces_session_id, replaces_friend_id)
     select ${m.id}, ${m.memberId}, ${m.kind}, ${m.at}, ${m.text}, ${m.session?.id ?? null}, ${m.action},
@@ -394,7 +433,7 @@ export const stricter = (a: CareLevel, b: CareLevel): CareLevel => (STRICTNESS[a
  *  - "talk to a doctor" holds once she has said it (*proposed*: what lifts it is open, companion.md section 11);
  *  - "ease off" holds for EASE_OFF_HOURS after the answer that brought it;
  *  - otherwise carry_on. */
-export async function latestCare(sql: Sql, memberId: string, now: string): Promise<CareLevel> {
+export async function latestCare(sql: QuerySql, memberId: string, now: string): Promise<CareLevel> {
   const [row] = await sql<{ doctor: boolean; ease: boolean }[]>`
     select bool_or(level = 'see_doctor') or exists (
       select 1 from private_action where member_id = ${memberId} and at <= ${now}
@@ -553,6 +592,7 @@ export async function setPauseReason(sql: Sql, memberId: string, monday: string,
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
+  await sql`delete from private_morning_agenda`;
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
   await sql`update private_moment set wording = null where wording is not null`; // the model's words are the app's too
 }

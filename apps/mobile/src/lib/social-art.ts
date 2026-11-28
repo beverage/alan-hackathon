@@ -1,5 +1,12 @@
 // Bundled fictional illustrations. Feed visibility is determined by the server.
 const portraits: Record<string, number | undefined> = {
+  nina: require("../../assets/images/social/nina.jpg"),
+  hugo: require("../../assets/images/social/hugo.jpg"),
+  ines: require("../../assets/images/social/ines.jpg"),
+  paul: require("../../assets/images/social/paul.jpg"),
+  maya: require("../../assets/images/social/maya.jpg"),
+  louis: require("../../assets/images/social/louis.jpg"),
+  zoe: require("../../assets/images/social/zoe.jpg"),
   sophie: require("../../assets/images/social/sophie.jpg"),
   marc: require("../../assets/images/social/marc.jpg"),
   lea: require("../../assets/images/social/lea.jpg"),

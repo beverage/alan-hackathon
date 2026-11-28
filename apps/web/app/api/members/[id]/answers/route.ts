@@ -16,7 +16,8 @@ import { act, actPauseWeek, friendIdByName, swap } from "@/server/move-together-
 import { setStanding } from "@/server/move-together-standing.ts";
 import { offerExpired, raiseWhy } from "@/server/move-together-companion.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
-import { findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
+import { setMorningAgenda, findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
+import { isMorningAgenda } from "@/server/private-card.ts";
 import { isWearableCheck } from "@/server/wearable-check-in.ts";
 import { dayName } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
@@ -31,8 +32,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const sql = db();
   const moment = await findMoment(sql, id, input.momentId, at);
   if (!moment) return fail(404, `no moment ${input.momentId} for ${id}`);
+  const agenda = isMorningAgenda(moment.id);
   const wearable = isWearableCheck(moment.id);
-  if (wearable && !moment.choices.some(choice => choice.id === input.choice)) return fail(400, "Unknown check-in choice.");
+  if ((wearable || agenda) && !moment.choices.some(choice => choice.id === input.choice)) return fail(400, "Unknown check-in choice.");
   const dismiss = wearable && input.choice === "dismiss";
   const words = dismiss ? "" : input.words ?? "";
   const feeling = dismiss ? null : input.feeling ?? null;
@@ -48,6 +50,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
   const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling, words, at };
   await saveAnswer(sql, answer, reading);
+  if (agenda && input.choice === "turn_off") await setMorningAgenda(sql, id, null, at);
   const lines: AgentAction[] = [];
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };
 
@@ -99,6 +102,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   const message =
     care === "see_doctor" ? say("seeDoctor")
+    : agenda && input.choice === "turn_off" ? say("agendaOff")
     : standing && input.choice === "yes" && s ? say("standingSet", { activity: `${dayName(s.date)} ${s.activity}`, friend: moment.friendName ?? "a friend" })
     : lines[0]?.action === "pause_week" ? lines[0].text
     : last.booking ? say("booked", { start: last.start })
