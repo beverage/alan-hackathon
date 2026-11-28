@@ -20,6 +20,9 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
   let created = false;
   const failures: string[] = [];
   const scenarios = [
+    { ask: "Tell me about the booking I have.", expect: /12:30/ },
+    { ask: "How am I doing on my weekly activity goal?", expect: /target|check.in|weekly goal/i },
+    { ask: "I wanted to book for swimming.", expect: /Book Swimming on [0-9-]+ at [0-9:]+/i },
     { ask: "When is my next session?", expect: /12:30/ },
     { ask: "My mornings are hectic and I'd love to feel less scattered. Any ideas?", expect: /morning|night before|tonight|routine|scattered/i },
     { ask: "Would a short walk with a neighbour be a good way to ease into my week?", expect: /walk|stroll/i },
@@ -36,6 +39,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     await sql`insert into booking (id, member_id, session_id, created_at)
       values ('mo-eval-booking', 'sophie', 'c08-s2@2026-12-02', '2026-12-01T09:00:00')`;
     await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-02T12:24:00", "mo-eval-preference");
+    let swimmingCommand: string | undefined;
     for (const scenario of scenarios) {
       const calls: string[] = [];
       const member = await answerSpeech(sql, "sophie", scenario.ask, () => ({
@@ -52,6 +56,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
         if (!scenario.ask.startsWith("Book ")) assert(calls.includes("mo.chat.plan"), "Expected a successful Claude tool-selection call");
         assert(calls.includes("mo.chat.compose"), "Expected a successful Claude reply-composition call");
         assert.match(member.message, scenario.expect);
+        if (scenario.ask.includes("for swimming")) swimmingCommand = member.message.match(/Book Swimming on [0-9-]+ at [0-9:]+ at "[^"]+"/i)?.[0];
         if (scenario.ask === "When is my next session?") assert.doesNotMatch(member.message, /Swimming|18:30|14:30|17:00/);
         if (scenario.ask === "Suggest something based on my preferences") {
           assert.doesNotMatch(member.message, /Swimming|18:30/);
@@ -65,6 +70,13 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     const [bookings] = await sql`select count(*)::integer as n from booking where member_id = 'sophie'`;
     assert.equal(bookings?.n, 1);
     assert.deepEqual(failures, []);
+    assert(swimmingCommand, "Expected a confirmable swimming option");
+    const confirmed = await answerSpeech(sql, "sophie", swimmingCommand, provider);
+    assert(confirmed?.actions.some(line => line.action === "book" && line.outcome === "done"), confirmed?.message);
+    const lookup = await answerSpeech(sql, "sophie", "Tell me about the booking I have.", provider);
+    assert.match(lookup?.message ?? "", /Swimming/i);
+    assert.match(lookup?.message ?? "", /Pilates/i);
+    console.log("Confirmed the offered swimming session and read it back alongside the original Pilates booking.");
   } finally {
     setNow(null);
     try {

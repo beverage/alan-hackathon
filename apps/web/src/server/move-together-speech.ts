@@ -87,6 +87,27 @@ function chooseBooking(eligible: BookingOption[], matches: BookingOption[]) {
   return say("speechChoose", { options: commands.slice(0, 5).join("\n") });
 }
 
+/** Booking interest is a read. Offer eligible sessions; only a separate affirmative command can reserve one. */
+async function bookingOptions(sql: Sql, memberId: string, activity: Activity, words: string, at: string, care: SayResult["level"]) {
+  if (await mandateLevel(sql, memberId, "book") === "never") return refusalText("mandate_never", activity.label);
+  const day = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
+  const range = dateRange(at.slice(0, 10), day, words);
+  const start = words.match(new RegExp(`\\bat (${timePattern})\\b`))?.[1]?.padStart(5, "0");
+  const matches = await sql<(BookingOption & {id: string})[]>`select si.id, si.date, si.start, si.name, si.area, t.label
+    from session_instance si join activity_type t on t.id = si.activity
+    where si.activity = ${activity.id} and si.date between ${range.from} and ${range.to}
+      and si.date || 'T' || si.start > ${at.slice(0, 16)} ${start ? sql`and si.start = ${start}` : sql``}
+    order by si.date, si.start, si.id`;
+  const ids = new Set(matches.map(slot => slot.id));
+  const eligible: BookingOption[] = [];
+  for (const date of new Set(matches.map(slot => slot.date))) {
+    const { candidates } = await candidatesFor(sql, memberId, date, at, { spokenCare: care });
+    eligible.push(...candidates.filter(slot => ids.has(slot.id)));
+    if (eligible.length >= 5) break;
+  }
+  return eligible.length ? chooseBooking(eligible, matches) : say("speechNoActivitySlots", { activity: activity.label });
+}
+
 /** Only selects read-only help. Commands, negation and wearable questions keep their own routes. */
 function coachingTopic(words: string) {
   if (/\b(?:book|reserve|invite|remove|cancel|reschedule|remember|goal|don't|do not|not feeling|not lonely)\b/.test(words) || topicsIn(words).length) return null;
@@ -105,7 +126,8 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   const [profile] = sql ? await sql<{ name: string }[]>`select u.name from member m join app_user u on u.id = m.id where m.id = ${memberId}` : [];
   if (sql && !profile) return null;
   const followDay = words.match(new RegExp(`^(?:(?:and )?what about |how about |and |on )?(${whenPattern})[?!.,]*$`))?.[1];
-  const followUp = !!followDay || /^(?:(?:and |okay,? )?(?:anything else|what else(?: can i (?:do|try))?|(?:can (?:you|i) (?:suggest|try) )?(?:another|a different) (?:one|idea|option)|tell me more))[?!.,]*$/.test(words);
+  const confirmPrevious = words.match(new RegExp(`^(?:please )?(?:book|reserve) (?:it|that one|that session) (?:on )?(${whenPattern}) at (${timePattern})[.?!]?$`));
+  const followUp = !!confirmPrevious || !!followDay || /^(?:(?:and |okay,? )?(?:anything else|what else(?: can i (?:do|try))?|(?:can (?:you|i) (?:suggest|try) )?(?:another|a different) (?:one|idea|option)|tell me more))[?!.,]*$/.test(words);
   const previous = sql ? await coachingContext(sql, memberId, at, followUp) : null;
   const care = sql ? stricter(reading, await latestCare(sql, memberId, at)) : reading;
   const state = { at, reading, care, previous, followDay, followUp };
@@ -122,7 +144,12 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
   try { provider = model(); } catch { /* local actions and facts also work offline */ }
   if (protectedRequest(words) || care === "ease_off") {
     // Only the original utterance is eligible to change state. Wait for the transaction before wording its receipt.
-    const confirmed = await groundedSpeech(sql, memberId, text, model, state, true);
+    let command = text;
+    if (confirmPrevious && sql && previous?.topic === "sessions" && previous.activity_id) {
+      const [activity] = await sql<Activity[]>`select id, label from activity_type where id = ${previous.activity_id}`;
+      if (activity) command = `Book ${activity.label} on ${confirmPrevious[1]} at ${confirmPrevious[2]}`;
+    }
+    const confirmed = await groundedSpeech(sql, memberId, command, model, state, true);
     if (!confirmed || !provider || confirmed.help.length) return confirmed;
     const receipt = await runMoChat(provider, ["receipt"], async tool => tool === "receipt" ? receiptResult(confirmed, words) : null);
     return receipt?.includes(confirmed.message) ? { ...confirmed, message: receipt } : confirmed;
@@ -136,6 +163,23 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       if (tool === "mental" || tool === "social" || tool === "physical") {
         readTopics.add(tool);
         return { guidance: tool };
+      }
+      if (tool === "profile") return profile ? say("selectedProfile", { name: profile.name }) : say("speechUnavailable");
+      if (tool === "activity_history") {
+        if (!sql) return say("speechUnavailable");
+        const rows = await sql<Slot[]>`select si.date, si.start, t.label, si.area from check_in ci
+          join session_instance si on si.id = ci.session_id join activity_type t on t.id = si.activity
+          where ci.member_id = ${memberId} and ci.at <= ${at}
+          ${words.includes("this week") ? sql`and ci.at >= ${weekOf(at.slice(0, 10)).monday}` : sql``}
+          ${activity ? sql`and si.activity = ${activity.id}` : sql``}
+          order by ci.at desc, si.id limit 5`;
+        return rows.length ? list(rows) : say("speechNoAttendance");
+      }
+      if (tool === "booking_options") {
+        if (!sql) return say("speechUnavailable");
+        if (!activity) return say("speechWhichActivity");
+        readTopics.add("sessions");
+        return bookingOptions(sql, memberId, activity, words, at, care);
       }
       const question = toolQuestion(tool, words, activity, followDay);
       if (!question) return null;
@@ -209,7 +253,7 @@ function protectedRequest(words: string) {
     || /\b(?:diagnos\w*|medication|suicid\w*)\b/.test(words);
 }
 
-function toolQuestion(tool: Exclude<MoReadTool, "physical" | "social" | "mental">, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
+function toolQuestion(tool: Exclude<MoReadTool, "physical" | "social" | "mental" | "profile" | "activity_history" | "booking_options">, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
   const day = followDay ?? words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
   const upcoming = [words.includes("next week") ? "next week" : words.includes("this week") ? "this week" : "", day].filter(Boolean).join(" ");
   const label = activity?.label ?? "";
@@ -356,6 +400,12 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
     const spokenHour = words.match(/\bat (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|1[0-2]|[1-9])[.?!]?$/)?.[1];
     return result(say(spokenHour ? "heardPilatesHour" : "heardPilatesDay", { day: namedDay, hour: spokenHour ?? "" }));
   }
+  if (/\b(?:want(?:ed)?|would like|looking|hoping) to (?:book|reserve)\b/.test(words)) {
+    const requested = namedActivity(words, activities);
+    if (!requested) return result(say("speechWhichActivity"));
+    if (keepContext) await keepCoachingContext(sql, memberId, "sessions", at, requested.id);
+    return result(await bookingOptions(sql, memberId, requested, words, at, care));
+  }
   const book = bookingCommand(words, activities);
   const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
   const day = words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
@@ -396,13 +446,13 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
     return made && result(made.line.text, [made.line]);
   }
   const nextBooking = /\b(?:my next (?:booked )?(?:session|class|booking|activity)|next (?:session|class) (?:i have|i'm booked (?:into|for)))\b/.test(words);
-  const ownBookings = nextBooking || /\b(my bookings|my schedule|i (?:have )?booked|am i booked)\b/.test(words)
+  const ownBookings = nextBooking || /\b(?:my (?:booking|reservation)s?|(?:bookings?|reservations?) (?:that )?i (?:have|made))\b/.test(words) || /\b(my bookings|my schedule|i (?:have )?booked|am i booked)\b/.test(words)
     || /^(?:show|list|summarize) my week[!.?]?$/.test(words)
     || (activity && /\bdo i have\b/.test(words) && !/\boptions?\b/.test(words));
   if (ownBookings) {
     const rows = await sql<Slot[]>`select si.date, si.start, t.label, si.area from booking b
       join session_instance si on si.id = b.session_id join activity_type t on t.id = si.activity
-      where b.member_id = ${memberId} and b.created_at <= ${at} and si.date >= ${range.from} ${nextBooking && !day && !words.includes("this week") ? sql`` : sql`and si.date <= ${range.to}`}
+      where b.member_id = ${memberId} and b.created_at <= ${at} and si.date >= ${range.from} ${!day && !/\b(?:this|next) week\b/.test(words) ? sql`` : sql`and si.date <= ${range.to}`}
       and si.date || 'T' || si.start >= ${at.slice(0, 16)} ${activity ? sql`and si.activity = ${activity.id}` : sql``}
       order by si.date, si.start, si.id limit ${nextBooking ? 1 : 5}`;
     return result(rows.length ? list(rows) : say("speechNoBookings"));

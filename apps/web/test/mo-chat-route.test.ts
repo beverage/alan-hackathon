@@ -95,6 +95,19 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect(calls.map(c => c.prompt).join(" ")).not.toMatch(/You like Pilates|Sophie|12:30/i);
   });
 
+  it("offers only matching swim slots and books a selected time on explicit follow-up", async () => {
+    recording(req => req.task === "mo.chat.plan" ? { tools: ["booking_options"] } : { reply: "{F1}" });
+    const offered = await ask("I wanted to book for swimming.");
+    expect(offered.actions).toEqual([]);
+    expect(offered.message).toMatch(/Book Swimming on/);
+    expect(offered.message).not.toMatch(/Pilates/);
+    const chosen = offered.message.match(/Book Swimming on ([\d-]+) at ([\d:]+)/);
+    expect(chosen).toBeTruthy();
+    const confirmation = await ask(`Book it on ${chosen![1]} at ${chosen![2]}`);
+    expect(confirmation.actions).toMatchObject([{ action: "book", outcome: "done" }]);
+    recording(req => req.task === "mo.chat.plan" ? { tools: ["bookings"] } : { reply: "{F1}" });
+    expect((await ask("Tell me about the booking I have.")).message).toContain("Swimming");
+  });
   it("returns local capabilities when the model fails; unapproved output cannot add a booking", async () => {
     recording(() => { throw Error("fake unavailable provider"); });
     const fallback = await ask("What can you do?");

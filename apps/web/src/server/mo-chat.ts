@@ -33,17 +33,21 @@ const everyday = new Set(("i me my you your we our not never no don't can't want
   "when if with without alone together someone friend neighbour neighbor morning mornings evening week today tomorrow before after " +
   "short gentle walk walking stroll movement exercise hectic rushed busy scattered frazzled calm quiet pause break breathe " +
   "suggest recommendation recommend something based on preferences personalized tailored interests enjoy enjoyed usually favorite class classes options back to meetings meeting work between tasks prefer early late lunch tired energy usually often start ease into manage difficult hard easy try first another instead one more too little time routine help idea better " +
+  "tell about have has already wanted would like book reserve for booking bookings reservations signed registered attending attended completed history check ins activities profile am doing current selected swimming swim " +
   "next booked class session goals sleep slept steps progress remember enjoying liked enjoyed social mental physical many more times need show up by sunday monday tuesday wednesday thursday friday saturday remaining left").split(" "));
 export function moChatSignals(text: string): string[] {
   const concepts = Object.entries(signals).filter(([, pattern]) => pattern.test(text)).map(([key]) => key);
   const words = text.toLowerCase().replaceAll("’", "'").match(/[a-z]+(?:'[a-z]+)?/g) ?? [];
-  return [...concepts, ...words.filter(word => everyday.has(word)).slice(0, 48).map(word => "word:" + word)];
+  return [...concepts, ...words.filter(word => everyday.has(word) || catalogue.has(word)).slice(0, 48).map(word => "word:" + word)];
 }
 
 const tools = {
   receipt: "the authoritative outcome of the request, already decided locally",
   agenda: "today's personal overview and upcoming activities",
-  bookings: "the member's existing bookings",
+  profile: "whose profile is selected and who a booking would be for",
+  bookings: "look up the signed-up sessions this member already has, including the booking they ask you to tell them about",
+  booking_options: "look up concrete eligible times for an activity the member wants to book; returns exact requests they can use to confirm",
+  activity_history: "this member's recent completed activities, from actual check-ins",
   next_booking: "next booked session, when the question concerns an existing class or reservation",
   sessions: "eligible activity options or available places",
   goals: "member's own goals, actual attendance, and remaining weekly target",
@@ -101,12 +105,12 @@ export async function runMoChat(model: Provider, signalsIn: string[], read: (too
   if (signalsIn.some(s => ["write", "protected", "safety"].includes(s))) return null;
   const receipt = signalsIn.length === 1 && signalsIn[0] === "receipt";
   const meaning = Object.keys(signals).filter(key => signalsIn.includes(key));
-  const words = signalsIn.filter(s => s.startsWith("word:") && everyday.has(s.slice(5))).slice(0, 48).map(s => s.slice(5));
+  const words = signalsIn.filter(s => s.startsWith("word:") && (everyday.has(s.slice(5)) || catalogue.has(s.slice(5)))).slice(0, 48).map(s => s.slice(5));
   const menu = toolNames.filter(name => name !== "receipt");
   let requested: MoReadTool[] = ["receipt"];
   if (!receipt) {
     const planned = await extract(model, { task: "mo.chat.plan", instructions: system +
-      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. Distinguish recalling a preference from finding a recommendation. For pure recall such as asking which class they remember enjoying, select memory ALONE: the word class does not request a session lookup. For a general idea based on preferences, select memory alone and use the remembered category to compose one suggestion. Add sessions only when they ask for an available class, specific time, or place. A request for an idea by itself is not a request to list sessions. Help is for questions about your capabilities. For a personal fact choose the relevant tool.",
+      " Select at most two of these read tools only when needed for the question. No lookup is required for ordinary conversation. A hectic morning can be an everyday coaching question rather than an agenda request; a walk with a neighbour can combine physical and social. Distinguish recalling a preference from finding a recommendation. For pure recall such as asking which class they remember enjoying, select memory ALONE: the word class does not request a session lookup. For a general idea based on preferences, select memory alone and use the remembered category to compose one suggestion. Add sessions only when they ask for an available class, specific time, or place. A request for an idea by itself is not a request to list sessions. Help is for questions about your capabilities. Use bookings for a reservation they already have; use booking_options when they want to book an activity but have not selected a session. Use goals for progress and activity_history for completed activities. For a personal fact choose the relevant tool. The server scopes each tool to the member speaking.",
       input: JSON.stringify({signals: meaning, words, tools: menu.map(name => ({name, use: tools[name]}))}),
       schema: planSchema, fallback: { tools: [] } });
     if (planned.source !== "model" || planned.value.tools.includes("receipt")) return null;
