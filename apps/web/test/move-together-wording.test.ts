@@ -8,7 +8,7 @@ import { CurrentMoment, type Moment } from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import { fillTemplate, wordTemplate } from "../src/server/move-together-ai.ts";
 import { setProvider } from "../src/server/model.ts";
-import { cardVars, wordDue, wordedText, type WordingStore } from "../src/server/move-together-wording.ts";
+import { cardVars, meaningOf, wordDue, wordedText, type WordingStore } from "../src/server/move-together-wording.ts";
 
 const recording = (answer: string | ((req: ModelRequest) => string)) => {
   const seen: ModelRequest[] = [];
@@ -25,6 +25,7 @@ const card = (over: Partial<Moment> = {}): Moment => ({
 });
 const swap = card({
   id: "mo-3", kind: "ease_off", friendName: "Léa", action: "swap_gentler",
+  text: "Take it easier this week? I can free Thursday's swim with Marc and book Friday's Pilates with Léa instead.",
   session: { id: "c08-s3@2026-12-04", name: "Pilates Collective République", activity: "Pilates", date: "2026-12-04", start: "17:00" },
   replaces: { id: "c06-s1@2026-12-03", name: "Parmentier Lane Swim", activity: "Swimming", date: "2026-12-03", start: "14:30", friendName: "Marc" },
 });
@@ -41,6 +42,21 @@ describe("cardVars and wordedText", () => {
     expect(wordedText(card({ friendName: null }), "{friend} is off to {activity}. Come along?")).toBe(card().text);
     expect(wordedText(card(), null)).toBe(card().text);
     expect(fillTemplate("{a} and {b}", { a: 1 })).toBeNull();
+  });
+});
+
+describe("meaningOf: the card's own text, values taken out", () => {
+  it("keeps the card's own words, with blanks where its values were", () => {
+    expect(meaningOf(card(), cardVars(card()))).toBe("A slow start to the week. {friend} is going to {activity} at {start}. Want to go together?");
+    const walk = card({
+      kind: "friend_going", friendName: "Léa", text: "Léa is walking at Montsouris on Saturday at 10:00. Join her?",
+      session: { id: "c01-s1@2026-12-05", name: "Montsouris walkers", activity: "Walking", date: "2026-12-05", start: "10:00" },
+    });
+    expect(meaningOf(walk, cardVars(walk))).toBe("{friend} is walking at Montsouris on {day} at {start}. Join her?");
+  });
+
+  it("gives up when a name would stay in it, so no name reaches the model", () => {
+    expect(meaningOf(swap, cardVars(swap))).toBeNull(); // "swim with Marc" isn't one of its values
   });
 });
 
@@ -61,6 +77,19 @@ describe("wordTemplate", () => {
     const r = recording("anything");
     expect(await wordTemplate(r.model, { kind: "dose_reached", blanks: [], level: "carry_on" })).toBeNull(); // needs {dose}
     expect(r.seen).toHaveLength(0);
+  });
+
+  it("with the card's meaning, offers only the blanks it uses, and refuses a card that greets the friend", async () => {
+    const blanks = ["friend", "activity", "start", "day"];
+    const how = { kind: "afterwards" as const, blanks, level: "carry_on" as const, meaning: "How did {activity} go?" };
+    const r = recording("How was {activity} today?");
+    expect(await wordTemplate(r.model, how)).toBe("How was {activity} today?");
+    expect(r.seen[0]!.system).toContain("Use only these blanks, written in braces: activity.");
+    expect(await wordTemplate(recording("Hey {friend}, how did {activity} go?").model, how)).toBeNull(); // {friend} not offered
+    const withFriend = { ...how, meaning: "How did {activity} with {friend} go?" };
+    expect(await wordTemplate(recording("{friend}, how was {activity}?").model, withFriend)).toBeNull(); // speaks to the friend
+    expect(await wordTemplate(recording("Hi {friend}! How was {activity}?").model, withFriend)).toBeNull();
+    expect(await wordTemplate(recording("How was {activity} with {friend}?").model, withFriend)).toBe("How was {activity} with {friend}?");
   });
 });
 

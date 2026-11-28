@@ -28,6 +28,18 @@ export function cardVars(m: Pick<Moment, "friendName" | "session" | "replaces">)
   return vars;
 }
 
+/** The card's own text with its values taken out ("{friend} is walking at Montsouris on {day} at {start}. Join her?"),
+ *  as the meaning the model keeps. Null when a person's name would still be in it (a name that isn't a blank, such as
+ *  the friend of a booking a swap gives up), so no name ever reaches the model; the fixed line is used instead. */
+export function meaningOf(m: Moment, vars: Record<string, string>): string | null {
+  let text = m.text;
+  for (const [blank, value] of Object.entries(vars).sort((a, b) => b[1].length - a[1].length)) {
+    text = text.split(value).join(`{${blank}}`);
+  }
+  const names = [m.friendName, m.replaces?.friendName].filter((n): n is string => !!n);
+  return names.some((n) => text.includes(n)) ? null : text;
+}
+
 /** The card's text: the model's wording filled from the card, or the stored text when there is none or a blank has no
  *  value on this card (say the friend changed). */
 export function wordedText(m: Moment, wording: string | null): string {
@@ -63,7 +75,9 @@ export async function wordDue(sql: Sql, model: Provider, store: WordingStore, fr
     for (const card of await store.cards(sql, memberId, to)) {
       if (!ids.has(card.id)) continue;
       jobs.push((async () => {
-        const template = await wordTemplate(model, { kind: card.kind, blanks: Object.keys(cardVars(card)), level: care });
+        const vars = cardVars(card);
+        const meaning = meaningOf(card, vars) ?? undefined;
+        const template = await wordTemplate(model, { kind: card.kind, blanks: Object.keys(vars), level: care, meaning });
         if (!template) return false;
         await store.save(sql, card.id, template);
         return true;
