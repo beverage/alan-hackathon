@@ -17,6 +17,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
   const schema = "mo_chat_eval_" + randomUUID().replaceAll("-", "");
   const sql = connect(url, schema);
   let created = false;
+  const failures: string[] = [];
   const scenarios = [
     { ask: "When is my next session?", expect: /12:30/ },
     { ask: "My mornings are hectic and I'd love to feel less scattered. Any ideas?", expect: /morning|night before|tonight|routine|scattered/i },
@@ -44,12 +45,19 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
       }));
       assert(member);
       console.log(JSON.stringify({ question: scenario.ask, provider: claude.name, calls, reply: member.message, actions: member.actions.length }));
-      assert(calls.length > 0, "Expected a successful live provider call");
-      assert.match(member.message, scenario.expect);
-      assert.equal(member.actions.length, 0);
+      try {
+        assert(calls.includes("mo.chat.plan"), "Expected a successful Claude tool-selection call");
+        assert(calls.includes("mo.chat.compose"), "Expected a successful Claude reply-composition call");
+        assert.match(member.message, scenario.expect);
+        if (scenario.ask === "When is my next session?") assert.doesNotMatch(member.message, /Swimming|18:30|14:30|17:00/);
+        assert.equal(member.actions.length, 0);
+      } catch (error) {
+        failures.push(scenario.ask + " — " + String(error));
+      }
     }
     const [bookings] = await sql`select count(*)::integer as n from booking where member_id = 'sophie'`;
     assert.equal(bookings?.n, 1);
+    assert.deepEqual(failures, []);
   } finally {
     setNow(null);
     try {
