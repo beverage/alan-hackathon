@@ -160,8 +160,13 @@ create table if not exists invitation (
   about_member text not null references member(id) on delete cascade,
   session_id text not null references session_instance(id) on delete cascade,
   state text not null default 'shown' check (state in ('shown', 'joined', 'declined')),
-  text text not null
+  text text not null,
+  at text not null, -- not shown before now() reaches it
+  source text not null default 'app' check (source in ('app', 'history'))
 );
+-- For databases made before `at` and `source` (companion.md section 8, "How a step works")
+alter table invitation add column if not exists at text not null default '';
+alter table invitation add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- ── The private store ────────────────────────────────────────────────────────────────────────────────────────────
 

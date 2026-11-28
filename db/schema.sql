@@ -16,3 +16,9 @@ create table if not exists note (
   reply text,
   created_at text not null -- wall clock from now(), no time zone
 );
+
+-- The demo clock (apps/web/src/server/clock.ts): one row while a demo step pins the time, none to fall back to DEMO_NOW.
+create table if not exists demo_clock (
+  id boolean primary key default true check (id),
+  now text not null
+);
