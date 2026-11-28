@@ -175,7 +175,7 @@ function Chat({ visible, me }: { visible: boolean; me: ReturnType<typeof useUser
       header={<Face mood={companionMood(moment?.kind, lastReply?.level ?? data?.level)} caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />}
       footer={
         <>
-          {voice && me ? <LiveVoice memberId={me.id} capture={wordsForCard} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
+          {voice && me ? <LiveVoice memberId={me.id} capture={wordsForCard} onUnsent={setDraft} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
             <Input
               value={draft}
               onChangeText={setDraft}
