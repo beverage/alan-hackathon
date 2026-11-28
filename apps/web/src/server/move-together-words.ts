@@ -22,6 +22,8 @@ export const say = sentences({
   feedYouPaused: "You paused this week. Your streaks are safe",
   feedResumed: "Your streak with {friend} is on again",
   feedYouResumed: "Your streaks are on again",
+  feedJoined: "{friend} just joined Move Together",
+  feedYouJoined: "Welcome to Move Together",
   feedClubAdded: "{club} added a session: {activity}, {weekday} at {start}",
   feedClubBeginner: "{club} added a beginner session: {activity}, {weekday} at {start}",
   feedBerries: "+{amount} Berries: {why}",

@@ -37,6 +37,9 @@ export const people = [
   { id: "sophie", name: "Sophie", role: "member", code: "482193" },
   { id: "marc", name: "Marc", role: "member", code: "315770" },
   { id: "lea", name: "Léa", role: "member", code: "604218" },
+  // A newcomer: she joins on the Thursday of the demo week. No friend yet: someone adds her in the app (code or QR),
+  // and from then on that friend's feed says she joined.
+  { id: "nadia", name: "Nadia", role: "member", code: "527046", joinedAt: "2026-12-03T18:00:00" },
   { id: "claire", name: "Claire M.", role: "clinician", code: "900001" },
 ] as const;
 
@@ -84,8 +87,9 @@ export async function seed(sql: Sql): Promise<void> {
   for (const p of people) {
     const user = { id: p.id, name: p.name, role: p.role === "clinician" ? "staff" : "member" };
     await sql`insert into app_user ${sql(user)} on conflict (id) do update set name = excluded.name, role = excluded.role`;
-    await sql`insert into member (id, role, code) values (${p.id}, ${p.role}, ${p.code})
-      on conflict (id) do update set role = excluded.role, code = excluded.code`;
+    const joinedAt = "joinedAt" in p ? p.joinedAt : null;
+    await sql`insert into member (id, role, code, joined_at) values (${p.id}, ${p.role}, ${p.code}, ${joinedAt})
+      on conflict (id) do update set role = excluded.role, code = excluded.code, joined_at = excluded.joined_at`;
   }
   for (const f of friendships) {
     await sql`insert into friendship ${sql(f)} on conflict do nothing`;

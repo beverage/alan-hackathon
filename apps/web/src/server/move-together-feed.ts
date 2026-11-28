@@ -38,7 +38,7 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
     where ${me} in (f.a, f.b) and fm.sharing and not fm.incognito`;
   const session = sql`join session_instance si on si.id = x.session_id join activity_type t on t.id = si.activity`;
 
-  const [booked, checkedIn, together, paused, ledger, invited, spoken, added] = await Promise.all([
+  const [booked, checkedIn, together, paused, ledger, invited, spoken, added, joined] = await Promise.all([
     sql<{ id: string; at: string; friend: string; activity: string; area: string; date: string; start: string }[]>`
       select x.id, x.created_at as at, fr.name as friend, t.label as activity, si.area, si.date, si.start
       from booking x join (${friends}) fr on fr.id = x.member_id ${session} where x.created_at <= ${now}`,
@@ -70,6 +70,10 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
       select p.id, p.added_at as at, c.name as club, t.label as activity, p.weekday, p.start, p.beginner
       from session_pattern p join club c on c.id = p.club_id join activity_type t on t.id = c.activity
       where p.added_at is not null and p.added_at <= ${now}`,
+    // A newcomer: her own welcome, and a line for each friend who may see her.
+    sql<{ id: string; at: string; friend: string | null }[]>`
+      select m.id, m.joined_at as at, fr.name as friend from member m left join (${friends}) fr on fr.id = m.id
+      where m.joined_at is not null and m.joined_at <= ${now} and (m.id = ${me} or fr.id is not null)`,
   ]);
 
   const items: FeedItem[] = [
@@ -103,6 +107,10 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
     ...added.map((r): FeedItem => ({
       id: `fd-cl-${r.id}`, at: r.at, kind: "club_session", audience: "nearby",
       text: say(r.beginner ? "feedClubBeginner" : "feedClubAdded", { club: r.club, activity: r.activity, weekday: WEEKDAYS[r.weekday]!, start: r.start }),
+    })),
+    ...joined.map((r): FeedItem => ({
+      id: `fd-nc-${r.id}`, at: r.at, kind: "newcomer", audience: "involved",
+      text: r.id === me ? say("feedYouJoined") : say("feedJoined", { friend: r.friend! }),
     })),
   ];
   items.sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
