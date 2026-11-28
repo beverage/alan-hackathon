@@ -29,3 +29,6 @@ export const demoSamples: Record<"empty" | "here" | "together", ProjectorCurrent
     together: { names: ["Marc", "Léa"], streakWeeks: 4, berries: 30 },
   },
 };
+
+// With ?demo=…, the stream shows the sample companion log too.
+export { default as demoLog } from "@packs/move-together/fixtures/actions.json" with { type: "json" };
