@@ -4,7 +4,7 @@ import type { Sql } from "@base/db";
 import type { SayResult } from "@base/shared";
 import { demoLabHistory, walkingRequest, walkingPreview } from "./walking-twin.ts";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
-import { everydayIdea, readingResult, receiptResult, remainingGoal } from "./mo-chat-tools.ts";
+import { readingResult, receiptResult, remainingGoal } from "./mo-chat-tools.ts";
 import { moChatSignals, runMoChat, type MoReadTool } from "./mo-chat.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
@@ -161,13 +161,15 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     const readTopics = new Set<MoReadTool>();
     const activities = sql ? await sql<Activity[]>`select id, label from activity_type` : [];
     const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
-    const signals = moChatSignals([words, previous?.topic === "physical" ? "movement" : previous?.topic, activity?.id].filter(Boolean).join(" "));
+    const signals = moChatSignals([words, previous?.topic, previous && "another idea", activity?.id].filter(Boolean).join(" "));
     const read = async (tool: MoReadTool) => {
+      if (tool === "mental" || tool === "social" || tool === "physical") {
+        readTopics.add(tool);
+        return { guidance: tool };
+      }
       const question = toolQuestion(tool, words, activity, followDay);
       if (!question) return null;
       readTopics.add(tool);
-      if (tool === "mental" && previous?.topic === "mental") return say("mentalAlternative");
-      if (tool === "social" && previous?.topic === "social") return say("socialAlternative");
       if (tool === "memory" && sql && !/\byour preferences?\b/.test(words)) {
         const personalize = /\b(?:recommend\w*|suggest\w*|tailor\w*|personali[sz]\w*|ideas?|should i (?:do|try)|what could i (?:do|try))\b/.test(words)
           && /\b(?:prefer\w*|lik(?:e|es|ed)|enjoy\w*|remember\w*|my tastes?)\b/.test(words);
@@ -175,8 +177,6 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       }
       if (tool === "goals" && sql && /\b(?:how many (?:more|left)|remaining|left to|still need)\b/.test(words)
           && !/\b(?:mental|social|wellbeing)\b/.test(words)) return remainingGoal(sql, memberId, at);
-      const idea = everydayIdea(tool, words);
-      if (idea) return idea;
       // Questions are constructed entirely from fixed read-only prefixes and parsed filters.
       const fact = await groundedSpeech(sql, memberId, question, model, {
         ...state, previous: null, followUp: false, followDay: undefined,
@@ -239,7 +239,7 @@ function protectedRequest(words: string) {
     || /\b(?:diagnos\w*|medication|suicid\w*)\b/.test(words);
 }
 
-function toolQuestion(tool: MoReadTool, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
+function toolQuestion(tool: Exclude<MoReadTool, "physical" | "social" | "mental">, words: string, activity: Activity | undefined, followDay: string | undefined): string | null {
   const day = followDay ?? words.match(new RegExp(`\\b(${whenPattern})\\b`))?.[1];
   const upcoming = [words.includes("next week") ? "next week" : words.includes("this week") ? "this week" : "", day].filter(Boolean).join(" ");
   const label = activity?.label ?? "";
@@ -248,9 +248,6 @@ function toolQuestion(tool: MoReadTool, words: string, activity: Activity | unde
     case "identity": return "Who are you?";
     case "help": return "What can you do?";
     case "agenda": return "Good morning";
-    case "mental": return "Help me take a quiet break";
-    case "social": return "Help me connect with someone";
-    case "physical": return "Help me move more";
     case "bookings": return `Show my bookings ${label} ${upcoming}`;
     case "next_booking": return `When is my next session ${label} ${upcoming}?`;
     case "memory": return /\byour preferences?\b/.test(words) ? "What are your preferences?" : "What preferences have you remembered?";

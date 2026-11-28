@@ -1,17 +1,14 @@
 import type { Sql } from "@base/db";
 import { sentences } from "@base/core";
 import type { SayResult } from "@base/shared";
-import type { MoReadResult, MoReadTool } from "./mo-chat.ts";
+import type { MoReadResult } from "./mo-chat.ts";
 import { weeklyProgress } from "./weekly-progress.ts";
 import { say } from "./move-together-words.ts";
 
-const coach = sentences({
+const goalLine = sentences({
   remainingOne: "One more check-in will meet your activity target this week.",
   remaining: "You have {count} more check-ins to reach your activity target this week.",
   reached: "You’ve met this week’s activity target.",
-  mental: "For a busy morning, you could put your phone aside for a minute and choose one thing to do first.",
-  social: "A low-pressure way to reach out is to send someone you know a short hello.",
-  physical: "If a short walk appeals to you, choose a familiar route and a time that feels manageable.",
 });
 
 /** Only confirmed attendance counts towards an approved weekly activity target. */
@@ -19,14 +16,7 @@ export async function remainingGoal(sql: Sql, memberId: string, at: string) {
   const progress = await weeklyProgress(sql, memberId, at);
   if (!progress?.personalised) return { text: say("speechNoGoal"), status: "empty" as const };
   const remaining = Math.max(0, progress.weeklyDose - progress.doneThisWeek);
-  return remaining === 0 ? coach("reached") : remaining === 1 ? coach("remainingOne") : coach("remaining", { count: remaining });
-}
-
-export function everydayIdea(tool: MoReadTool, words: string) {
-  if (tool === "mental") return /busy|hectic|rushed|scattered|frazzled/.test(words) ? coach("mental") : say("mentalStep");
-  if (tool === "social") return /walk|neighbou?r/.test(words) ? coach("social") : say("socialStep");
-  if (tool === "physical" && /walk|neighbou?r/.test(words) && !/schedule|available|session|class/.test(words)) return coach("physical");
-  return null;
+  return remaining === 0 ? goalLine("reached") : remaining === 1 ? goalLine("remainingOne") : goalLine("remaining", { count: remaining });
 }
 
 export function readingResult(text: string): MoReadResult {
