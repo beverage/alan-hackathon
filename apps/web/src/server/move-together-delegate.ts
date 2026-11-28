@@ -50,13 +50,16 @@ export type DecideInput = {
   inPlan?: boolean;
   doseLeft?: number;
   gentler?: boolean;
+  /** For a booking: false when the session clashes with one of her busy blocks (companion.md, section 13). */
+  free?: boolean;
 };
 
 export type Decision = { outcome: "done" | "asked" | "refused"; reason: RefusalReason | null };
 
 const refuse = (reason: RefusalReason): Decision => ({ outcome: "refused", reason });
 
-/** The order of companion.md, section 12: the plan, the doctor boundary, incognito and sharing, then the mandate. */
+/** The order of companion.md, section 12: the plan, the doctor boundary, her calendar, incognito and sharing, then the
+ *  mandate. */
 export function decide(i: DecideInput): Decision {
   if (i.action === "contact_doctor") return refuse("mandate_never");
   if (BOOKS.includes(i.action)) {
@@ -64,6 +67,7 @@ export function decide(i: DecideInput): Decision {
     if (i.action === "book" && (i.doseLeft ?? 1) <= 0) return refuse("beyond_dose");
     if (i.care === "see_doctor") return refuse("see_doctor");
     if (i.care === "ease_off" && i.action !== "invite_friend" && i.gentler === false) return refuse("not_gentler");
+    if (i.free === false) return refuse("busy");
   }
   if (i.care === "see_doctor" && i.action === "propose") return refuse("see_doctor");
   if (TELLS.includes(i.action) && i.incognito) return refuse("incognito");

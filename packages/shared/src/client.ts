@@ -8,6 +8,7 @@ import {
   AnswerResult,
   ApprovePlan,
   BookingCreated,
+  Invitation,
   CheckInResult,
   ClinicianView,
   CreateBooking,
@@ -21,7 +22,6 @@ import {
   Friendship,
   Member,
   MemberHome,
-  MemberSignals,
   Mandate,
   MemoryList,
   Pause,
@@ -36,6 +36,9 @@ import {
   UpdateMemoryLine,
   UpdatePlan,
   UpdateSharing,
+  SetPauseReason,
+  PauseReasonSet,
+  WeekPause,
 } from "./move-together.ts";
 
 export class ApiCallError extends Error {
@@ -77,12 +80,13 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
 
     // Move Together (packages/shared/src/move-together.ts)
     memberHome: (id: string) => call(MemberHome, `/api/members/${enc(id)}/home`),
+    declineInvitation: (memberId: string, invitationId: string) =>
+      call(Invitation, `/api/members/${enc(memberId)}/invitations/${enc(invitationId)}/decline`, json("POST", {})),
     sessions: (id: string, date?: string) =>
       call(SessionList, `/api/members/${enc(id)}/sessions${date ? `?date=${enc(date)}` : ""}`),
     profile: (id: string) => call(Profile, `/api/members/${enc(id)}/profile`),
     updateSharing: (id: string, input: UpdateSharing) =>
       call(Member, `/api/members/${enc(id)}/sharing`, json("PATCH", UpdateSharing.parse(input))),
-    memberSignals: (id: string) => call(MemberSignals, `/api/members/${enc(id)}/signals`),
     moment: (id: string) => call(CurrentMoment, `/api/members/${enc(id)}/moment`),
     answerMoment: (id: string, input: AnswerMoment) =>
       call(AnswerResult, `/api/members/${enc(id)}/answers`, json("POST", AnswerMoment.parse(input))),
@@ -103,6 +107,11 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     createBooking: (input: CreateBooking) => call(BookingCreated, "/api/bookings", json("POST", CreateBooking.parse(input))),
     checkIn: (input: CreateCheckIn) => call(CheckInResult, "/api/check-ins", json("POST", CreateCheckIn.parse(input))),
     createPause: (input: CreatePause) => call(Pause, "/api/pauses", json("POST", CreatePause.parse(input))),
+    setPauseReason: (id: string, input: SetPauseReason) =>
+      call(PauseReasonSet, `/api/members/${enc(id)}/pause-reason`, json("POST", SetPauseReason.parse(input))),
+    /** The week holding `day` (default: today on the demo clock). */
+    weekPause: (id: string, day?: string) =>
+      call(WeekPause, `/api/members/${enc(id)}/pause-reason${day ? `?week=${enc(day)}` : ""}`),
     createFriendship: (input: CreateFriendship) =>
       call(Friendship, "/api/friendships", json("POST", CreateFriendship.parse(input))),
     clinicianView: (memberId: string) => call(ClinicianView, `/api/clinician/members/${enc(memberId)}`),

@@ -8,6 +8,7 @@ import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { NOTICE, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { Toy } from "../lib/toy.tsx";
 import {
   Avatar,
   Berries,
@@ -33,7 +34,8 @@ export default function Home() {
   const me = useUser();
   const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
-  // "Not this week" puts an invitation away on this phone only; nothing is sent and nobody is told.
+  // "Not this week" puts the card away here and tells the server, so that activity isn't offered again until Monday.
+  // Nobody is told.
   const [putAway, setPutAway] = useState<Set<string>>(new Set());
   const book = (sessionId: string) => router.push({ pathname: "/confirm", params: { sessionId } });
   const openCompanion = () => router.push("/companion");
@@ -53,13 +55,8 @@ export default function Home() {
               <Title>Hi {home.member.name}</Title>
             </View>
             <Berries amount={home.berries} />
-            {/* ── TOY GOES HERE ─────────────────────────────────────────────────────────────────────────────────────
-                When src/lib/toy.tsx exists, put the creature in this corner:
-                  <Toy hasSomething={hasSomething} onPress={openCompanion} size={44} />
-                and remove the CompanionEntry card below. Until then the card is the way in. */}
+            <Toy hasSomething={hasSomething} onPress={openCompanion} size={44} />
           </Row>
-
-          <CompanionEntry hasSomething={hasSomething} onPress={openCompanion} />
 
           <PlanCard plan={home.plan} />
 
@@ -77,7 +74,10 @@ export default function Home() {
               <ChoiceRow
                 yes={`Join ${i.friendName}`}
                 onYes={() => book(i.sessionId)}
-                onNo={() => setPutAway((prev) => new Set(prev).add(i.id))}
+                onNo={() => {
+                  setPutAway((prev) => new Set(prev).add(i.id));
+                  if (me) api().declineInvitation(me.id, i.id).catch(() => {});
+                }}
               />
             </Card>
           ))}
@@ -121,58 +121,6 @@ export default function Home() {
 
       <Notice>{NOTICE}</Notice>
     </Screen>
-  );
-}
-
-/** The way into the companion until the toy exists: a card with a dot when it has something to say. */
-function CompanionEntry({ hasSomething, onPress }: { hasSomething: boolean; onPress: () => void }) {
-  const c = theme.color;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={hasSomething ? "Companion, has something to say" : "Companion"}
-      onPress={onPress}
-      style={({ pressed }) => [
-        {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          backgroundColor: c.primaryTint,
-          borderRadius: theme.radius.card,
-          padding: theme.space.card,
-        },
-        pressed && { opacity: 0.85 },
-      ]}
-    >
-      <View>
-        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.primary, alignItems: "center", justifyContent: "center" }}>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <View style={{ width: 6, height: 8, borderRadius: 3, backgroundColor: c.onPrimary }} />
-            <View style={{ width: 6, height: 8, borderRadius: 3, backgroundColor: c.onPrimary }} />
-          </View>
-        </View>
-        {hasSomething && (
-          <View
-            style={{
-              position: "absolute",
-              top: -2,
-              right: -2,
-              width: 14,
-              height: 14,
-              borderRadius: 7,
-              backgroundColor: c.dot,
-              borderWidth: 2,
-              borderColor: c.primaryTint,
-            }}
-          />
-        )}
-      </View>
-      <View style={{ flex: 1 }}>
-        <Body style={{ fontWeight: theme.font.weight.heavy }}>Companion</Body>
-        <Muted>{hasSomething ? "Has something to say" : "Nothing new. Tap to open"}</Muted>
-      </View>
-      <Text style={{ color: c.primary, fontSize: theme.font.size.heading, fontWeight: theme.font.weight.heavy }}>›</Text>
-    </Pressable>
   );
 }
 

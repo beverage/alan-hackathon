@@ -1,11 +1,15 @@
 // The demo clock. GET reads now(), POST moves it (null goes back to DEMO_NOW, then the wall clock) and keeps it in
 // Postgres so a restart keeps it. Without a database it lives in memory only. — owner: game (companion.md, section 8)
-// The companion's writes for a step, due(A, B), go here once moments() is real.
+// The companion's writes for a step from A to B go here (companion.md, section 8, "How a step works"): today the
+// standing bookings, dueStanding(A, B); the moments once moments() is real. It reaches the private store to write,
+// but the route answers with the clock only.
 import { now, setNow } from "@base/core";
 import { db, isConfigured } from "@base/db";
 import { DemoClock, SetDemoClock } from "@base/shared";
 import { body, ok } from "@/server/http.ts";
 import { saveClock } from "@/server/clock.ts";
+import { dueStanding } from "@/server/move-together-standing.ts";
+import { saveStreaks } from "@/server/move-together-streaks.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +20,13 @@ export async function GET() {
 export async function POST(req: Request) {
   const input = await body(req, SetDemoClock);
   if (input instanceof Response) return input;
-  if (isConfigured()) await saveClock(db(), input.now);
-  else setNow(input.now);
+  if (!isConfigured()) {
+    setNow(input.now);
+    return ok(DemoClock, { now: now() });
+  }
+  const from = now();
+  await saveClock(db(), input.now);
+  await dueStanding(db(), from, now());
+  await saveStreaks(db()); // the week may have turned
   return ok(DemoClock, { now: now() });
 }

@@ -1,25 +1,32 @@
 // Profile (spec 3, mandatory): Berries, sessions this month, friends, the member's code, sharing, nudges to friends
-// and incognito (companion.md, section 3). Owner: screens.
-// No "Best streak": each pair shows its own streak and nothing ranks friends (tone check). The code stays as text:
-// a QR needs react-native-svg, which is not in the app. "Scan a friend" waits until a scanned code can add a friend.
+// and incognito (companion.md, section 3), and pausing this week (spec 4). Owner: screens.
+// No "Best streak": each pair shows its own streak and nothing ranks friends (tone check). The code shows as a QR a
+// friend scans, and as six digits a friend types under "Add a friend" (spec 3, check 7).
 import { useEffect, useState } from "react";
-import { Switch, Text, View } from "react-native";
-import type { UpdateSharing } from "@base/shared";
+import { router } from "expo-router";
+import { Pressable, Switch, Text, View } from "react-native";
+import { ApiCallError, type PauseReason, type UpdateSharing } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
-import { api } from "../lib/api.ts";
-import { NOTICE } from "../lib/move-together.ts";
+import { api, apiUrl } from "../lib/api.ts";
+import { addFriendByCode } from "../lib/friends.ts";
+import { NOTICE, PAUSE_REASONS, friendLink } from "../lib/move-together.ts";
+import { Qr } from "../lib/qr.tsx";
 import { useUser } from "../lib/session.ts";
 import {
   Avatar,
   Body,
+  Button,
   Card,
+  ChoiceRow,
   Divider,
   Heading,
+  Input,
   Label,
   Multiplier,
   Muted,
   Notice,
   PauseIcon,
+  Pill,
   Problem,
   Row,
   Screen,
@@ -90,8 +97,13 @@ export default function Profile() {
             <Text selectable style={{ color: c.onPrimary, fontSize: theme.font.size.display, fontWeight: theme.font.weight.heavy, letterSpacing: 6 }}>
               {`${p.code.slice(0, 3)} ${p.code.slice(3)}`}
             </Text>
-            <Muted onPrimary>Your code for adding friends.</Muted>
+            <Muted onPrimary>A friend scans it, or types the six digits.</Muted>
+            <View style={{ alignSelf: "center", marginTop: 8, padding: 10, backgroundColor: "#fff", borderRadius: theme.radius.card }}>
+              <Qr value={friendLink(apiUrl(), p.code)} size={200} label={`QR code for your code ${p.code}`} />
+            </View>
           </Card>
+
+          {me && <AddFriend memberId={me.id} />}
 
           <Section title="What friends see">
             <Card style={{ gap: 14 }}>
@@ -131,6 +143,8 @@ export default function Profile() {
             </Card>
           </Section>
 
+          {me && <PauseWeek memberId={me.id} />}
+
           {p.friends.length > 0 && (
             <Section title="Friends">
               <Card style={{ gap: 14 }}>
@@ -159,6 +173,143 @@ export default function Profile() {
       )}
       <Notice>{NOTICE}</Notice>
     </Screen>
+  );
+}
+
+// A friend's code is 6 digits; the server finds who it belongs to and adds the pair for both.
+function AddFriend({ memberId }: { memberId: string }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const digits = code.replace(/\D/g, "");
+
+  async function add() {
+    setBusy(true);
+    setSaid(null);
+    const r = await addFriendByCode(memberId, digits);
+    setSaid(r.said);
+    if (r.ok) setCode("");
+    setBusy(false);
+  }
+
+  return (
+    <Section title="Add a friend">
+      <Card style={{ gap: 12 }}>
+        <Button title="Scan a friend's code" onPress={() => router.push("/scan")} />
+        <Muted>Or ask your friend for the code on their profile and type it here.</Muted>
+        <Input
+          value={code}
+          onChangeText={setCode}
+          placeholder="6 digits"
+          keyboardType="number-pad"
+          maxLength={6}
+          accessibilityLabel="Your friend's code"
+        />
+        <Button title={busy ? "Adding…" : "Add friend"} disabled={busy || digits.length !== 6} onPress={() => void add()} />
+        {said && <Muted>{said}</Muted>}
+      </Card>
+    </Section>
+  );
+}
+
+// Pauses the week holding the demo clock's today; the server stores its Monday. Asks once first: there is no undo yet.
+function PauseWeek({ memberId }: { memberId: string }) {
+  // The week on the demo clock, from the server, so a reload still shows the pause and her reason.
+  const { data: wk } = usePoll(() => api().weekPause(memberId));
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  // What she just did, shown at once; the poll says the same within 2 seconds.
+  const [justPaused, setJustPaused] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ week: string; reason: PauseReason | null } | null>(null);
+
+  const paused = !!wk && (wk.paused || justPaused === wk.week);
+  const reason = wk && picked?.week === wk.week ? picked.reason : (wk?.reason ?? null);
+
+  async function pause() {
+    setAsking(false);
+    setBusy(true);
+    setSaid(null);
+    try {
+      const { now } = await api().demoClock();
+      const p = await api().createPause({ memberId, week: now.slice(0, 10) });
+      setJustPaused(p.week);
+    } catch (e) {
+      // 409 carries the server's fixed sentence (the week is already over).
+      const status = e instanceof ApiCallError ? e.status : 0;
+      setSaid(status === 409 ? (e as Error).message : `That didn't go through. Try again in a moment. (${(e as Error).message})`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section title="Pause this week">
+      <Card style={{ gap: 12 }}>
+        <Muted>Nothing is lost: your streaks wait for you. Friends see &quot;paused&quot;, never why.</Muted>
+        {paused && wk ? (
+          <>
+            <Row style={{ gap: 8 }}>
+              <PauseIcon />
+              <Body style={{ fontWeight: theme.font.weight.bold }}>This week is paused. Nothing is lost.</Body>
+            </Row>
+            <PauseReasonPicker
+              memberId={memberId}
+              week={wk.week}
+              reason={reason}
+              justPicked={picked?.week === wk.week}
+              onKept={(r) => setPicked({ week: wk.week, reason: r })}
+            />
+          </>
+        ) : asking ? (
+          <>
+            <Body>Pause the rest of this week?</Body>
+            <ChoiceRow yes="Pause it" onYes={() => void pause()} no="Keep going" onNo={() => setAsking(false)} />
+          </>
+        ) : (
+          <Button title={busy ? "Pausing…" : "Pause this week"} variant="secondary" disabled={busy || !wk} onPress={() => setAsking(true)} />
+        )}
+        {said && <Muted>{said}</Muted>}
+      </Card>
+    </Section>
+  );
+}
+
+/** Once the week is paused: why, if she wants to say. "No reason" is first and is the default. */
+function PauseReasonPicker({ memberId, week, reason, justPicked, onKept }: {
+  memberId: string; week: string; reason: PauseReason | null; justPicked: boolean; onKept: (r: PauseReason | null) => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function pick(r: PauseReason | null) {
+    setProblem(null);
+    try {
+      await api().setPauseReason(memberId, { week, reason: r });
+      onKept(r);
+    } catch (e) {
+      setProblem(`That didn't go through. Try again in a moment. (${(e as Error).message})`);
+    }
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      <Body>Want to say why? You don&apos;t have to.</Body>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {PAUSE_REASONS.map(([r, label]) => (
+          <Pressable
+            key={label}
+            onPress={() => void pick(r)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: reason === r }}
+            hitSlop={4}
+          >
+            <Pill big tone={reason === r ? "primary" : "neutral"}>{label}</Pill>
+          </Pressable>
+        ))}
+      </View>
+      {justPicked && <Muted>{reason === null ? "No reason. Nobody has to explain a paused week." : "Kept. Friends never see it."}</Muted>}
+      {problem && <Muted>{problem}</Muted>}
+    </View>
   );
 }
 

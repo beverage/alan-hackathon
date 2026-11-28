@@ -1,10 +1,10 @@
-// The companion's moment engine and memory weights (packs/move-together/companion.md, sections 4 and 12): plain code
-// decides whether there is a moment and which one, how it backs off, and how her yeses and noes move what she is
-// offered. No model call here. moments() and the weights touch no database: the caller reads her rows (her moments
-// and answers from the private store, through move-together-private.ts) and passes them in, so they stay pure
-// functions of her data and the clock. Owner: the ai lane (cards/ai.md). Only the member's own routes may import it.
+// The companion's moment engine (packs/move-together/companion.md, sections 4 and 12): plain code decides whether
+// there is a moment and which one, and how it backs off after her answers. No model call here. moments() touches no
+// database: the caller reads her moments and answers from the private store (move-together-private.ts) and passes
+// them in, so it stays a pure function of her data and the clock. The memory weights are move-together-memory.ts
+// (section 13). Owner: the ai lane (cards/ai.md). Only the member's own routes may import it.
 import type { Sql } from "@base/db";
-import type { Answer, Member, MemoryLine, Moment, MomentKind } from "@base/shared";
+import type { Answer, Member, Moment, MomentKind } from "@base/shared";
 
 /** Her incognito switch, from the member row (server data, not the private store). False when she is unknown. */
 export async function readIncognito(sql: Sql, memberId: string): Promise<boolean> {
@@ -117,50 +117,4 @@ export function moments(member: CompanionMember, now: string): Moment | null {
   const [only] = hers;
   const backOnce = hers.length === 1 && only!.choice === "not_now" && now >= addHours(only!.at, NOT_NOW_BACK_AFTER_HOURS);
   return backOnce ? latest : null;
-}
-
-// ── Memory weights ───────────────────────────────────────────────────────────────────────────────────────────────
-
-/** What moves a weight (companion.md, section 4: accepting, declining, attending and not showing up). */
-export type MemoryEventKind = "accepted" | "declined" | "attended" | "no_show";
-export type MemoryEvent = { kind: MemoryEventKind; activity: string; start: string; friendId: string | null };
-export type WeightKind = Exclude<MemoryLine["kind"], "answer">;
-/** One weight per activity, per hour ("12" for 12:30) and per friend id, each from -1 to 1. Missing means 0. */
-export type Weights = Record<WeightKind, Readonly<Record<string, number>>>;
-
-/** How far one event moves each of its three weights (*proposed*). A no-show moves little: no reproach. */
-export const WEIGHT_STEP: Record<MemoryEventKind, number> = { accepted: 0.2, attended: 0.3, declined: -0.3, no_show: -0.1 };
-
-export const NO_WEIGHTS: Weights = { activity: {}, hour: {}, friend: {} };
-
-/** Her answer to a proposal as a memory event: a yes accepts, "not this one" declines. "Not now" and the rest move
- *  nothing: the same proposal may come back. */
-export function choiceEvent(choice: string): "accepted" | "declined" | null {
-  return choice === "yes" ? "accepted" : choice === "not_this_one" ? "declined" : null;
-}
-
-const clamp = (w: number) => Math.round(Math.min(1, Math.max(-1, w)) * 100) / 100;
-const hourOf = (start: string) => start.slice(0, 2);
-
-/** The weights after one event, as a new object: its activity, its hour and its friend (if any) move by the step. */
-export function weigh(weights: Weights, e: MemoryEvent): Weights {
-  const step = WEIGHT_STEP[e.kind];
-  const move = (table: Readonly<Record<string, number>>, key: string) => ({ ...table, [key]: clamp((table[key] ?? 0) + step) });
-  return {
-    activity: move(weights.activity, e.activity),
-    hour: move(weights.hour, hourOf(e.start)),
-    friend: e.friendId ? move(weights.friend, e.friendId) : weights.friend,
-  };
-}
-
-/** Her weights from her history, oldest first. */
-export function weightsFrom(events: readonly MemoryEvent[]): Weights {
-  return events.reduce(weigh, NO_WEIGHTS);
-}
-
-/** How much she is likely to want an option, from -3 to 3: the sum of its three weights. Plain code orders and
- *  trims the candidates with it before rankSessions sees them. */
-export function preference(weights: Weights, o: { activity: string; start: string; friendId: string | null }): number {
-  const w = (weights.activity[o.activity] ?? 0) + (weights.hour[hourOf(o.start)] ?? 0) + (o.friendId ? (weights.friend[o.friendId] ?? 0) : 0);
-  return Math.round(w * 100) / 100;
 }

@@ -3,7 +3,8 @@ import { useState } from "react";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { Pressable, Text } from "react-native";
 import { api } from "../lib/api.ts";
-import { Muted, Screen, colors } from "../lib/ui.tsx";
+import { NOTICE } from "../lib/move-together.ts";
+import { Muted, Notice, Screen, colors, theme } from "../lib/ui.tsx";
 
 export default function Record() {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -41,13 +42,14 @@ export default function Record() {
       <Pressable
         onPressIn={start}
         onPressOut={stop}
-        style={{ height: 220, borderRadius: 110, alignSelf: "center", width: 220, justifyContent: "center", alignItems: "center", backgroundColor: state === "recording" ? "#c0392b" : colors.accent }}
+        style={{ height: 220, borderRadius: 110, alignSelf: "center", width: 220, justifyContent: "center", alignItems: "center", backgroundColor: state === "recording" ? theme.color.recording : colors.accent }}
       >
         <Text style={{ color: "white", fontSize: 20, fontWeight: "700" }}>
           {state === "recording" ? "Recording…" : state === "uploading" ? "Uploading…" : "Hold to talk"}
         </Text>
       </Pressable>
       {result && <Muted>{result}</Muted>}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }

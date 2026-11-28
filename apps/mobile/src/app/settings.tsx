@@ -6,7 +6,8 @@ import { Text, TextInput } from "react-native";
 import { api, apiUrl, setApiUrl } from "../lib/api.ts";
 import { buildLabel } from "../lib/build.ts";
 import { setUser, useUser } from "../lib/session.ts";
-import { Button, Card, Muted, Screen, colors } from "../lib/ui.tsx";
+import { NOTICE } from "../lib/move-together.ts";
+import { Button, Card, Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { variant?: string; commit?: string };
 
@@ -62,6 +63,7 @@ export default function Settings() {
       <Button title="Save and test the API" onPress={testApi} />
       {me && <Button title={`Stop acting as ${me.name}`} onPress={() => setUser(null)} />}
       {status && <Muted>{status}</Muted>}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }

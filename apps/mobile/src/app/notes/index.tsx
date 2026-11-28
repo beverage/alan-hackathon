@@ -5,7 +5,8 @@ import { Text, TextInput } from "react-native";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../../lib/api.ts";
 import { useUser } from "../../lib/session.ts";
-import { Button, Card, Muted, Screen, colors } from "../../lib/ui.tsx";
+import { NOTICE } from "../../lib/move-together.ts";
+import { Button, Card, Muted, Notice, Screen, colors } from "../../lib/ui.tsx";
 
 export default function Notes() {
   const me = useUser();
@@ -43,6 +44,7 @@ export default function Notes() {
           </Card>
         </Link>
       ))}
+      <Notice>{NOTICE}</Notice>
     </Screen>
   );
 }

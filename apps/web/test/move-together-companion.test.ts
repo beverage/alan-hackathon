@@ -1,14 +1,12 @@
 // moments(member, now) with a moved clock: companion.md check 1, the daily budget, answered moments and backing off
-// (section 12); the memory weights. Pure, no database, no model. Then the routes with Postgres.
+// (section 12). Pure, no database, no model. Then the routes with Postgres. The memory weights are tested with
+// move-together-memory.ts.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import { CurrentMoment, Moment, type DelegateAction, type MomentKind } from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
-import {
-  addHours, choiceEvent, isNight, moments, NO_WEIGHTS, preference, weigh, weightsFrom,
-  type CompanionMember, type HerAnswer, type MemoryEvent,
-} from "../src/server/move-together-companion.ts";
+import { addHours, isNight, moments, type CompanionMember, type HerAnswer } from "../src/server/move-together-companion.ts";
 import fixture from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 const due = fixture.map((f) => Moment.parse(f.moment));
@@ -147,46 +145,6 @@ describe("moments(member, now): backing off, companion.md section 12", () => {
 
   it("adds hours on the wall clock, across midnight", () => {
     expect(addHours("2026-12-02T22:30:00", 3)).toBe("2026-12-03T01:30:00");
-  });
-});
-
-describe("memory weights: plain code over accepting, declining, attending and not showing up", () => {
-  const pilates: MemoryEvent = { kind: "accepted", activity: "pilates", start: "12:30", friendId: "marc" };
-
-  it("moves the activity, the hour and the friend of the event", () => {
-    const w = weigh(NO_WEIGHTS, pilates);
-    expect(w).toEqual({ activity: { pilates: 0.2 }, hour: { "12": 0.2 }, friend: { marc: 0.2 } });
-    expect(preference(w, { activity: "pilates", start: "12:00", friendId: "marc" })).toBe(0.6);
-    expect(preference(w, { activity: "swim", start: "17:00", friendId: null })).toBe(0);
-  });
-
-  it("lowers a declined option, and a no-show only a little", () => {
-    const w = weightsFrom([{ ...pilates, kind: "declined" }, { ...pilates, kind: "no_show", activity: "swim" }]);
-    expect(w.activity).toEqual({ pilates: -0.3, swim: -0.1 });
-    expect(w.hour).toEqual({ "12": -0.4 });
-  });
-
-  it("leaves the friend table alone for a session alone", () => {
-    expect(weigh(NO_WEIGHTS, { ...pilates, friendId: null }).friend).toEqual({});
-  });
-
-  it("stays between -1 and 1 however many events", () => {
-    const up = weightsFrom(Array.from({ length: 10 }, () => ({ ...pilates, kind: "attended" as const })));
-    const down = weightsFrom(Array.from({ length: 10 }, () => ({ ...pilates, kind: "declined" as const })));
-    expect(up.activity.pilates).toBe(1);
-    expect(down.friend.marc).toBe(-1);
-  });
-
-  it("does not change the weights it was given", () => {
-    const before = weigh(NO_WEIGHTS, pilates);
-    weigh(before, { ...pilates, kind: "declined" });
-    expect(before.activity.pilates).toBe(0.2);
-    expect(NO_WEIGHTS).toEqual({ activity: {}, hour: {}, friend: {} });
-  });
-
-  it("reads a yes as accepted, 'not this one' as declined, and 'not now' as nothing", () => {
-    expect([choiceEvent("yes"), choiceEvent("not_this_one"), choiceEvent("not_now"), choiceEvent("loved_it")])
-      .toEqual(["accepted", "declined", null, null]);
   });
 });
 

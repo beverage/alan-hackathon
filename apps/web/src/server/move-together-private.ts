@@ -4,9 +4,12 @@
 // screen or a clinician page reaches may import it, directly or through another module: test/move-together.test.ts
 // walks the imports to check. Today it lives on the server, beside the rest, because the data is made up.
 // Never write "everything stays on the device": the model runs in the cloud through the gateway.
+import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
-import type { AgentAction, Answer, CareLevel, DelegateAction, MandateLevel } from "@base/shared";
+import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
+import { fold, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
+import { say } from "./move-together-words.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
@@ -17,13 +20,164 @@ export const PRIVATE_TABLES = [
   "private_memory",
   "private_mandate",
   "private_action",
+  "private_busy",
+  "private_pause_reason",
 ] as const;
 
-/** Her level for an action: her row in the mandate, else the default. */
-export async function mandateLevel(sql: Sql, memberId: string, action: DelegateAction): Promise<MandateLevel> {
-  const [row] = await sql<{ level: MandateLevel }[]>`
-    select level from private_mandate where member_id = ${memberId} and action = ${action}`;
+/** Her level for an action: her row in the mandate, else the default. A standing booking makes `book` auto for its
+ *  session pattern only: any other session is still "ask first". */
+export async function mandateLevel(sql: Sql, memberId: string, action: DelegateAction, patternId?: string | null): Promise<MandateLevel> {
+  const [row] = await sql<{ level: MandateLevel; standing: string | null }[]>`
+    select level, standing_pattern_id as standing from private_mandate where member_id = ${memberId} and action = ${action}`;
+  if (row?.level === "auto" && row.standing && row.standing !== patternId) return "ask";
   return row?.level ?? MANDATE_DEFAULTS.find((e) => e.action === action)!.level;
+}
+
+/** A standing booking: one session pattern, optionally with one friend (companion.md, section 12). */
+export type Standing = { patternId: string; friendId: string | null };
+
+/** "What I may do for you": every action at her level, the default where she has no row, with the standing label. */
+export async function readMandate(sql: Sql, memberId: string): Promise<MandateEntry[]> {
+  const rows = await sql<{ action: DelegateAction; level: MandateLevel; pattern_id: string | null; friend_id: string | null;
+    weekday: string | null; start: string | null; label: string | null; friend: string | null }[]>`
+    select m.action, m.level, m.standing_pattern_id as pattern_id, m.standing_friend_id as friend_id, p.weekday, p.start,
+      t.label, u.name as friend
+    from private_mandate m
+    left join session_pattern p on p.id = m.standing_pattern_id
+    left join club c on c.id = p.club_id left join activity_type t on t.id = c.activity
+    left join app_user u on u.id = m.standing_friend_id
+    where m.member_id = ${memberId}`;
+  return MANDATE_DEFAULTS.map((d) => {
+    const r = rows.find((x) => x.action === d.action);
+    if (!r) return d;
+    const vars = { day: WEEKDAY[r.weekday ?? ""] ?? "", activity: r.label ?? "", start: r.start ?? "", friend: r.friend ?? "" };
+    const standing = r.pattern_id
+      ? { patternId: r.pattern_id, friendId: r.friend_id, label: say(r.friend ? "standingLabel" : "standingLabelAlone", vars) }
+      : null;
+    return { ...d, level: r.level, standing };
+  });
+}
+
+const WEEKDAY: Record<string, string> = {
+  mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday",
+};
+
+/** Sets her level for one action. Plain code has already checked canSet(); a standing booking is only `book` at auto. */
+export async function setMandate(sql: Sql, memberId: string, action: DelegateAction, level: MandateLevel, standing: Standing | null): Promise<void> {
+  const s = action === "book" && level === "auto" ? standing : null;
+  await sql`insert into private_mandate (member_id, action, level, standing_pattern_id, standing_friend_id)
+    values (${memberId}, ${action}, ${level}, ${s?.patternId ?? null}, ${s?.friendId ?? null})
+    on conflict (member_id, action) do update set level = excluded.level,
+      standing_pattern_id = excluded.standing_pattern_id, standing_friend_id = excluded.standing_friend_id`;
+}
+
+/** Every standing booking, for the clock's step. */
+export async function standingMandates(sql: Sql): Promise<({ memberId: string } & Standing)[]> {
+  const rows = await sql<{ member_id: string; pattern_id: string; friend_id: string | null }[]>`
+    select member_id, standing_pattern_id as pattern_id, standing_friend_id as friend_id from private_mandate
+    where action = 'book' and level = 'auto' and standing_pattern_id is not null`;
+  return rows.map((r) => ({ memberId: r.member_id, patternId: r.pattern_id, friendId: r.friend_id }));
+}
+
+/** Sessions the standing booking has already handled for her, whatever came of it: done, refused or undone. So a step
+ *  run twice books nothing more, and a booking she undid is never made again. */
+export async function standingHandled(sql: Sql, memberId: string): Promise<Set<string>> {
+  const rows = await sql<{ session_id: string }[]>`
+    select distinct session_id from private_action
+    where member_id = ${memberId} and action = 'book' and origin = 'standing' and session_id is not null`;
+  return new Set(rows.map((r) => r.session_id));
+}
+
+
+// ── Moments and her answers (companion.md, sections 4 and 8) ───────────────────────────────────────────────────────
+
+type MomentRow = {
+  id: string; member_id: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
+  choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null;
+  s_id: string | null; s_name: string | null; s_activity: string | null; s_date: string | null; s_start: string | null;
+  r_id: string | null; r_name: string | null; r_activity: string | null; r_date: string | null; r_start: string | null; r_friend: string | null;
+  answered: boolean;
+};
+
+const toMoment = (r: MomentRow): Moment => ({
+  id: r.id, memberId: r.member_id, kind: r.kind, at: r.at, text: r.text, action: r.action,
+  friendName: r.friend,
+  session: r.s_id ? { id: r.s_id, name: r.s_name!, activity: r.s_activity!, date: r.s_date!, start: r.s_start! } : null,
+  replaces: r.r_id
+    ? { id: r.r_id, name: r.r_name!, activity: r.r_activity!, date: r.r_date!, start: r.r_start!, friendName: r.r_friend }
+    : null,
+  choices: r.choices, feeling: r.feeling, words: r.words,
+});
+
+/** Her moments up to `now`, each with whether she has answered it by `now`. A moment is whole: its session and the one
+ *  a yes gives up, read from the sessions, so the card shows what the session is now. */
+async function momentRows(sql: Sql, memberId: string, now: string, momentId?: string): Promise<(Moment & { answered: boolean })[]> {
+  const rows = await sql<MomentRow[]>`
+    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend,
+      s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
+      r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
+      exists (select 1 from private_answer a where a.moment_id = m.id and a.member_id = m.member_id and a.at <= ${now}) as answered
+    from private_moment m
+    left join app_user f on f.id = m.friend_id
+    left join session_instance s on s.id = m.session_id left join activity_type st on st.id = s.activity
+    left join session_instance r on r.id = m.replaces_session_id left join activity_type rt on rt.id = r.activity
+    left join app_user rf on rf.id = m.replaces_friend_id
+    where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
+    order by m.at`;
+  return rows.map((r) => ({ ...toMoment(r), answered: r.answered }));
+}
+
+/** Her moments that have come by `now`, answered or not: moments() picks the latest, and the route shows it only while
+ *  it is unanswered, so an older card never comes back in its place. */
+export const dueMoments = (sql: Sql, memberId: string, now: string) => momentRows(sql, memberId, now);
+
+/** One of her moments, once it has come by `now`; null otherwise. */
+export async function findMoment(sql: Sql, memberId: string, momentId: string, now: string): Promise<(Moment & { answered: boolean }) | null> {
+  return (await momentRows(sql, memberId, now, momentId))[0] ?? null;
+}
+
+/** Keeps her answer as she gave it, with the care level plain code read from it. Every answer is kept, a second one to
+ *  the same card too: a red flag said later must always count. */
+export async function saveAnswer(sql: Sql, a: Answer, level: CareLevel): Promise<void> {
+  await sql`insert into private_answer (id, member_id, moment_id, kind, choice, feeling, words, level, at)
+    values (${a.id}, ${a.memberId}, ${a.momentId}, ${a.kind}, ${a.choice}, ${a.feeling}, ${a.words}, ${level}, ${a.at})`;
+}
+
+/** Every answer she gave by `until`, oldest first: moments() backs off from them (companion.md, section 12). */
+export async function herAnswers(
+  sql: Sql, memberId: string, until: string,
+): Promise<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]> {
+  return sql<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]>`
+    select moment_id as "momentId", choice, feeling, at from private_answer
+    where member_id = ${memberId} and at <= ${until} order by at, id`;
+}
+
+/** Her feeling scores of the last two days up to `now`, oldest first, for careLevel(). */
+export async function recentFeelings(sql: Sql, memberId: string, now: string): Promise<number[]> {
+  const rows = await sql<{ feeling: number }[]>`
+    select feeling from private_answer where member_id = ${memberId} and feeling is not null and at <= ${now}
+      and at > to_char(${now}::timestamp - interval '48 hours', 'YYYY-MM-DD"T"HH24:MI:SS') order by at`;
+  return rows.map((r) => r.feeling);
+}
+
+/** How long "ease off" holds after the answer that brought it (*proposed*; the demo's Thursday is still gentle). */
+export const EASE_OFF_HOURS = 48;
+
+const STRICTNESS: Record<CareLevel, number> = { carry_on: 0, ease_off: 1, see_doctor: 2 };
+/** The more careful of two levels. */
+export const stricter = (a: CareLevel, b: CareLevel): CareLevel => (STRICTNESS[a] >= STRICTNESS[b] ? a : b);
+
+/** Her level of care at `now`, from her stored answers up to it (each kept with its own reading). A later answer that
+ *  says nothing about how she feels, such as a plain yes, never lowers it:
+ *  - "talk to a doctor" holds once she has said it (*proposed*: what lifts it is open, companion.md section 11);
+ *  - "ease off" holds for EASE_OFF_HOURS after the answer that brought it;
+ *  - otherwise carry_on. */
+export async function latestCare(sql: Sql, memberId: string, now: string): Promise<CareLevel> {
+  const [row] = await sql<{ doctor: boolean; ease: boolean }[]>`
+    select bool_or(level = 'see_doctor') as doctor,
+      bool_or(level = 'ease_off' and at > to_char(${now}::timestamp - make_interval(hours => ${EASE_OFF_HOURS}), 'YYYY-MM-DD"T"HH24:MI:SS')) as ease
+    from private_answer where member_id = ${memberId} and at <= ${now}`;
+  return row?.doctor ? "see_doctor" : row?.ease ? "ease_off" : "carry_on";
 }
 
 /** One line of "What I did for you", with what undo needs to restore the state before it. */
@@ -61,23 +215,118 @@ export async function markUndone(sql: Sql, actionId: string, text: string): Prom
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
 }
 
-/** Her answer to a moment, kept as she gave it (companion.md, section 4): every answer is its own row, so a second
- *  answer to the same moment does not replace the first. */
-export async function saveAnswer(sql: Sql, a: Answer, level: CareLevel): Promise<void> {
-  await sql`insert into private_answer (id, member_id, moment_id, kind, choice, feeling, words, level, at)
-    values (${a.id}, ${a.memberId}, ${a.momentId}, ${a.kind}, ${a.choice}, ${a.feeling}, ${a.words}, ${level}, ${a.at})`;
+/** The sessions among `sessionIds` that clash with one of her busy blocks. Plain code, before the ranker sees any
+ *  candidate (companion.md, section 13). Unknown session ids are left out. */
+export async function clashes(sql: Sql, memberId: string, sessionIds: string[]): Promise<Set<string>> {
+  if (sessionIds.length === 0) return new Set();
+  const rows = await sql<{ id: string }[]>`
+    with s as (select si.id, (si.date || 'T' || si.start || ':00') as starts_at,
+        to_char((si.date || ' ' || si.start)::timestamp + make_interval(mins => si.duration_min), 'YYYY-MM-DD"T"HH24:MI:SS') as ends_at
+      from session_instance si where si.id in ${sql(sessionIds)})
+    select distinct s.id from s join private_busy b on b.member_id = ${memberId}
+      and b.starts_at < s.ends_at and b.ends_at > s.starts_at`;
+  return new Set(rows.map((r) => r.id));
 }
 
-/** Every answer she gave by `until`, oldest first: moments() backs off from them. */
-export async function herAnswers(
-  sql: Sql, memberId: string, until: string,
-): Promise<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]> {
-  return sql<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]>`
-    select moment_id as "momentId", choice, feeling, at from private_answer
-    where member_id = ${memberId} and at <= ${until} order by at, id`;
+/** Free or busy for one session, and nothing else: the only way a friend's calendar is read, so no label leaves. */
+export async function isFree(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
+  return !(await clashes(sql, memberId, [sessionId])).has(sessionId);
+}
+
+// ── Memory (companion.md, section 13): one row per event, added up by fold() at now() ─────────────────────────────
+
+/** `ref` names what the rows come from (a moment, an action): the same event remembered twice writes nothing more. */
+const insertMemory = async (sql: Sql, memberId: string, rows: MemoryRow[], ref?: string) => {
+  for (const r of rows)
+    await sql`insert into private_memory (id, member_id, kind, key, text, weight, at, forgets)
+      values (${ref ? `mem-${ref}-${r.kind}-${r.key}` : `mem-${randomUUID()}`}, ${memberId}, ${r.kind}, ${r.key}, ${r.text}, ${r.weight}, ${r.at}, ${r.forgets})
+      on conflict (id) do nothing`;
+};
+
+/** Remembers one event, once per `ref`. */
+export async function remember(sql: Sql, memberId: string, event: MemoryEvent, at: string, ref: string): Promise<void> {
+  await insertMemory(sql, memberId, rowsFor(event, at), ref);
+}
+
+/** Her words, kept as she gave them, as a line of kind `answer` (its key is the moment's id). Once per moment. */
+export async function rememberWords(sql: Sql, memberId: string, momentId: string, text: string, at: string): Promise<void> {
+  await insertMemory(sql, memberId, [{ kind: "answer", key: momentId, weight: 0, text, at, forgets: false }], momentId);
+}
+
+/** What the companion said to her first, up to `until`, for her own feed. */
+export async function spokenUntil(sql: Sql, memberId: string, until: string): Promise<{ id: string; at: string; text: string }[]> {
+  return sql<{ id: string; at: string; text: string }[]>`
+    select id, at, text from private_moment where member_id = ${memberId} and at <= ${until}`;
+}
+
+/** A session's activity id and start, for an event about it. Null when the session is unknown. */
+export async function sessionFacts(sql: Sql, sessionId: string): Promise<{ activity: string; start: string; date: string; label: string } | null> {
+  const [s] = await sql<{ activity: string; start: string; date: string; label: string }[]>`
+    select si.activity, si.start, si.date, t.label from session_instance si join activity_type t on t.id = si.activity where si.id = ${sessionId}`;
+  return s ?? null;
+}
+
+/** What the companion remembers about her at `now`: the lines for her screen, and the weights plain code reads.
+ *  A check-in up to `now` counts too: her activity, and each friend who checked in to the same session. */
+export async function recall(sql: Sql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
+  const stored = await sql<{ kind: MemoryRow["kind"]; key: string; weight: string; text: string; at: string; forgets: boolean }[]>`
+    select kind, key, weight, text, at, forgets from private_memory where member_id = ${memberId} and at <= ${now}`;
+  const checkIns = await sql<{ at: string; activity: string; friends: string[] }[]>`
+    select ci.at, si.activity, coalesce(array_agg(o.member_id) filter (where o.member_id is not null), '{}') as friends
+    from check_in ci join session_instance si on si.id = ci.session_id
+    left join check_in o on o.session_id = ci.session_id and o.member_id <> ci.member_id and o.at <= ${now}
+      and exists (select 1 from friendship f where (f.a = ci.member_id and f.b = o.member_id) or (f.b = ci.member_id and f.a = o.member_id))
+    where ci.member_id = ${memberId} and ci.at <= ${now}
+    group by ci.id, ci.at, si.activity`;
+  const rows: MemoryRow[] = [
+    ...stored.map((r) => ({ ...r, weight: Number(r.weight) })),
+    ...checkIns.flatMap((c) => [
+      { kind: "activity" as const, key: c.activity, weight: STEP.checkIn, text: "", at: c.at, forgets: false },
+      ...c.friends.map((f) => ({ kind: "friend" as const, key: f, weight: STEP.checkIn, text: "", at: c.at, forgets: false })),
+    ]),
+  ];
+  const activity = Object.fromEntries((await sql<{ id: string; label: string }[]>`select id, label from activity_type`).map((a) => [a.id, a.label]));
+  const friend = Object.fromEntries((await sql<{ id: string; name: string }[]>`select id, name from app_user`).map((u) => [u.id, u.name]));
+  return fold(memberId, rows, now, { activity, friend });
+}
+
+/** Deletes one line: her rows for it go, and a `forgets` row keeps older check-ins from bringing it back. False when
+ *  she has no such line at `now`. */
+export async function forget(sql: Sql, memberId: string, lineId: string, now: string): Promise<boolean> {
+  const line = (await recall(sql, memberId, now)).lines.find((l) => l.id === lineId);
+  if (!line) return false;
+  await sql`delete from private_memory where member_id = ${memberId} and kind = ${line.kind} and key = ${line.key} and at <= ${now}`;
+  await insertMemory(sql, memberId, [{ kind: line.kind, key: line.key, weight: 0, text: "", at: now, forgets: true }]);
+  return true;
+}
+
+/** Her own words for a line, in place of the fixed sentence. The weight doesn't move. False when there is no such line. */
+export async function editLine(sql: Sql, memberId: string, lineId: string, text: string, now: string): Promise<boolean> {
+  const line = (await recall(sql, memberId, now)).lines.find((l) => l.id === lineId);
+  if (!line) return false;
+  await insertMemory(sql, memberId, [{ kind: line.kind, key: line.key, weight: 0, text, at: now, forgets: false }]);
+  return true;
+}
+
+/** Whether she paused the week starting `monday`, and her reason if she gave one. */
+export async function readWeekPause(sql: Sql, memberId: string, monday: string): Promise<{ paused: boolean; reason: PauseReason | null }> {
+  const [p] = await sql`select 1 from pause where member_id = ${memberId} and week = ${monday}`;
+  const [r] = await sql<{ reason: PauseReason }[]>`select reason from private_pause_reason where member_id = ${memberId} and week = ${monday}`;
+  return { paused: !!p, reason: p ? (r?.reason ?? null) : null };
+}
+
+/** Her reason for the paused week starting `monday`; null clears it ("No reason"). False when that week isn't paused. */
+export async function setPauseReason(sql: Sql, memberId: string, monday: string, reason: PauseReason | null, at: string): Promise<boolean> {
+  const [paused] = await sql`select 1 from pause where member_id = ${memberId} and week = ${monday}`;
+  if (!paused) return false;
+  if (reason === null) await sql`delete from private_pause_reason where member_id = ${memberId} and week = ${monday}`;
+  else
+    await sql`insert into private_pause_reason (member_id, week, reason, at) values (${memberId}, ${monday}, ${reason}, ${at})
+      on conflict (member_id, week) do update set reason = excluded.reason, at = excluded.at`;
+  return true;
 }
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
-  for (const t of ["private_moment", "private_answer", "private_memory", "private_action"]) await sql`delete from ${sql(t)} where source = 'app'`;
+  for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
 }

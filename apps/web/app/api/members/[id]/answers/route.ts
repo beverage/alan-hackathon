@@ -1,63 +1,48 @@
 // Answers a moment. Owners: ai (reading the answer, the care level, the memory) and Alex's lane (act()).
 // Real: careLevel() puts the red-flag phrases first, and a yes to a booking goes through act() (decide(), then the
 // booking and the friend's card through the same functions the manual routes use, then her private log).
-// The answer is kept in the private store when there is a database. STUB still: the moment comes from
-// fixtures/moments.json, the memory weights aren't stored, and the gentler swap only logs (stubAct). shortcut: replace stubAct with act() once release_spot is built (section 12, step 3).
+// The gentler swap goes through swap(), one act() per step.
+// The standing offer is real: a yes sets the standing booking in her mandate (move-together-standing.ts).
+// Memory is real: each answer moves the weights through eventFor() and remember(), and her words are kept as a line.
+// Real: the moment comes from the private store (it must have come by now()), and every answer is kept there with its
+// care level, so the moment route stops showing the card and later care reads it (latestCare).
 import { randomUUID } from "node:crypto";
 import { now } from "@base/core";
-import { db, isConfigured } from "@base/db";
-import { Answer, AnswerMoment, AnswerResult, type AgentAction, type Booking, type DelegateAction } from "@base/shared";
+import { db } from "@base/db";
+import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
-import { act, friendIdByName } from "@/server/move-together-act.ts";
-import { decide } from "@/server/move-together-delegate.ts";
-import { saveAnswer } from "@/server/move-together-private.ts";
-import { dayName, levelOf, planHasLabel, refusalText, stubMember, undoUntil } from "@/server/move-together-stub.ts";
+import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
+import { setStanding } from "@/server/move-together-standing.ts";
+import { eventFor } from "@/server/move-together-memory.ts";
+import { findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
+import { dayName } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
-import moments from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
-
-type Session = { id: string; activity: string; date: string; start: string };
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const input = await body(req, AnswerMoment);
   if (input instanceof Response) return input;
   const { id } = await ctx.params;
-  const moment = moments.find((m) => m.moment.id === input.momentId && m.moment.memberId === id)?.moment;
+  const at = now();
+  const sql = db();
+  const moment = await findMoment(sql, id, input.momentId, at);
   if (!moment) return fail(404, `no moment ${input.momentId} for ${id}`);
   const words = input.words ?? "";
-  const care = careLevel({ words, feelings: input.feeling ? [input.feeling] : [], read: null });
-  const at = now();
+  // Her scores of the last two days count too: two days at 4 or lower is ease off (companion.md, section 5).
+  const feelings = [...(await recentFeelings(sql, id, at)), ...(input.feeling ? [input.feeling] : [])];
+  const reading = careLevel({ words, feelings, read: null });
+  // What this answer says, but never gentler than what she has already told the companion: a plain yes after a red
+  // flag books nothing.
+  const care = stricter(reading, await latestCare(sql, id, at));
+  const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at };
+  await saveAnswer(sql, answer, reading);
   const lines: AgentAction[] = [];
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };
-
-  /** One action through decide(), logged whatever the outcome. */
-  const stubAct = (action: DelegateAction, text: string, s: Session | null, gentler?: boolean): boolean => {
-    const d = decide({
-      action, origin: "proposal", herYes: true, level: levelOf(action), care,
-      incognito: stubMember.incognito, sharing: stubMember.sharing,
-      inPlan: s ? planHasLabel(s.activity) : undefined, doseLeft: 3, gentler,
-    });
-    const done = d.outcome === "done";
-    lines.push({
-      id: `ac-${moment.id}-${lines.length + 1}`, memberId: id, action, origin: "proposal", outcome: d.outcome, reason: d.reason,
-      text: d.reason ? refusalText(d.reason, s?.activity ?? "That") : text, sessionId: s?.id ?? null, at,
-      undoUntil: done && s && action !== "tell_friend" ? undoUntil(at, s.date, s.start) : null,
-    });
-    if (done && action === "book" && s) {
-      last.booking = { id: `bk-${id}-${s.id}`, memberId: id, sessionId: s.id, createdAt: at, source: "app" };
-      last.start = s.start;
-    }
-    return done;
-  };
-  const vars = (s: Session) => ({ member: "Sophie", activity: s.activity, day: dayName(s.date), start: s.start });
-  const tell = (friend: string | null, message: string, s: Session) =>
-    friend && stubAct("tell_friend", say("logTold", { friend, message }), s);
 
   const s = moment.session;
   const standing = moment.kind === "standing_offer";
   if (input.choice === "yes" && s && !standing && moment.action === "book") {
-    const sql = db();
     const made = await act(sql, { memberId: id, action: "book", sessionId: s.id, origin: "proposal", herYes: true, care });
     if (!made) return fail(404, `no member ${id} or session ${s.id}`);
     lines.push(made.line);
@@ -69,12 +54,29 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
   if (input.choice === "yes" && s && moment.action === "swap_gentler" && moment.replaces) {
     const r = moment.replaces;
-    const gate = decide({ action: "swap_gentler", origin: "proposal", herYes: true, level: levelOf("swap_gentler"), care, incognito: stubMember.incognito, sharing: stubMember.sharing, inPlan: planHasLabel(s.activity), gentler: true });
-    if (gate.outcome === "done" && stubAct("release_spot", say("logReleased", vars(r)), r)) {
-      tell(r.friendName, say("tellFriendCantMake", vars(r)), r);
-      if (stubAct("book", say("logBooked", vars(s)), s, true)) tell(moment.friendName, say("tellFriendJoining", vars(s)), s);
+    const friendOf = async (name: string | null) => (name ? friendIdByName(sql, id, name) : null);
+    const done = await swap(sql, {
+      memberId: id, from: r.id, fromFriendId: await friendOf(r.friendName), to: s.id, toFriendId: await friendOf(moment.friendName), care,
+    });
+    if (!done) return fail(404, `no member ${id} or session ${s.id}`);
+    lines.push(...done.lines);
+    if (done.booking) {
+      last.booking = done.booking;
+      last.start = s.start;
     }
   }
+
+  // What she showed the companion. Whatever act() decided: a refused yes still says she'd like it.
+  const facts = s ? await sessionFacts(sql, s.id) : null;
+  const friendId = moment.friendName ? await friendIdByName(sql, id, moment.friendName) : null;
+  const event = eventFor({ kind: moment.kind, action: moment.action }, input.choice, facts, friendId);
+  if (event) await remember(sql, id, event, at, moment.id);
+  // A yes to the standing offer: book becomes "just do it" for this session pattern, with this friend (section 12).
+  if (standing && input.choice === "yes" && s) await setStanding(sql, id, s.id, friendId);
+  if (words)
+    await rememberWords(sql, id, moment.id, facts && moment.kind === "afterwards"
+      ? say("memoryAnswer", { words, day: dayName(facts.date), activity: facts.label })
+      : say("memoryAnswerPlain", { words, day: dayName(at.slice(0, 10)) }), at);
 
   const message =
     care === "see_doctor" ? say("seeDoctor")
@@ -82,11 +84,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     : last.booking ? say("booked", { start: last.start })
     : care === "ease_off" ? say("easeOff")
     : say("noted");
-  const answer = Answer.parse({
-    id: `an-${moment.id}-${randomUUID().slice(0, 8)}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at,
-  });
-  // Kept as she gave it, one row per answer, so moments() stops showing the moment and backs off (section 12).
-  if (isConfigured()) await saveAnswer(db(), answer, care);
   return fixture(
     AnswerResult,
     {

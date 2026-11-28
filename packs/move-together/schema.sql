@@ -35,6 +35,8 @@ create table if not exists friendship (
   primary key (a, b),
   check (a < b) -- one row per pair, in id order
 );
+-- A pair added in the app is 'app', so the demo reset removes it. Default 'history': rows from before this column are seeded.
+alter table friendship add column if not exists source text not null default 'history' check (source in ('app', 'history'));
 
 create table if not exists activity_type (
   id text primary key,
@@ -113,9 +115,12 @@ create table if not exists check_in (
   at text not null,
   method text not null check (method in ('qr', 'code', 'history')),
   source text not null default 'app' check (source in ('app', 'history')),
+  shared boolean not null default true, -- sharing on and not incognito at check-in: only then does it count for a streak
   unique (member_id, session_id)
 );
+alter table check_in add column if not exists shared boolean not null default true;
 
+-- Derived from check_in by saveStreaks() (src/server/move-together-streaks.ts): seed the history as check-ins.
 create table if not exists pair_streak (
   a text not null references member(id) on delete cascade,
   b text not null references member(id) on delete cascade,
@@ -127,7 +132,7 @@ create table if not exists pair_streak (
   check (a < b)
 );
 
--- A friend sees "paused" and nothing else. No reason here: if she gives one, it is in private_answer.
+-- A friend sees "paused" and nothing else. No reason here: if she gives one, it is in private_pause_reason.
 create table if not exists pause (
   member_id text not null references member(id) on delete cascade,
   week text not null, -- the Monday
@@ -222,8 +227,26 @@ create table if not exists private_moment (
 
 alter table private_moment add column if not exists action text; -- what a yes does, through act()
 alter table private_moment add column if not exists replaces_session_id text;
+-- What the card offers, so a stored moment is a whole Moment: its choices, whether it asks for a 1 to 10 feeling or for
+-- her words, and the friend going to the session a yes gives up. Answered or not is read from private_answer up to
+-- now(), never written back here, so stepping the clock back reopens a card and the reset keeps the scripted ones.
+alter table private_moment add column if not exists replaces_friend_id text references member(id) on delete cascade;
+alter table private_moment add column if not exists choices jsonb not null default '[]';
+alter table private_moment add column if not exists feeling boolean not null default false;
+alter table private_moment add column if not exists words boolean not null default false;
 alter table private_moment add column if not exists status text not null default 'open'
   check (status in ('open', 'accepted', 'declined', 'later', 'ignored', 'expired'));
+
+-- Why she paused a week, if she said (spec 4). One row per paused week; no row is "No reason". Apart from
+-- private_answer so it never moves her level of care.
+create table if not exists private_pause_reason (
+  member_id text not null references member(id) on delete cascade,
+  week text not null, -- the Monday, as in pause
+  reason text not null check (reason in ('pain', 'unwell', 'away', 'busy', 'alone', 'club_closed', 'full', 'no_time', 'weather')),
+  at text not null,
+  source text not null default 'app' check (source in ('app', 'history')),
+  primary key (member_id, week)
+);
 
 -- What she lets the companion do (companion.md, section 12). A row overrides the default level of an action.
 create table if not exists private_mandate (
@@ -234,6 +257,7 @@ create table if not exists private_mandate (
   standing_friend_id text references member(id) on delete cascade,
   primary key (member_id, action)
 );
+alter table private_mandate add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- "What I did for you": every action act() took, asked or refused, with its undo window.
 create table if not exists private_action (
@@ -277,6 +301,22 @@ create table if not exists private_memory (
   at text not null,
   source text not null default 'app' check (source in ('app', 'history'))
 );
+-- One row per event (companion.md, section 13): a weight that moves, her edited text, or `forgets` when she deleted the
+-- line. recall() adds them up to now(), so stepping the clock back hides newer memory. A check-in is read from check_in.
+alter table private_memory add column if not exists forgets boolean not null default false;
+create index if not exists private_memory_member on private_memory (member_id, at);
+
+-- Her calendar (companion.md, section 13): made-up busy blocks, nothing read from a real calendar. Wall clock, no zone.
+-- Only she sees a label; a friend's blocks are read as free or busy, never with their label.
+create table if not exists private_busy (
+  id text primary key,
+  member_id text not null references member(id) on delete cascade,
+  starts_at text not null,
+  ends_at text not null check (ends_at > starts_at),
+  label text not null,
+  source text not null default 'history' check (source in ('app', 'history'))
+);
+create index if not exists private_busy_member on private_busy (member_id, starts_at);
 
 -- ── Server data again ────────────────────────────────────────────────────────────────────────────────────────────
 

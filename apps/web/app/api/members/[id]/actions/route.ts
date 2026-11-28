@@ -1,5 +1,5 @@
 // "What I did for you": her private log up to now(), newest first — owner: Alex's lane (companion.md, section 12).
-// Lines come from act(). shortcut: the say route's refusals and the gentler swap don't write here yet.
+// Lines come from act(), swap() and the say route's refusals.
 import { now } from "@base/core";
 import { db } from "@base/db";
 import { ActionLog } from "@base/shared";

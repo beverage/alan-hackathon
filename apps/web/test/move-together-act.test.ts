@@ -1,11 +1,12 @@
-// act() against a real Postgres (TEST_DATABASE_URL): checks 7, 10 and 11 of companion.md, section 12, step 1 of the
-// demo through the answers route, and the log and undo routes.
+// act() against a real Postgres (TEST_DATABASE_URL): checks 7, 10 and 11 of companion.md, section 12, steps 1 and 2
+// of the demo through the answers route, and the log and undo routes.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import * as S from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
-import { act, undo, type ActInput } from "../src/server/move-together-act.ts";
+import { book } from "../src/server/move-together-bookings.ts";
+import { act, swap, undo, type ActInput, type SwapInput } from "../src/server/move-together-act.ts";
 import { listActions } from "../src/server/move-together-private.ts";
 import { hasHealthWord, say } from "../src/server/move-together-words.ts";
 
@@ -33,6 +34,7 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     await sql`delete from booking`;
     await sql`delete from invitation`;
     await sql`delete from private_action`;
+    await sql`delete from private_answer`; // a red flag in one test would rightly hold in the next
     await sql`update member set incognito = false, sharing = true`;
   });
   afterAll(async () => {
@@ -139,6 +141,96 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     expect(after.items.find((a) => a.id === booked.id)?.text).toBe(say("logUndone", { line: booked.text }));
     expect(await rows("booking")).toEqual([]);
     expect((await undoRoute(booked.id)).status).toBe(409);
+  });
+
+  const thu = "c06-s1@2026-12-03";
+  const fri = "c08-s3@2026-12-04";
+  const swapping = (over: Partial<SwapInput> = {}): SwapInput => ({
+    memberId: "sophie", from: thu, fromFriendId: "marc", to: fri, toFriendId: "lea", care: "ease_off", ...over,
+  });
+
+  it("step 2: the swap frees Thursday's swim, tells Marc, books Friday's Pilates, tells Léa, in fixed words", async () => {
+    setNow("2026-12-02T13:50:00");
+    await book(sql, "sophie", thu); // shortcut: the seed doesn't book Thursday yet (data card)
+    const { POST } = await import("../app/api/members/[id]/answers/route.ts");
+    const res = S.AnswerResult.parse(await (await POST(post({ momentId: "mo-sophie-3", choice: "yes" }), id("sophie"))).json());
+    expect(res.actions.map((a) => [a.action, a.outcome, a.sessionId])).toEqual([
+      ["release_spot", "done", thu],
+      ["tell_friend", "done", thu],
+      ["book", "done", fri],
+      ["tell_friend", "done", fri],
+    ]);
+    expect(res.booking?.sessionId).toBe(fri);
+    expect((await rows("booking")).map((b) => b.session_id)).toEqual([fri]);
+    const cards = (await rows("invitation")).map((c) => [c.for_member, c.text]).sort();
+    expect(cards).toEqual([
+      ["lea", say("tellFriendJoining", { member: "Sophie", activity: "Pilates", day: "Friday", start: "17:00" })],
+      ["marc", say("tellFriendCantMake", { member: "Sophie", activity: "Swimming", day: "Thursday" })],
+    ]);
+    for (const [, text] of cards) expect(hasHealthWord(text)).toBe(false);
+  });
+
+  it("with nothing to free, the swap only books and tells; a red flag or a harder session stops it at the gate", async () => {
+    expect((await swap(sql, swapping()))!.lines.map((a) => a.action)).toEqual(["book", "tell_friend"]);
+    await sql`delete from booking`;
+    await sql`delete from invitation`;
+    await book(sql, "sophie", thu);
+    const red = (await swap(sql, swapping({ care: "see_doctor" })))!;
+    expect(red.lines.map((a) => [a.action, a.outcome, a.reason])).toEqual([["swap_gentler", "refused", "see_doctor"]]);
+    const harder = (await swap(sql, swapping({ to: "c06-s2@2026-12-04" })))!;
+    expect(harder.lines.map((a) => [a.action, a.reason])).toEqual([["swap_gentler", "not_gentler"]]);
+    expect([(await rows("booking")).map((b) => b.session_id), await rows("invitation")]).toEqual([[thu], []]);
+  });
+
+  it("undoing a freed spot gives it back", async () => {
+    setNow("2026-12-02T13:50:00");
+    await book(sql, "sophie", thu);
+    const before = await rows("booking");
+    const freed = (await act(sql, yes({ action: "release_spot", sessionId: thu })))!.line;
+    expect([freed.outcome, freed.undoUntil]).toEqual(["done", "2026-12-03T12:30:00"]);
+    expect(await rows("booking")).toEqual([]);
+    expect(await undo(sql, "sophie", freed.id)).toBe("done");
+    expect((await rows("booking")).map((b) => b.session_id)).toEqual(before.map((b) => b.session_id));
+    expect(await act(sql, yes({ action: "release_spot", sessionId: fri }))).toBeNull();
+  });
+
+  it("backing off: after she undoes two automatic bookings, the companion asks first again", async () => {
+    await sql`insert into private_mandate (member_id, action, level) values ('sophie', 'book', 'auto')`;
+    const auto = (sessionId: string) => act(sql, yes({ sessionId, origin: "standing", herYes: false }));
+    const one = (await auto(fri))!.line;
+    expect(one.outcome).toBe("done");
+    expect(await undo(sql, "sophie", one.id)).toBe("done");
+    const two = (await auto(fri))!.line;
+    expect(await undo(sql, "sophie", two.id)).toBe("done");
+    expect((await auto(fri))!.line.outcome).toBe("asked");
+    await sql`delete from private_mandate`;
+  });
+
+  const sayIt = async (text: string) => {
+    const res = await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text }), id("sophie"));
+    return S.SayResult.parse(await res.json());
+  };
+  const logged = async () => (await listActions(sql, "sophie", "2026-12-31T00:00:00")).map((a) => [a.action, a.outcome, a.reason]);
+
+  it("step 6: she asks for the interval run; refused as outside her plan, and the log says so", async () => {
+    const run = await sayIt("Book me the interval run on Saturday");
+    expect(run.actions.map((a) => [a.action, a.outcome, a.reason, a.sessionId])).toEqual([["book", "refused", "outside_plan", "c14-s2@2026-12-05"]]);
+    expect(run.message).toBe(say("refused_outside_plan", { activity: "Running, intervals" }));
+    expect([await logged(), await rows("booking")]).toEqual([[["book", "refused", "outside_plan"]], []]);
+  });
+
+  it("step 7: a red flag gets the doctor line, nothing booked, and the log shows that", async () => {
+    const numb = await sayIt("My leg has gone numb, book me Pilates");
+    expect([numb.level, numb.message, numb.help]).toEqual(["see_doctor", say("seeDoctor"), [say("doctorToday"), say("emergency")]]);
+    expect([await logged(), await rows("booking")]).toEqual([[["propose", "refused", "see_doctor"]], []]);
+  });
+
+  it("an activity in her plan, asked for by day, is booked on the next such session, and logged", async () => {
+    const pilates = await sayIt("Can you book me Pilates on Friday?");
+    expect(pilates.actions.map((a) => [a.action, a.outcome, a.sessionId])).toEqual([["book", "done", "c20-s2@2026-12-04"]]);
+    expect(pilates.message).toBe(say("logBooked", { activity: "Pilates", day: "Friday", start: "12:30" }));
+    expect((await rows("booking")).map((b) => b.session_id)).toEqual(["c20-s2@2026-12-04"]);
+    expect((await sayIt("thanks!")).actions).toEqual([]);
   });
 
   it("booking a session she already has is done, but leaves nothing to undo", async () => {
