@@ -2,22 +2,27 @@
 // so no native module and no rebuild. The labels in the header can be tapped too: for VoiceOver, and for anyone who
 // doesn't think to swipe. Owner: screens.
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { useReduceMotion } from "./toy.tsx";
+import { Mascot } from "./mascot.tsx";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "./ui.tsx";
 
-export type Page = { label: string; dot?: boolean; render: () => ReactNode };
+/** `mascot`: the companion's figure floats in this page's lower left corner (a page with a pinned bar places its own). */
+export type Page = { label: string; dot?: boolean; mascot?: boolean; render: (visible: boolean) => ReactNode };
 
 const GoTo = createContext<((page: number) => void) | null>(null);
 /** Inside the pager: a function that turns to a page. Null on a screen opened on its own. */
 export const usePager = () => useContext(GoTo);
 
-export function Pager({ pages, start = 0 }: { pages: Page[]; start?: number }) {
+/** `companion`: the companion is not a page. Its figure stands at the lower left and a tap opens it as a sheet. */
+export function Pager({ pages, start = 0, companion }: { pages: Page[]; start?: number; companion?: { hasSomething: boolean } }) {
   const ref = useRef<ScrollViewInstance>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [page, setPage] = useState(start);
   const still = useReduceMotion();
+  const { bottom } = useSafeAreaInsets();
   const go = (i: number) => {
     setPage(i);
     if (size) ref.current?.scrollTo({ x: i * size.width, animated: !still });
@@ -25,7 +30,7 @@ export function Pager({ pages, start = 0 }: { pages: Page[]; start?: number }) {
 
   return (
     <GoTo.Provider value={go}>
-      {/* No back to the picker (the Settings page has "Stop acting as"), and no edge swipe fighting the pages. */}
+      {/* No back to the picker (the Settings page switches profile), and no edge swipe fighting the pages. */}
       <Stack.Screen
         options={{
           headerTitle: () => <Labels pages={pages} page={page} onPick={go} />,
@@ -44,12 +49,17 @@ export function Pager({ pages, start = 0 }: { pages: Page[]; start?: number }) {
             contentOffset={{ x: start * size.width, y: 0 }}
             onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / size.width))}
           >
-            {pages.map((p) => (
+            {pages.map((p, i) => (
               <View key={p.label} style={{ width: size.width, height: size.height }}>
-                {p.render()}
+                {p.render(page === i)}
               </View>
             ))}
           </ScrollView>
+        )}
+        {companion && pages[page]?.mascot && (
+          <View style={{ position: "absolute", left: 16, bottom: Math.max(bottom, 12) + 12 }}>
+            <Mascot size={64} hasSomething={companion.hasSomething} onPress={() => router.push("/companion")} />
+          </View>
         )}
       </View>
     </GoTo.Provider>

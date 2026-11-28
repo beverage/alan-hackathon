@@ -1,0 +1,42 @@
+{
+  "baseline": {
+    "source": "Placeholder weeks: run packs/move-together/impact-baseline.ts on the Thryve files to replace them",
+    "fromDataset": false,
+    "users": 261,
+    "weeks": [
+      { "week": "2026-09-07", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-09-14", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-09-21", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-09-28", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-10-05", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-10-12", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-10-19", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-10-26", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-11-02", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-11-09", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-11-16", "steps": 6000, "lowWeekShare": 0.09 },
+      { "week": "2026-11-23", "steps": 6000, "lowWeekShare": 0.09 }
+    ]
+  },
+  "assumptions": {
+    "stepsUpliftByLastWeek": 0.2,
+    "lowWeeksCaught": 0.62,
+    "caughtWeeksTurnedRound": 0.5
+  },
+  "simulated": {
+    "members": 212,
+    "headline": [
+      { "label": "Weekly active", "value": 0.78, "note": "165 of 212 members" },
+      { "label": "Dose met", "value": 0.64, "note": "of member-weeks, from 42% in week 1" },
+      { "label": "Sessions with a friend", "value": 0.58, "note": "from 27% in week 1" },
+      { "label": "Booked and attended", "value": 0.83, "note": "of bookings end in a check-in" }
+    ],
+    "funnel": [
+      { "label": "Proposed", "count": 1240 },
+      { "label": "Accepted", "count": 756 },
+      { "label": "Booked", "count": 731 },
+      { "label": "Attended", "count": 607 },
+      { "label": "With a friend", "count": 352 }
+    ]
+  }
+}

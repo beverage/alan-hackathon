@@ -123,3 +123,17 @@ node --env-file-if-exists=.env scripts/companion-context.ts sophie 2026-12-02 "H
 A server-side companion can call `lookupForQuestion(sql, provider, memberKey, asOfDay, question)` in `apps/web/src/server/companion-context.ts`. Bind the member key to a trusted session and the day to the demo clock. An explicit tool call can use `readCompanionContext` with one of `steps`, `sleep_minutes`, `resting_hr_bpm`, or `slow_week`. The result includes the snapshot date, coverage and evidence when present. A missing member or future-only snapshot returns unavailable. Include this table in post-event data deletion.
 
 **In the app today:** `POST /api/members/[id]/say` answers a question that names steps, sleep, heart rate or a slow week with `wearableAnswer()`: plain code and the fixed `wearable*` sentences in `move-together-words.ts`, no model call. `db:reset` drops the snapshots and the links, so run the import again after a reset, with a `members` map in the snapshot (sophie, marc and lea to their sources in `data/move-together/cast.md`). Source ids stay out of tracked files: the guard refuses them.
+
+### Rehearse a wearable check-in locally
+
+Use a local Postgres database where you can create schemas. Export its URL as `REHEARSAL_DATABASE_URL` in your shell. Run one scenario from the repository root.
+
+```sh
+npm run companion:rehearse -- steps
+npm run companion:rehearse -- ordinary
+npm run companion:rehearse -- sleep --interactive
+```
+
+The command creates a fresh schema and a member called **Wearable rehearsal (synthetic)** with sharing off. It loads three invented snapshots for June 2–4, 2026, advances the companion's event rules to 09:00 each day, and prints the same card the member would see or “Quiet.” **steps**, **sleep**, and **resting-hr** model a sustained change against that member's previous 28-day baseline. **ordinary**, **single-day**, **sparse**, and **stale** exercise cases where Mo should stay quiet. These scenarios use no Thryve files or member assignments from your app.
+
+For phone testing, run with `--interactive` and leave the terminal open. In another terminal with the same local database URL exported, run the web-server command it prints. In the phone's Settings, point the API address to that computer's LAN address on port 3001. Choose **Wearable rehearsal (synthetic)** in the member picker and open **Companion**. The third morning is pinned so you can inspect the result. The rehearsal member has no friends and is separate from the projector cast. Stop the web server, restore the phone’s usual API address, and press Enter in the rehearsal terminal to drop the temporary schema. The default CLI run removes the schema immediately.

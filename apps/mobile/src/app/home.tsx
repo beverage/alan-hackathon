@@ -8,8 +8,9 @@ import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
 import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
-import { Pager } from "../lib/pager.tsx";
 import { Mascot } from "../lib/mascot.tsx";
+import { Pager } from "../lib/pager.tsx";
+import { WeeklyGoalTrail } from "../lib/weekly-goal-trail.tsx";
 import Feed from "./feed.tsx";
 import Settings from "./settings.tsx";
 import {
@@ -34,24 +35,25 @@ import {
   Title,
 } from "../lib/ui.tsx";
 
-// Home is the first of three pages swiped left and right: Home, Feed, Settings. The companion is not a page: it
-// stands above the check-in bar and opens as a sheet.
+// Home is the first of three pages swiped left and right: Home, Feed, Settings. The companion is not a page: its
+// figure stands at the lower left, above the check-in bar, and opens it as a sheet.
 export default function Home() {
   const me = useUser();
   const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const hasSomething = Boolean(now?.moment);
   return (
     <Pager
+      companion={{ hasSomething }}
       pages={[
-        { label: "Home", render: () => <HomePage hasSomething={hasSomething} /> },
-        { label: "Feed", render: () => <Feed /> },
+        { label: "Home", render: () => <HomePage saying={now?.moment?.text} /> },
+        { label: "Feed", mascot: true, render: () => <Feed /> },
         { label: "Settings", render: () => <Settings /> },
       ]}
     />
   );
 }
 
-function HomePage({ hasSomething }: { hasSomething: boolean }) {
+function HomePage({ saying }: { saying?: string }) {
   const me = useUser();
   const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   // "Not this week" puts the card away here and tells the server, so that activity isn't offered again until Monday.
@@ -70,10 +72,22 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
     <Screen
       footer={
         <View style={{ gap: 8 }}>
-          {/* The companion, lower left, right above the check-in bar: a tap opens it as a sheet. Her plan sits beside it. */}
-          <Row style={{ gap: 12 }}>
-            <Mascot hasSomething={hasSomething} onPress={openCompanion} size={60} />
-            {home?.plan ? <PlanLine plan={home.plan} /> : <View style={{ flex: 1 }} />}
+          {/* The companion, lower left, right above the check-in bar, with the start of what it has to say. A tap on
+              either opens it as a sheet. */}
+          <Row style={{ gap: 10 }}>
+            <Mascot hasSomething={Boolean(saying)} onPress={openCompanion} size={60} />
+            {saying && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Your companion says: ${saying}`}
+                onPress={openCompanion}
+                style={{ flex: 1, backgroundColor: c.surface, borderRadius: theme.radius.bubble, borderBottomLeftRadius: theme.radius.bubbleTail, paddingVertical: 10, paddingHorizontal: 14 }}
+              >
+                <Text numberOfLines={2} style={{ fontFamily: theme.font.family, fontSize: theme.font.size.body, lineHeight: 21, color: c.text }}>
+                  {saying}
+                </Text>
+              </Pressable>
+            )}
           </Row>
           <Button
           accessibilityLabel="Check in together"
@@ -138,7 +152,7 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
             </Row>
           ))}
 
-          {!home.plan && <GeneralSuggestions memberId={home.member.id} onBook={book} />}
+          <PlanCard plan={home.plan} memberId={home.member.id} onBook={book} />
         </>
       )}
 
@@ -224,20 +238,27 @@ function GeneralSuggestions({ memberId, onBook }: { memberId: string; onBook: (s
   );
 }
 
-/** Her plan this week as one line, beside the companion above the check-in bar. */
-function PlanLine({ plan }: { plan: NonNullable<MemberHome["plan"]> }) {
+function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; memberId: string; onBook: (sessionId: string) => void }) {
+  if (!plan) return <GeneralSuggestions memberId={memberId} onBook={onBook} />;
   const { doneThisWeek: done, weeklyDose: dose } = plan;
+  if (plan.status === "approved" && plan.personalised && dose > 0) {
+    return <WeeklyGoalTrail plan={plan} choose={() => router.push("/sessions")} />;
+  }
   const footer =
     plan.status !== "approved"
       ? "Waiting for approval"
       : plan.personalised
         ? "The approved plan"
         : "General suggestions, not personalised yet";
-  // One column, so it fits beside the companion on a narrow phone (an iPhone mini is 375 points wide).
   return (
-    <View style={{ flex: 1, gap: 2 }}>
-      <Heading>{done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"} this week` : `${done} of ${dose} sessions this week`}</Heading>
-      <Muted>{footer}</Muted>
-    </View>
+    <Row style={{ gap: 12, paddingHorizontal: 6 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Heading>Your plan this week</Heading>
+        <Muted>{footer}</Muted>
+      </View>
+      <Heading style={{ fontSize: theme.font.size.big }}>
+        {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"}` : `${done} of ${dose}`}
+      </Heading>
+    </Row>
   );
 }

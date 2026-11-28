@@ -1,9 +1,10 @@
 "use client";
 // The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Right: one lane per
-// hero (Sophie, Marc, Léa) with the card open on their phone, their companion log and check-ins, newest first, and the
-// clock controls; the right arrow key is "Next step". The iOS Simulator runs as its own window beside this one. It
-// shows the companions' cards and logs, so it is the presenters' screen, not a shared club screen.
-// ?demo=empty|here|together shows sample data.
+// hero (Sophie, Marc, Léa), one row per event (a card on their phone, a line of their companion's log, a check-in),
+// oldest at the top, so it reads down and across in time; then the clock controls. The timeline scrolls: it keeps
+// every event it has shown and glides to the newest, and only Reset or a step back takes one away. The right arrow
+// key is "Next step". The iOS Simulator runs as its own window beside this one. It shows the companions' cards and
+// logs, so it is the presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ActionLog, createClient, type Moment, type ProjectorCurrent } from "@base/shared";
@@ -11,10 +12,14 @@ import { usePoll } from "@base/shared/poll";
 import { renderSVG } from "uqr";
 import { dayTime, nextStep, plus, steps } from "@/demo-steps.ts";
 import { demoLog, demoSamples } from "./demo.ts";
-import { HEROES, only, stream } from "./stream.ts";
+import { HEROES, remember, timeline, type Event } from "./stream.ts";
 import s from "./projector.module.css";
 
-const api = createClient("");
+const api = createClient("", (url, init) => {
+  const headers = new Headers(init?.headers);
+  headers.set("x-move-together-surface", "projector");
+  return fetch(url, { ...init, headers });
+});
 const W = 1440;
 const H = 810;
 const JUMPS = [
@@ -96,7 +101,9 @@ function useChime() {
 
 // Next step, the time jumps and Reset move the demo clock. The clock here shows a press's own answer at once (onClock),
 // so a press never looks lost; the lanes and the phones follow within 2 seconds.
-function Controls({ clock, onClock, sound }: { clock: string | undefined; onClock: (now: string) => void; sound: ReturnType<typeof useChime> }) {
+type ControlsProps = { clock: string | undefined; onClock: (now: string) => void; onReset: () => void; sound: ReturnType<typeof useChime> };
+
+function Controls({ clock, onClock, onReset, sound }: ControlsProps) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const next = clock ? nextStep(clock) : null;
@@ -136,7 +143,7 @@ function Controls({ clock, onClock, sound }: { clock: string | undefined; onCloc
           {j.label}
         </button>
       ))}
-      <button type="button" className={s.control} disabled={busy} onClick={() => run(api.resetDemo)}>
+      <button type="button" className={s.control} disabled={busy} onClick={() => run(() => api.resetDemo().then((c) => (onReset(), c)))}>
         Reset demo
       </button>
       <button type="button" className={s.control} onClick={sound.enable} aria-pressed={sound.on}>
@@ -153,10 +160,11 @@ type StageProps = {
   cards: (Moment | null | undefined)[];
   clock: string | undefined;
   onClock: (now: string) => void;
+  onReset: () => void;
+  sound: ReturnType<typeof useChime>;
 };
 
-function Stage({ p, logs, cards, clock, onClock }: StageProps) {
-  const sound = useChime();
+function Stage({ p, logs, cards, clock, onClock, onReset, sound }: StageProps) {
   const together = p?.together && p.together.names.length >= 2 ? p.together.names.join("|") : null;
   const last = useRef<string | null>(null);
   const { play } = sound;
@@ -164,6 +172,30 @@ function Stage({ p, logs, cards, clock, onClock }: StageProps) {
     if (together && together !== last.current) play();
     last.current = together;
   }, [together, play]);
+
+  // What the screen has shown stays (remember). In a ref, updated while rendering: remembering the same events twice
+  // changes nothing, so a second render does no harm.
+  const seen = useRef<Event[]>([]);
+  const events = (seen.current = remember(seen.current, timeline(p, logs, cards), clock));
+
+  // Keep the newest event in view whenever the timeline or its frame changes size (a new event, Reset, the styles
+  // arriving). The first time it jumps; after that it glides. Polls that change nothing don't resize it.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    const inner = el?.firstElementChild;
+    if (!el || !inner) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTop = el.scrollHeight; // start at the newest, even before the first frame is drawn
+    let settled = false;
+    const ro = new ResizeObserver(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: settled && !reduce ? "smooth" : "auto" });
+      settled ||= el.scrollHeight > el.clientHeight;
+    });
+    ro.observe(inner);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
     <div className={s.stage}>
@@ -175,31 +207,31 @@ function Stage({ p, logs, cards, clock, onClock }: StageProps) {
         <Landing />
         <section className={s.right}>
           <div className={`${s.h} ${s.clock}`}>{clock ? dayTime(clock) : "…"}</div>
-          <div className={s.lanes}>
-            {HEROES.map((h, i) => {
-              const rows = stream(only(p, h.name), logs[i], 5, cards[i]);
-              return (
-                <section key={h.id} className={s.lane} aria-label={h.name}>
-                  <div className={s.laneHead}>
-                    <span className={s.avatar} style={{ background: TINTS[i] }}>{h.name.slice(0, 1)}</span>
-                    <span className={`${s.h} ${s.laneName}`}>{h.name}</span>
+          <div ref={scroller} className={s.scroller}>
+            <div className={s.timeline} role="list" aria-live="polite" style={{ gridTemplateRows: `auto repeat(${Math.max(events.length, 1)}, min-content) minmax(0, 1fr)` }}>
+              {HEROES.map((h, i) => (
+                <div key={`bg-${h.id}`} className={s.laneBg} style={{ gridColumn: i + 1 }} aria-hidden="true" />
+              ))}
+              {HEROES.map((h, i) => (
+                <div key={h.id} className={s.laneHead} style={{ gridColumn: i + 1 }}>
+                  <span className={s.avatar} style={{ background: TINTS[i] }}>{h.name.slice(0, 1)}</span>
+                  <span className={`${s.h} ${s.laneName}`}>{h.name}</span>
+                </div>
+              ))}
+              {events.length === 0 && <div className={s.empty}>Nothing yet. Press Next step to start.</div>}
+              {events.flatMap((e, r) =>
+                e.lanes.map((l) => (
+                  <div key={`${e.id}|${l}`} role="listitem" className={`${s.row} ${s[e.kind] ?? ""} ${s.enter}`} style={{ gridRow: r + 2, gridColumn: l + 1 }}>
+                    <span className={s.meta}>
+                      {shortTime(e.at)} · {TAGS[e.kind]}
+                    </span>
+                    {e.text}
                   </div>
-                  <ol className={s.stream} aria-live="polite">
-                    {rows.length === 0 && <li className={s.empty}>Nothing yet</li>}
-                    {rows.map((r) => (
-                      <li key={`${r.kind}|${r.at}|${r.text}`} className={`${s.row} ${s[r.kind] ?? ""} ${s.enter}`}>
-                        <span className={s.meta}>
-                          {shortTime(r.at)} · {TAGS[r.kind]}
-                        </span>
-                        {r.text}
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              );
-            })}
+                )),
+              )}
+            </div>
           </div>
-          <Controls clock={clock} onClock={onClock} sound={sound} />
+          <Controls clock={clock} onClock={onClock} onReset={onReset} sound={sound} />
           <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>
         </section>
       </div>
@@ -227,7 +259,7 @@ function Fitted({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Live() {
+function Live({ sound, onReset }: { sound: ReturnType<typeof useChime>; onReset: () => void }) {
   const { data: projector } = usePoll(api.projector);
   // One poll per hero: three hooks in a fixed order.
   const { data: sophie } = usePoll(() => api.actions(HEROES[0].id));
@@ -244,25 +276,30 @@ function Live() {
   const demo = useSearchParams().get("demo");
   const sample = demo === "empty" || demo === "here" || demo === "together" ? demoSamples[demo] : null;
   return (
-    <Fitted>
-      <Stage
-        p={sample ?? projector}
-        logs={sample ? [ActionLog.parse(demoLog), undefined, undefined] : [sophie, marc, lea]}
-        cards={sample ? [] : [sophieCard?.moment, marcCard?.moment, leaCard?.moment]}
-        clock={jumped ?? polled?.now}
-        onClock={setJumped}
-      />
-    </Fitted>
+    <Stage
+      p={sample ?? projector}
+      logs={sample ? [ActionLog.parse(demoLog), undefined, undefined] : [sophie, marc, lea]}
+      cards={sample ? [] : [sophieCard?.moment, marcCard?.moment, leaCard?.moment]}
+      clock={jumped ?? polled?.now}
+      onClock={setJumped}
+      onReset={onReset}
+      sound={sound}
+    />
   );
 }
 
 export default function Projector() {
+  const sound = useChime();
+  // Reset starts the screen again, its polls and what it remembers: the key gives Live a fresh start. The sound stays on.
+  const [run, setRun] = useState(0);
   return (
     <div className={s.root}>
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="stylesheet" href={FONTS} precedence="default" />
       <Suspense fallback={null}>
-        <Live />
+        <Fitted>
+          <Live key={run} sound={sound} onReset={() => setRun((n) => n + 1)} />
+        </Fitted>
       </Suspense>
     </div>
   );

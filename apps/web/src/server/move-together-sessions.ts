@@ -6,12 +6,12 @@
 //   4. Her memory: no activity or hour at -0.5 or lower (memoryAllows()).
 //   Fixed order: friends going (sharing on, not incognito), then friends she likes going with, then spots left, then time.
 // It reaches the private store, so only her own routes may import it. Owner: ai (spec 2).
-import type { Sql } from "@base/db";
+import type { QuerySql, Sql } from "@base/db";
 import type { Provider } from "@base/core";
-import type { SessionList } from "@base/shared";
+import type { CareLevel, SessionList } from "@base/shared";
 import { rankSessions, type Candidate } from "./move-together-ai.ts";
 import { friendWeight, memoryAllows } from "./move-together-memory.ts";
-import { clashes, latestCare, recall } from "./move-together-private.ts";
+import { clashes, latestCare, recall, stricter } from "./move-together-private.ts";
 import { say } from "./move-together-words.ts";
 
 type SessionChoice = SessionList["items"][number];
@@ -38,9 +38,10 @@ export function friendsLine(names: string[]): string | null {
 }
 
 /** The candidates for her on `date`, filtered and in the fixed order, each with what the list shows beside it. */
-export async function candidatesFor(sql: Sql, memberId: string, date: string, now: string) {
+export async function candidatesFor(sql: QuerySql, memberId: string, date: string, now: string,
+  { releasing, spokenCare = "carry_on" }: { releasing?: string; spokenCare?: CareLevel } = {}) {
   const empty = { candidates: [] as (Candidate & { friendIds: string[]; friendNames: string[]; reason: string | null; label: string })[], planText: "" };
-  const care = await latestCare(sql, memberId, now);
+  const care = stricter(spokenCare, await latestCare(sql, memberId, now));
   if (care === "see_doctor") return empty;
 
   const [plan] = await sql<{ weekly_dose: number; limits: string[]; activity_types: { activityId: string; label?: string; reason?: string }[] }[]>`
@@ -49,7 +50,8 @@ export async function candidatesFor(sql: Sql, memberId: string, date: string, no
     const from = monday(date);
     const [{ n }] = await sql<{ n: number }[]>`
       select count(*)::int as n from booking b join session_instance w on w.id = b.session_id
-      where b.member_id = ${memberId} and w.date between ${from} and to_char(${from}::date + 6, 'YYYY-MM-DD')`;
+      where b.member_id = ${memberId} and b.created_at <= ${now}
+        ${releasing ? sql`and b.session_id <> ${releasing}` : sql``} and w.date between ${from} and to_char(${from}::date + 6, 'YYYY-MM-DD')`;
     if (plan.weekly_dose - n <= 0) return empty; // the dose is reached: rest counts too
   }
 

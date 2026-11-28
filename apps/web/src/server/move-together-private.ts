@@ -8,15 +8,21 @@ import { z } from "zod";
 import type postgres from "postgres";
 import { SlowWeek, WearableEntry, WearableMetrics, WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
 import { randomUUID } from "node:crypto";
-import type { Sql } from "@base/db";
+import type { QuerySql, Sql } from "@base/db";
 import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
+import { sharingFriends } from "./move-together-friends.ts";
+import { weekOf } from "./move-together-game.ts";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
 import { fold, memoryAllows, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
 import { momentLine, say } from "./move-together-words.ts";
+import { isWearableCheck, type WearableDay } from "./wearable-check-in.ts";
 import { wordedText, type WordingStore } from "./move-together-wording.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
+  "private_wellbeing_goal",
+  "private_goal_report",
+  "private_morning_agenda",
   "private_wearable_day",
   "private_signal",
   "private_moment",
@@ -32,7 +38,7 @@ export const PRIVATE_TABLES = [
 
 /** Her level for an action: her row in the mandate, else the default. A standing booking makes `book` auto for its
  *  session pattern only: any other session is still "ask first". */
-export async function mandateLevel(sql: Sql, memberId: string, action: DelegateAction, patternId?: string | null): Promise<MandateLevel> {
+export async function mandateLevel(sql: QuerySql, memberId: string, action: DelegateAction, patternId?: string | null): Promise<MandateLevel> {
   const [row] = await sql<{ level: MandateLevel; standing: string | null }[]>`
     select level, standing_pattern_id as standing from private_mandate where member_id = ${memberId} and action = ${action}`;
   if (row?.level === "auto" && row.standing && row.standing !== patternId) return "ask";
@@ -46,12 +52,12 @@ export type Standing = { patternId: string; friendId: string | null };
 export async function readMandate(sql: Sql, memberId: string): Promise<MandateEntry[]> {
   const rows = await sql<{ action: DelegateAction; level: MandateLevel; pattern_id: string | null; friend_id: string | null;
     weekday: string | null; start: string | null; label: string | null; friend: string | null }[]>`
-    select m.action, m.level, m.standing_pattern_id as pattern_id, m.standing_friend_id as friend_id, p.weekday, p.start,
+    select m.action, m.level, m.standing_pattern_id as pattern_id, u.id as friend_id, p.weekday, p.start,
       t.label, u.name as friend
     from private_mandate m
     left join session_pattern p on p.id = m.standing_pattern_id
     left join club c on c.id = p.club_id left join activity_type t on t.id = c.activity
-    left join app_user u on u.id = m.standing_friend_id
+    left join (${sharingFriends(sql, memberId)}) u on u.id = m.standing_friend_id
     where m.member_id = ${memberId}`;
   return MANDATE_DEFAULTS.map((d) => {
     const r = rows.find((x) => x.action === d.action);
@@ -98,11 +104,11 @@ export async function standingHandled(sql: Sql, memberId: string): Promise<Set<s
 // ── Moments and her answers (companion.md, sections 4 and 8) ───────────────────────────────────────────────────────
 
 type MomentRow = {
-  id: string; member_id: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
+  id: string; member_id: string; source: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
   choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null; friend_id: string | null;
   s_id: string | null; s_name: string | null; s_activity: string | null; s_date: string | null; s_start: string | null;
   r_id: string | null; r_name: string | null; r_activity: string | null; r_date: string | null; r_start: string | null; r_friend: string | null;
-  answered: boolean;
+  answered: boolean; weekly_dose: number | null; replaces_friend_id: string | null;
 };
 
 const toMoment = (r: MomentRow): Moment => ({
@@ -115,31 +121,171 @@ const toMoment = (r: MomentRow): Moment => ({
   choices: r.choices, feeling: r.feeling, words: r.words,
 });
 
+const isSocialOffer = (action: Moment["action"], kind: Moment["kind"], friend: string | null, oldFriend: string | null) =>
+  (action === "book" || action === "swap_gentler") && !!(friend || oldFriend || kind === "standing_offer");
+
 /** Her moments up to `now`, each with whether she has answered it by `now`, and the id of the friend it names (for
  *  memory: moments() checks the friend's weight; never sent out, Moment.parse drops it). A moment is whole: its session
  *  and the one a yes gives up, read from the sessions, so the card shows what the session is now. */
 async function momentRows(
   sql: Sql, memberId: string, now: string, momentId?: string,
-): Promise<(Moment & { answered: boolean; friendId: string | null })[]> {
+): Promise<(Moment & { answered: boolean; friendId: string | null; weeklyDose: number | null; socialPaused: boolean })[]> {
   const rows = await sql<MomentRow[]>`
-    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
+    with visible as (${sharingFriends(sql, memberId)})
+    select m.id, m.member_id, m.source, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
       s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
-      r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
+      r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend, m.replaces_friend_id,
+      case when m.kind = 'dose_reached' then
+        (select p.weekly_dose from plan p where p.member_id = m.member_id and p.status = 'approved'
+         order by p.approved_at desc nulls last, p.id limit 1) end as weekly_dose,
       exists (select 1 from private_answer a where a.moment_id = m.id and a.member_id = m.member_id and a.at <= ${now}) as answered
     from private_moment m
-    left join app_user f on f.id = m.friend_id
+    left join visible f on f.id = m.friend_id
     left join session_instance s on s.id = m.session_id left join activity_type st on st.id = s.activity
     left join session_instance r on r.id = m.replaces_session_id left join activity_type rt on rt.id = r.activity
-    left join app_user rf on rf.id = m.replaces_friend_id
-    where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
+    left join visible rf on rf.id = m.replaces_friend_id
+    where (m.friend_id is null or f.id is not null or (m.kind = 'slow_start' and m.source = 'history')) and (m.replaces_friend_id is null or rf.id is not null)
+      and m.status <> 'expired' and m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
   const kept: MomentRow[] = [];
   for (const r of rows) {
-    if (r.kind !== "slow_start") { kept.push(r); continue; }
+    if (r.kind === "dose_reached") {
+      if (r.weekly_dose !== null) kept.push({ ...r, text: momentLine("dose_reached", { dose: r.weekly_dose }) });
+      continue;
+    }
+    if (r.kind !== "slow_start" || isWearableCheck(r.id)) { kept.push(r); continue; }
     const card = await slowStartCard(sql, memberId, r);
     if (card) kept.push(card);
   }
-  return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id }));
+  // A pause can be set after the trigger ran. Resolve it against the actual friend/session on this read,
+  // including a slow-start pick that replaced the seed's friend. A private follow-up still belongs to her.
+  const offers = kept.filter(r => r.s_date && isSocialOffer(r.action, r.kind, r.friend_id, r.replaces_friend_id));
+  const currentWeek = weekOf(now.slice(0, 10)).monday;
+  const weeks = [...new Set([currentWeek, ...offers.map(r => weekOf(r.s_date!).monday)])];
+  const relevantMembers = [...new Set([memberId, ...offers.flatMap(r => [r.friend_id, r.replaces_friend_id]).filter((id): id is string => !!id)])];
+  const pauses = offers.length ? await sql<{ member_id: string; week: string }[]>`
+    select member_id, week from pause where member_id in ${sql(relevantMembers)} and week in ${sql(weeks)}` : [];
+  const blocked = new Set(offers.filter(r => pauses.some(p =>
+    (p.member_id === memberId || p.member_id === r.friend_id || p.member_id === r.replaces_friend_id)
+    && (p.week === currentWeek || p.week === weekOf(r.s_date!).monday))).map(r => r.id));
+  return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose, socialPaused: blocked.has(r.id) }));
+}
+
+export type WellbeingKind = "mental" | "social";
+type WellbeingGoal = { kind: WellbeingKind; action: string; target: number; completed: number; doneToday: boolean };
+
+export function wellbeingGoals(sql: QuerySql, memberId: string, at: string) {
+  const day = at.slice(0, 10);
+  const { monday } = weekOf(day);
+  return sql<WellbeingGoal[]>`select g.kind, g.action, g.target, count(r.day)::int as completed,
+    coalesce(bool_or(r.day = ${day}), false) as "doneToday" from private_wellbeing_goal g
+    left join private_goal_report r on r.member_id = g.member_id and r.kind = g.kind
+      and r.day >= ${monday} and r.reported_at <= ${at}
+    where g.member_id = ${memberId} and g.set_at <= ${at}
+    group by g.member_id, g.kind order by g.kind`;
+}
+
+export async function changeWellbeingGoal(sql: Sql, memberId: string, kind: WellbeingKind, at: string,
+  change: { action: string; target: number } | "remove" | "complete") {
+  return sql.begin(async tx => {
+    // Serialize edits, erasure and concurrent completion retries for this member.
+    await tx`select id from member where id = ${memberId} for update`;
+    const [goal] = await tx<{ action: string; target: number; set_at: string }[]>`
+      select action, target, set_at from private_wellbeing_goal where member_id = ${memberId} and kind = ${kind}`;
+    if (change === "complete") {
+      if (!goal || goal.set_at > at) return "missing";
+      const saved = await tx`insert into private_goal_report (member_id, kind, day, reported_at)
+        values (${memberId}, ${kind}, ${at.slice(0, 10)}, ${at})
+        on conflict do nothing returning day`;
+      if (!saved.length) return "already";
+    } else {
+      if (change === "remove" || (goal && goal.action !== change.action))
+        await tx`delete from private_wellbeing_goal where member_id = ${memberId} and kind = ${kind}`;
+      if (change !== "remove")
+        await tx`insert into private_wellbeing_goal (member_id, kind, action, target, set_at)
+          values (${memberId}, ${kind}, ${change.action}, ${change.target}, ${at})
+          on conflict (member_id, kind) do update set target = excluded.target`;
+    }
+    return "saved";
+  });
+}
+
+export async function morningAgendaTime(sql: Sql, memberId: string): Promise<string | null> {
+  const [row] = await sql<{ send_at: string }[]>`select send_at from private_morning_agenda where member_id = ${memberId}`;
+  return row?.send_at ?? null;
+}
+
+export async function setMorningAgenda(sql: Sql, memberId: string, time: string | null, at: string) {
+  await sql.begin(async tx => {
+    if (time) {
+      await tx`insert into private_morning_agenda (member_id, send_at, enabled_at) values (${memberId}, ${time}, ${at})
+        on conflict (member_id) do update set send_at = excluded.send_at, enabled_at = excluded.enabled_at
+        where private_morning_agenda.send_at <> excluded.send_at`;
+    } else {
+      await tx`delete from private_morning_agenda where member_id = ${memberId}`;
+      await tx`update private_moment set status = 'expired' where member_id = ${memberId}
+        and id = ${`morning-agenda/${memberId}/${at.slice(0, 10)}`}`;
+    }
+  });
+}
+
+export function dueAgendaPreferences(sql: Sql, from: string, to: string) {
+  const day = to.slice(0, 10);
+  return sql<{ member_id: string; at: string }[]>`
+    with scheduled as (
+      select a.member_id, a.enabled_at, ${day} || 'T' || a.send_at || ':00' as at
+      from private_morning_agenda a join member m on m.id = a.member_id and not m.incognito
+      where not exists (select 1 from pause p where p.member_id = m.id and p.week = ${weekOf(day).monday}))
+    select member_id, at from scheduled where at > ${from} and at <= ${to} and enabled_at <= at`;
+}
+
+/** Lock the live subscription so a simultaneous opt-out also retires this card. */
+export async function saveDueAgenda(sql: Sql, card: Moment) {
+  await sql.begin(async tx => {
+    const [sub] = await tx`select 1 from private_morning_agenda where member_id = ${card.memberId}
+      and send_at = ${card.at.slice(11, 16)} and enabled_at <= ${card.at} for update`;
+    if (sub) await writeMoment(tx, card);
+  });
+}
+
+/** Three completed observation days, each from its own next-day snapshot for the same assigned source. */
+export async function checkInObservations(sql: Sql, day: string, monday: string) {
+  const rows = await sql<{ member_id: string; day: string; metrics: unknown }[]>`
+    select src.member_id, c.data_through::text as day, c.metrics
+    from private_wearable_source src join private_wearable_context c using (source_id)
+    join member m on m.id = src.member_id and not m.incognito
+    where c.demo_day between ${day}::date - 2 and ${day}::date and c.data_through = c.demo_day - 1
+      and not exists (select 1 from pause p where p.member_id = m.id and p.week = ${monday})
+      and not exists (select 1 from private_moment p where p.id = 'wearable-check/' || m.id || '/' || ${monday})
+    order by src.member_id, c.data_through`;
+  const byMember = new Map<string, WearableDay[]>();
+  for (const row of rows) {
+    const metrics = WearableMetrics.safeParse(row.metrics);
+    if (!metrics.success) continue;
+    const days = byMember.get(row.member_id) ?? [];
+    days.push({ day: row.day, metrics: metrics.data });
+    byMember.set(row.member_id, days);
+  }
+  return byMember;
+}
+
+/** Members whose latest available snapshot describes a slow start this week. A pre-existing rehearsal opener or a
+ * card already generated for the same week claims the slot. No older snapshot may override a newer normal week. */
+export async function slowStartMembers(sql: Sql, day: string): Promise<string[]> {
+  const { monday, sunday } = weekOf(day);
+  const rows = await sql<{ member_id: string }[]>`
+    with latest as (
+      select distinct on (src.member_id) src.member_id, ctx.slow_week
+      from private_wearable_source src join private_wearable_context ctx using (source_id)
+      join member m on m.id = src.member_id and not m.incognito
+      where ctx.demo_day <= ${day} and ctx.data_through <= ${day}
+      order by src.member_id, ctx.demo_day desc)
+    select member_id from latest l where slow_week->>'status' = 'detected'
+      and slow_week->>'week_start_demo' = ${monday} and slow_week->>'known_from_demo' <= ${day}
+      and not exists (select 1 from pause p where p.member_id = l.member_id and p.week = ${monday})
+      and not exists (select 1 from private_moment m where m.member_id = l.member_id and m.kind = 'slow_start'
+        and left(m.at, 10) between ${monday} and ${sunday} and m.status <> 'expired')`;
+  return rows.map(r => r.member_id);
 }
 
 /** A slow_start card follows her data (decision 2026-11-28-1331). With no snapshot by that day, the scripted card
@@ -148,9 +294,11 @@ async function momentRows(
 async function slowStartCard(sql: Sql, memberId: string, r: MomentRow): Promise<MomentRow | null> {
   const day = r.at.slice(0, 10);
   const ctx = await readCompanionContext(sql, memberId, day, "slow_week");
-  if (ctx.status === "unavailable") return r;
+  if (ctx.status === "unavailable") return r.source === "history" && (!r.friend_id || r.friend) ? r : null;
   const week = ctx.evidence as z.infer<typeof SlowWeek>;
-  if (week.status !== "detected" || week.known_from_demo > day) return null;
+  if (week.status !== "detected" || week.known_from_demo > day || week.week_start_demo !== weekOf(day).monday) return null;
+  // Generated cards pin the friend and session chosen when the signal was available.
+  if (r.source === "app") return r;
   const pick = await slowStartPick(sql, memberId, r.at);
   if (!pick) return null;
   return { ...r, friend: pick.friend, friend_id: pick.friend_id, s_id: pick.s_id, s_name: pick.s_name, s_activity: pick.s_activity, s_date: pick.s_date,
@@ -189,15 +337,75 @@ export const dueMoments = async (sql: Sql, memberId: string, now: string) => wor
 
 /** A card the companion raises itself, such as asking why after two declines (move-together-companion.ts). Written
  *  once per id, with source 'app', so the demo reset clears it. */
-export async function writeMoment(sql: Sql, m: Moment): Promise<void> {
-  await sql`insert into private_moment (id, member_id, kind, at, text, session_id, action, choices, feeling, words)
-    values (${m.id}, ${m.memberId}, ${m.kind}, ${m.at}, ${m.text}, ${m.session?.id ?? null}, ${m.action},
-      ${sql.json(m.choices)}, ${m.feeling}, ${m.words})
+export async function writeMoment(sql: QuerySql, m: Moment, friendId: string | null = null, replacesFriendId: string | null = null): Promise<void> {
+  const social = m.session && isSocialOffer(m.action, m.kind, friendId, replacesFriendId);
+  await sql`insert into private_moment (id, member_id, kind, at, text, session_id, action, choices, feeling, words, friend_id, replaces_session_id, replaces_friend_id)
+    select ${m.id}, ${m.memberId}, ${m.kind}, ${m.at}, ${m.text}, ${m.session?.id ?? null}, ${m.action},
+      ${sql.json(m.choices)}, ${m.feeling}, ${m.words}, ${friendId}, ${m.replaces?.id ?? null}, ${replacesFriendId}
+    ${social ? sql`where not exists (select 1 from pause p where p.member_id in (${m.memberId}, ${friendId}, ${replacesFriendId})
+      and p.week in (${weekOf(m.at.slice(0, 10)).monday}, ${weekOf(m.session!.date).monday}))` : sql``}
     on conflict (id) do nothing`;
 }
 
+export async function seedBusyBlock(sql: Sql, block: { id: string; member_id: string; starts_at: string; ends_at: string; label: string }) {
+  await sql`insert into private_busy ${sql({ ...block, source: "history" })} on conflict (id) do update set
+    starts_at = excluded.starts_at, ends_at = excluded.ends_at, label = excluded.label where private_busy.source = 'history'`;
+}
+
+export async function seedMoment(sql: Sql, m: Moment, friendId: string | null, replacesFriendId: string | null) {
+  const row = {
+    id: m.id, member_id: m.memberId, kind: m.kind, at: m.at, text: m.text, session_id: m.session?.id ?? null,
+    friend_id: friendId, action: m.action, replaces_session_id: m.replaces?.id ?? null, replaces_friend_id: replacesFriendId,
+    choices: sql.json(m.choices), feeling: m.feeling, words: m.words, source: "history",
+  };
+  await sql`insert into private_moment ${sql(row)} on conflict (id) do update set kind = excluded.kind, at = excluded.at,
+    text = excluded.text, session_id = excluded.session_id, friend_id = excluded.friend_id, action = excluded.action,
+    replaces_session_id = excluded.replaces_session_id, replaces_friend_id = excluded.replaces_friend_id,
+    choices = excluded.choices, feeling = excluded.feeling, words = excluded.words where private_moment.source = 'history'`;
+}
+
+/** Two earlier, explicitly accepted proposals in the made-up demo history. These are inputs to the standing rule. */
+export async function seedAcceptedOffers(sql: Sql, offers: { memberId: string; friendId: string; sessionId: string; at: string }[]) {
+  for (const o of offers) {
+    const id = `accepted/${o.memberId}/${o.sessionId}`;
+    await sql.begin(async (tx) => {
+      // Older demo databases already have the two fictional check-ins. Leave other installations untouched.
+      const [history] = await tx`select 1 from check_in where session_id = ${o.sessionId} and source = 'history'
+        and member_id in (${o.memberId}, ${o.friendId}) having count(distinct member_id) = 2`;
+      if (!history) return;
+      await tx`insert into private_moment (id, member_id, friend_id, session_id, at, kind, action, text, source)
+        values (${id}, ${o.memberId}, ${o.friendId}, ${o.sessionId}, ${o.at}, 'friend_going', 'book', 'Join this session?', 'history')
+        on conflict (id) do nothing`;
+      await tx`insert into private_answer (id, member_id, moment_id, at, kind, choice, level, source)
+        select m.id, m.member_id, m.id, m.at, m.kind, 'yes', 'carry_on', 'history'
+        from private_moment m where m.id = ${id} and m.source = 'history' and m.member_id = ${o.memberId}
+          and m.friend_id = ${o.friendId} and m.session_id = ${o.sessionId} and m.kind = 'friend_going' and m.action = 'book'
+          and not exists (select 1 from private_answer a where a.moment_id = m.id)
+        on conflict (id) do nothing`;
+    });
+  }
+}
+
+/** Feedback that first asked for a gentler follow-up during this clock step. */
+export function easeOffEvents(sql: Sql, from: string, to: string) {
+  return sql<{ member_id: string; id: string; at: string }[]>`
+    select member_id, id, at from private_answer
+    where level = 'ease_off' and at >= ${from} and at < ${to} order by at, id`;
+}
+
+/** Count affirmative answers for distinct sessions of this pattern with this friend. */
+export async function repeatedYes(sql: Sql, memberId: string, pattern: string, friendId: string, until: string) {
+  const [r] = await sql<{ n: number }[]>`
+    select count(distinct m.session_id)::int as n from private_moment m
+    join private_answer a on a.moment_id = m.id and a.member_id = m.member_id and a.choice = 'yes'
+    join session_instance s on s.id = m.session_id
+    where m.member_id = ${memberId} and m.friend_id = ${friendId} and m.action = 'book'
+      and m.kind <> 'standing_offer' and s.pattern_id = ${pattern} and a.at <= ${until}`;
+  return (r?.n ?? 0) >= 3;
+}
+
 /** One of her moments, once it has come by `now`; null otherwise. */
-export async function findMoment(sql: Sql, memberId: string, momentId: string, now: string): Promise<(Moment & { answered: boolean }) | null> {
+export async function findMoment(sql: Sql, memberId: string, momentId: string, now: string): Promise<(Moment & { answered: boolean; socialPaused: boolean }) | null> {
   return (await worded(sql, await momentRows(sql, memberId, now, momentId)))[0] ?? null;
 }
 
@@ -219,10 +427,15 @@ export const wordingStore: WordingStore = {
   care: (sql, memberId, to) => latestCare(sql, memberId, to),
   names: async (sql) =>
     (await sql<{ name: string }[]>`select u.name from member m join app_user u on u.id = m.id`).map((r) => r.name),
-  save: async (sql, momentId, wording) => {
-    // Only the first wording counts: a second step that overlaps this one words nothing over it.
-    await sql`update private_moment set wording = ${wording} where id = ${momentId} and wording is null`;
-  },
+  wordOnce: (sql, momentId, generate) => sql.begin(async (tx) => {
+    // Wait for an overlapping step before publishing its clock, and reuse the winner's wording.
+    const [card] = await tx`select wording from private_moment where id = ${momentId} for update`;
+    if (!card || card.wording !== null) return false;
+    const wording = await generate();
+    if (!wording) return false;
+    await tx`update private_moment set wording = ${wording} where id = ${momentId}`;
+    return true;
+  }),
 };
 
 /** Keeps her answer as she gave it, with the care level plain code read from it. Every answer is kept, a second one to
@@ -261,9 +474,12 @@ export const stricter = (a: CareLevel, b: CareLevel): CareLevel => (STRICTNESS[a
  *  - "talk to a doctor" holds once she has said it (*proposed*: what lifts it is open, companion.md section 11);
  *  - "ease off" holds for EASE_OFF_HOURS after the answer that brought it;
  *  - otherwise carry_on. */
-export async function latestCare(sql: Sql, memberId: string, now: string): Promise<CareLevel> {
+export async function latestCare(sql: QuerySql, memberId: string, now: string): Promise<CareLevel> {
   const [row] = await sql<{ doctor: boolean; ease: boolean }[]>`
-    select bool_or(level = 'see_doctor') as doctor,
+    select bool_or(level = 'see_doctor') or exists (
+      select 1 from private_action where member_id = ${memberId} and at <= ${now}
+        and origin = 'said' and reason = 'see_doctor'
+    ) as doctor,
       bool_or(level = 'ease_off' and at > to_char(${now}::timestamp - make_interval(hours => ${EASE_OFF_HOURS}), 'YYYY-MM-DD"T"HH24:MI:SS')) as ease
     from private_answer where member_id = ${memberId} and at <= ${now}`;
   return row?.doctor ? "see_doctor" : row?.ease ? "ease_off" : "carry_on";
@@ -282,31 +498,31 @@ const toAction = (r: ActionRow): LoggedAction => ({
   sessionId: r.session_id, at: r.at, undoUntil: r.undo_until, params: r.params,
 });
 
-export async function logAction(sql: Sql, a: LoggedAction): Promise<void> {
+export async function logAction(sql: QuerySql, a: LoggedAction): Promise<void> {
   await sql`insert into private_action (id, member_id, action, params, origin, outcome, reason, text, session_id, at, undo_until)
     values (${a.id}, ${a.memberId}, ${a.action}, ${sql.json(a.params)}, ${a.origin}, ${a.outcome}, ${a.reason}, ${a.text},
       ${a.sessionId}, ${a.at}, ${a.undoUntil})`;
 }
 
-export async function findAction(sql: Sql, memberId: string, actionId: string): Promise<LoggedAction | null> {
+export async function findAction(sql: QuerySql, memberId: string, actionId: string): Promise<LoggedAction | null> {
   const [row] = await sql<ActionRow[]>`select * from private_action where id = ${actionId} and member_id = ${memberId}`;
   return row ? toAction(row) : null;
 }
 
 /** Her log up to `until`, newest first. */
-export async function listActions(sql: Sql, memberId: string, until: string): Promise<LoggedAction[]> {
+export async function listActions(sql: QuerySql, memberId: string, until: string): Promise<LoggedAction[]> {
   const rows = await sql<ActionRow[]>`
     select * from private_action where member_id = ${memberId} and at <= ${until} order by at desc, seq desc`;
   return rows.map(toAction);
 }
 
-export async function markUndone(sql: Sql, actionId: string, text: string): Promise<void> {
+export async function markUndone(sql: QuerySql, actionId: string, text: string): Promise<void> {
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
 }
 
 /** The sessions among `sessionIds` that clash with one of her busy blocks. Plain code, before the ranker sees any
  *  candidate (companion.md, section 13). Unknown session ids are left out. */
-export async function clashes(sql: Sql, memberId: string, sessionIds: string[]): Promise<Set<string>> {
+export async function clashes(sql: QuerySql, memberId: string, sessionIds: string[]): Promise<Set<string>> {
   if (sessionIds.length === 0) return new Set();
   const rows = await sql<{ id: string }[]>`
     with s as (select si.id, (si.date || 'T' || si.start || ':00') as starts_at,
@@ -318,7 +534,7 @@ export async function clashes(sql: Sql, memberId: string, sessionIds: string[]):
 }
 
 /** Free or busy for one session, and nothing else: the only way a friend's calendar is read, so no label leaves. */
-export async function isFree(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
+export async function isFree(sql: QuerySql, memberId: string, sessionId: string): Promise<boolean> {
   return !(await clashes(sql, memberId, [sessionId])).has(sessionId);
 }
 
@@ -345,7 +561,7 @@ export async function rememberWords(sql: Sql, memberId: string, momentId: string
 /** What the companion said to her first, up to `until`, for her own feed. */
 export async function spokenUntil(sql: Sql, memberId: string, until: string): Promise<{ id: string; at: string; text: string }[]> {
   return sql<{ id: string; at: string; text: string }[]>`
-    select id, at, text from private_moment where member_id = ${memberId} and at <= ${until}`;
+    select id, at, text from private_moment where member_id = ${memberId} and status <> 'expired' and at <= ${until}`;
 }
 
 /** A session's activity id and start, for an event about it. Null when the session is unknown. */
@@ -357,7 +573,7 @@ export async function sessionFacts(sql: Sql, sessionId: string): Promise<{ activ
 
 /** What the companion remembers about her at `now`: the lines for her screen, and the weights plain code reads.
  *  A check-in up to `now` counts too: her activity, and each friend who checked in to the same session. */
-export async function recall(sql: Sql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
+export async function recall(sql: QuerySql, memberId: string, now: string): Promise<{ lines: MemoryLine[]; weights: Weights }> {
   const stored = await sql<{ kind: MemoryRow["kind"]; key: string; weight: string; text: string; at: string; forgets: boolean }[]>`
     select kind, key, weight, text, at, forgets from private_memory where member_id = ${memberId} and at <= ${now}`;
   const checkIns = await sql<{ at: string; activity: string; friends: string[] }[]>`
@@ -417,6 +633,8 @@ export async function setPauseReason(sql: Sql, memberId: string, monday: string,
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */
 export async function clearPrivate(sql: Sql): Promise<void> {
+  await sql`delete from private_wellbeing_goal`;
+  await sql`delete from private_morning_agenda`;
   for (const t of ["private_moment", "private_answer", "private_memory", "private_action", "private_busy", "private_mandate", "private_pause_reason"]) await sql`delete from ${sql(t)} where source = 'app'`;
   await sql`update private_moment set wording = null where wording is not null`; // the model's words are the app's too
 }

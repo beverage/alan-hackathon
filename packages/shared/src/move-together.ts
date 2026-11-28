@@ -276,6 +276,8 @@ export const FeedItem = z.object({
   actorName: z.string().optional(),
   activityId: Id.optional(),
   clubName: z.string().optional(),
+  /** The dated session a post is about, when there is one: the phone opens its details page. */
+  sessionId: Id.optional(),
   id: Id,
   at: WallTime,
   kind: z.enum([
@@ -384,10 +386,16 @@ export type SayToCompanion = z.infer<typeof SayToCompanion>;
 /** What a friend sees of a pair: no reason, and no sign of which of the two paused. */
 export const FriendStatus = z.object({ id: Id, name: z.string(), streakWeeks: z.number().int(), multiplier: z.number(), paused: z.boolean() });
 
+const GoalSession = z.object({ date: Day, activity: z.string() });
+
 export const MemberHome = z.object({
   member: Member,
   now: WallTime,
-  plan: z.object({ status: Plan.shape.status, weeklyDose: z.number().int(), doneThisWeek: z.number().int(), personalised: z.boolean() }).nullable(),
+  plan: z.object({
+    status: Plan.shape.status, weeklyDose: z.number().int(), doneThisWeek: z.number().int(), personalised: z.boolean(),
+    completedSessions: z.array(GoalSession).optional(),
+    nextBooking: GoalSession.extend({ start: ClockTime }).nullable().optional(),
+  }).nullable(),
   berries: z.number().int(),
   invitations: z.array(Invitation.extend({ friendName: z.string(), activity: z.string(), start: ClockTime })),
   friends: z.array(FriendStatus),
@@ -414,6 +422,22 @@ export const BookingCreated = z.object({
   friendsWillSee: z.string(),
 });
 export type BookingCreated = z.infer<typeof BookingCreated>;
+
+/** One session as its member sees it, at any point of its life: before she books, once booked, after the check-in.
+ *  `blocked` is the fixed sentence for why she can't book it (started, outside her plan, her care level), else null.
+ *  `expected` is what a check-in would pay, `earned` what hers paid. `together` is the friends she checked in with. */
+export const SessionDetail = BookingCreated.omit({ booking: true }).extend({
+  now: WallTime,
+  session: SessionInstance,
+  activity: z.string(),
+  privateReason: z.string().nullable(),
+  blocked: z.string().nullable(),
+  booked: z.boolean(),
+  checkedInAt: WallTime.nullable(),
+  together: z.array(z.string()),
+  earned: z.number().int().nullable(),
+});
+export type SessionDetail = z.infer<typeof SessionDetail>;
 
 export const CheckInResult = z.object({
   checkIn: CheckIn,
@@ -443,7 +467,7 @@ export const AnswerResult = z.object({
 export type AnswerResult = z.infer<typeof AnswerResult>;
 
 /** For see_doctor, `message` and `help` are fixed sentences and nothing is booked. */
-export const SayResult = z.object({ level: CareLevel, message: z.string(), help: z.array(z.string()), actions: z.array(AgentAction) });
+export const SayResult = z.object({ voiceTicket: z.string().optional(), level: CareLevel, message: z.string(), help: z.array(z.string()), actions: z.array(AgentAction) });
 export type SayResult = z.infer<typeof SayResult>;
 
 export const ActionLog = z.object({ memberId: Id, now: WallTime, items: z.array(AgentAction) });
@@ -528,6 +552,28 @@ export const FairPlay = z.object({
   slowWeekMonWed: BackTest,
 });
 export type FairPlay = z.infer<typeof FairPlay>;
+
+/** Impact (companion.md, section 14): the pool's weeks without the app, and the assumptions the page draws its
+ * simulated lines from. Totals and rates only, never a member id. */
+export const Impact = z.object({
+  baseline: z.object({
+    source: z.string(),
+    fromDataset: z.boolean(), // false: placeholder weeks, until impact-baseline.ts has run on the raw files
+    users: z.number().int(),
+    weeks: z.array(z.object({ week: Day, steps: z.number(), lowWeekShare: z.number().min(0).max(1) })).min(2),
+  }),
+  assumptions: z.object({
+    stepsUpliftByLastWeek: z.number().min(0), // simulated
+    lowWeeksCaught: z.number().min(0).max(1), // a dataset total: the fair-play back-test's `caught`
+    caughtWeeksTurnedRound: z.number().min(0).max(1), // simulated
+  }),
+  simulated: z.object({
+    members: z.number().int(),
+    headline: z.array(z.object({ label: z.string(), value: z.number().min(0).max(1), note: z.string() })),
+    funnel: z.array(z.object({ label: z.string(), count: z.number().int() })).min(2),
+  }),
+});
+export type Impact = z.infer<typeof Impact>;
 
 // ── AI function outputs (each a single model call through extract, rank or reply) ───────────────────────────────
 

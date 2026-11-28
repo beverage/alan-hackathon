@@ -6,14 +6,16 @@
 import type { Provider } from "@base/core";
 import type { Sql } from "@base/db";
 import type { Moment } from "@base/shared";
+import { isMemberOnlyCard } from "./private-card.ts";
 import { fillTemplate, wordTemplate } from "./move-together-ai.ts";
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 
 /** The values a card's blanks can take, from the card itself. Only the ones it has: a card without a friend has no
  *  {friend}. Names stay here: wordTemplate sends the blanks' names only. */
-export function cardVars(m: Pick<Moment, "friendName" | "session" | "replaces">): Record<string, string> {
+export function cardVars(m: Pick<Moment, "kind" | "friendName" | "session" | "replaces"> & { weeklyDose?: number | null }): Record<string, string> {
   const vars: Record<string, string> = {};
+  if (m.kind === "dose_reached" && m.weeklyDose != null) vars.dose = String(m.weeklyDose);
   if (m.friendName) vars.friend = m.friendName;
   if (m.session) {
     vars.activity = m.session.activity;
@@ -52,7 +54,12 @@ export function meaningOf(m: Moment, vars: Record<string, string>, names: readon
 
 /** The card's text: the model's wording filled from the card, or the stored text when there is none or a blank has no
  *  value on this card (say the friend changed). */
-export function wordedText(m: Moment, wording: string | null): string {
+export function wordedText(m: Moment & { weeklyDose?: number | null }, wording: string | null): string {
+  if (m.kind === "dose_reached") {
+    if (!wording?.includes("{dose}")) return m.text;
+    // The approved target can change after the template was generated.
+    wording = wording.replace(/\{dose\} sessions?\b/gi, m.weeklyDose === 1 ? "{dose} session" : "{dose} sessions");
+  }
   return (wording && fillTemplate(wording, cardVars(m))) ?? m.text;
 }
 
@@ -62,11 +69,11 @@ export type WordingStore = {
   /** Members and moment ids whose time is in (from, to] and that have no wording yet. */
   toWord(sql: Sql, from: string, to: string): Promise<{ memberId: string; momentId: string }[]>;
   /** Her cards as she would see them at `to` (a slow start only when her data agrees). */
-  cards(sql: Sql, memberId: string, to: string): Promise<Moment[]>;
+  cards(sql: Sql, memberId: string, to: string): Promise<(Moment & { weeklyDose?: number | null })[]>;
   care(sql: Sql, memberId: string, to: string): Promise<"carry_on" | "ease_off" | "see_doctor">;
   /** Every member's name, so none reaches the model in a card's meaning. */
   names(sql: Sql): Promise<string[]>;
-  save(sql: Sql, momentId: string, wording: string): Promise<void>;
+  wordOnce(sql: Sql, momentId: string, generate: () => Promise<string | null>): Promise<boolean>;
 };
 
 /**
@@ -88,15 +95,12 @@ export async function wordDue(sql: Sql, model: Provider, store: WordingStore, fr
     const care = await store.care(sql, memberId, to);
     if (care === "see_doctor") continue;
     for (const card of await store.cards(sql, memberId, to)) {
-      if (!ids.has(card.id) || NEVER_WORDED.includes(card.kind)) continue;
-      jobs.push((async () => {
+      if (!ids.has(card.id) || isMemberOnlyCard(card.id) || NEVER_WORDED.includes(card.kind)) continue;
+      jobs.push(store.wordOnce(sql, card.id, async () => {
         const vars = cardVars(card);
         const meaning = meaningOf(card, vars, names) ?? undefined;
-        const template = await wordTemplate(model, { kind: card.kind, blanks: Object.keys(vars), level: care, meaning });
-        if (!template) return false;
-        await store.save(sql, card.id, template);
-        return true;
-      })().catch(() => false));
+        return wordTemplate(model, { kind: card.kind, blanks: Object.keys(vars), level: care, meaning });
+      }).catch(() => false));
     }
   }
   return (await Promise.all(jobs)).filter(Boolean).length;

@@ -4,14 +4,15 @@
 // hold-to-talk is in record.tsx). The thread is what was said on this phone since the page opened: nothing more is stored.
 // The toy itself, its dot and its voice line are the screens lane's. Owner: screens.
 // The doctor line, the help lines and the limits are fixed sentences: shown as they come, in full, at full size.
-import { router } from "expo-router";
-import { useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Platform, Pressable, Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import type { AnswerResult, SayResult } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
 import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
+import { LiveVoice } from "../lib/live-voice.tsx";
 import { Mascot } from "../lib/mascot.tsx";
 import { Berries, Body, Button, Card, Input, Label, MoreIcon, Muted, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
 
@@ -22,8 +23,11 @@ const bar = { paddingHorizontal: 18, borderRadius: theme.radius.input, borderWid
 /** One line of the thread: something said (hers on the right), or the companion's reply with what it did. */
 type Line = { text: string; mine?: boolean } | { reply: AnswerResult | SayResult };
 
-export default function Companion() {
+export default function Companion({ visible = true }: { visible?: boolean } = {}) {
   const me = useUser();
+  const [voice, setVoice] = useState(false);
+  useFocusEffect(useCallback(() => () => setVoice(false), []));
+  useEffect(() => { if (!visible) setVoice(false); }, [visible]);
   const { data, error } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
   const [thread, setThread] = useState<Line[]>([]);
   // The poll can still hold a card for a moment after she answered it.
@@ -77,7 +81,7 @@ export default function Companion() {
       follow
       footer={
         <>
-          <Row style={{ gap: 8 }}>
+          {voice && me ? <LiveVoice memberId={me.id} onWords={text => add({ mine: true, text })} onReply={reply => add({ reply })} onClose={() => setVoice(false)} /> : <Row style={{ gap: 8 }}>
             <Button variant="secondary" accessibilityLabel="Companion settings" onPress={openMenu} style={[bar, { alignSelf: "stretch" }]}>
               <MoreIcon />
             </Button>
@@ -91,8 +95,13 @@ export default function Companion() {
               onSubmitEditing={(e) => void speak(e.nativeEvent.text)}
               style={{ flex: 1, borderWidth: 0 }}
             />
-            <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} />
-          </Row>
+            {draft.trim() ? <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} /> :
+              <Button title="Live voice" accessibilityLabel="Start live voice with Mo" disabled={!me || !!busy} onPress={() => {
+                Keyboard.dismiss();
+                setSendError(null);
+                setVoice(true);
+              }} style={[bar, { backgroundColor: theme.color.action }]} />}
+          </Row>}
           <Notice>{NOTICE}</Notice>
         </>
       }
@@ -101,9 +110,7 @@ export default function Companion() {
       <Face caption={moment ? `${longDate(moment.at)}, ${clock(moment.at)}` : undefined} />
       <Limits />
 
-      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
-      {busy === "say" && <Bubble>…</Bubble>}
-      {data && !moment && thread.length === 0 && <Bubble>Nothing to say right now.</Bubble>}
+      {data && !moment && thread.length === 0 && <Bubble>Ask me about your week, or tell me which session to book.</Bubble>}
 
       {moment && (
         <>
@@ -175,7 +182,7 @@ export default function Companion() {
                 key={ch.id}
                 title={busy === ch.id ? "…" : ch.label}
                 variant={i === 0 ? "primary" : "secondary"}
-                disabled={busy !== null}
+                disabled={voice || busy !== null}
                 onPress={() => void answer(ch)}
               />
             ))}
@@ -183,6 +190,8 @@ export default function Companion() {
           <Muted style={{ paddingHorizontal: 6 }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
+      {thread.map((line, i) => ("reply" in line ? <Reply key={i} reply={line.reply} /> : <Bubble key={i} mine={line.mine ? fieldFor(me?.name ?? "") : undefined}>{line.text}</Bubble>))}
+      {busy === "say" && <Bubble>…</Bubble>}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
     </Screen>
   );

@@ -7,7 +7,7 @@ import { loadApiUrl } from "../lib/api.ts";
 import { loadUser } from "../lib/session.ts";
 import { colors } from "../lib/ui.tsx";
 
-/** The companion slides up over Home as a sheet, and its three pages over it: swipe down or "Done" puts one away. */
+/** The companion's three pages open as sheets over it: swipe down or "Done" puts one away. */
 const sheet = {
   presentation: "modal" as const,
   headerRight: () => (
@@ -36,7 +36,7 @@ export default function RootLayout() {
         <Stack.Screen
           name="index"
           options={{
-            title: "Who is this phone?",
+            title: "Choose a profile",
             // Before a member is picked there are no pages yet: the API address is reached from here.
             headerRight: () => (
               <Link href="/settings">
@@ -53,9 +53,10 @@ export default function RootLayout() {
         <Stack.Screen name="home" options={{ title: "Move Together" }} />
         <Stack.Screen name="sessions" options={{ title: "Today" }} />
         <Stack.Screen name="confirm" options={{ title: "Your session" }} />
+        <Stack.Screen name="session" options={{ title: "Session" }} />
         <Stack.Screen name="check-in" options={{ title: "Check in" }} />
         <Stack.Screen name="together" options={{ title: "" }} />
-        <Stack.Screen name="companion" options={{ title: "Companion", ...sheet }} />
+        <Stack.Screen name="companion" options={{ title: "Mo", presentation: "formSheet", sheetAllowedDetents: [0.55, 1], sheetGrabberVisible: true, sheetExpandsWhenScrolledToEdge: true }} />
         <Stack.Screen name="memory" options={{ title: "What it remembers", ...sheet }} />
         <Stack.Screen name="feed" options={{ title: "Feed" }} />
         <Stack.Screen name="actions" options={{ title: "What I did for you", ...sheet }} />

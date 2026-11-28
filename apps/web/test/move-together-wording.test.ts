@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setNow, stubProvider, type ModelRequest, type Provider } from "@base/core";
 import { connect } from "@base/db";
 import { CurrentMoment, type Moment } from "@base/shared";
+import { seedMomentFixtures } from "../../../packs/move-together/seed.ts";
 import { migrate, seed } from "../../../db/run.ts";
 import { fillTemplate, wordTemplate } from "../src/server/move-together-ai.ts";
 import { setProvider } from "../src/server/model.ts";
@@ -110,14 +111,19 @@ describe("wordTemplate", () => {
 });
 
 describe("wordDue: a step of the clock", () => {
-  const store = (cards: Moment[], care: "carry_on" | "ease_off" | "see_doctor" = "carry_on") => {
+  const store = (cards: (Moment & { weeklyDose?: number })[], care: "carry_on" | "ease_off" | "see_doctor" = "carry_on") => {
     const saved = new Map<string, string>();
     const s: WordingStore = {
       toWord: async () => cards.map((c) => ({ memberId: c.memberId, momentId: c.id })),
       cards: async () => cards,
       care: async () => care,
       names: async () => ["Sophie", "Marc", "Léa"],
-      save: async (_sql, id, w) => void saved.set(id, w),
+      wordOnce: async (_sql, id, generate) => {
+        const wording = await generate();
+        if (!wording) return false;
+        saved.set(id, wording);
+        return true;
+      },
     };
     return { s, saved };
   };
@@ -130,6 +136,20 @@ describe("wordDue: a step of the clock", () => {
     expect(r.seen).toHaveLength(2);
     expect(saved.get("mo-1")).toBe("{friend} is at {activity} at {start}. Join?");
     expect(wordedText(swap, saved.get("mo-3")!)).toBe("Gentler this week? I'll swap Thursday's Swimming with Marc for Friday's Pilates with Léa.");
+  });
+
+  it("keeps the approved dose out of the prompt and fills it at read time", async () => {
+    const dose = { ...card({ kind: "dose_reached", friendName: null, session: null, text: "That's your 5 sessions this week. Rest counts too." }), weeklyDose: 5 };
+    const template = "You've completed {dose} sessions. Time to rest.";
+    const r = recording(template);
+    const { s, saved } = store([dose]);
+    expect(await wordDue(sql, r.model, s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(1);
+    expect(r.sent()).toContain("{dose}");
+    expect(r.sent()).not.toContain("5");
+    expect(wordedText(dose, saved.get(dose.id)!)).toBe("You've completed 5 sessions. Time to rest.");
+    expect(wordedText(dose, "You did 3 sessions.")).toBe(dose.text);
+    expect(wordedText({ ...dose, weeklyDose: 1 }, template)).toBe("You've completed 1 session. Time to rest.");
+    expect(await wordDue(sql, recording("You did 3 sessions.").model, store([dose]).s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(0);
   });
 
   it("words nothing at 'talk to a doctor', with the stub provider, or when the clock doesn't move forward", async () => {
@@ -152,7 +172,8 @@ describe("wordDue: a step of the clock", () => {
     const r = recording("{friend} is at {activity} at {start}. Join?");
     const { s } = store([card(), card({ id: "mo-2" })]);
     let first = true;
-    s.save = async () => { if (first) { first = false; throw new Error("db down"); } };
+    const wordOnce = s.wordOnce;
+    s.wordOnce = async (...args) => { if (first) { first = false; throw new Error("db down"); } return wordOnce(...args); };
     expect(await wordDue(sql, r.model, s, "2026-12-02T12:00:00", "2026-12-02T12:30:00")).toBe(1);
   });
 
@@ -176,6 +197,7 @@ describe.skipIf(!url)("through the clock and the moment route, against the datab
     process.env.DB_SCHEMA = schema;
     await migrate(db, schema);
     await seed(db);
+    await seedMomentFixtures(db, true);
     setProvider(r.model);
   });
   afterAll(async () => {
@@ -196,6 +218,34 @@ describe.skipIf(!url)("through the clock and the moment route, against the datab
     return CurrentMoment.parse(await (await GET(new Request("http://t/x"), { params: Promise.resolve({ id: "sophie" }) })).json()).moment;
   };
 
+  it("uses the member's approved dose when generating and displaying the completion card", async () => {
+    const { findMoment, wordingStore } = await import("../src/server/move-together-private.ts");
+    const at = "2026-12-04T17:50:00";
+    const model = recording("That's {dose} sessions for the week. Time to rest.");
+    await db`update plan set weekly_dose = 5 where id = 'plan-sophie'`;
+    try {
+      expect(await wordDue(db, model.model, wordingStore, "2026-12-04T17:49:00", at)).toBe(1);
+      expect((await findMoment(db, "sophie", "mo-sophie-6", at))?.text).toBe("That's 5 sessions for the week. Time to rest.");
+      await db`update plan set weekly_dose = 4 where id = 'plan-sophie'`;
+      expect((await findMoment(db, "sophie", "mo-sophie-6", at))?.text).toBe("That's 4 sessions for the week. Time to rest.");
+      expect(model.sent()).toContain("{dose}");
+      expect(model.sent()).not.toContain("5");
+    } finally {
+      await db`update plan set weekly_dose = 3 where id = 'plan-sophie'`;
+    }
+  });
+
+  it("serializes overlapping wording requests for the same moment", async () => {
+    const { wordingStore } = await import("../src/server/move-together-private.ts");
+    let calls = 0;
+    const run = () => wordingStore.wordOnce(db, "mo-sophie-7", async () => {
+      calls++;
+      return "Welcome back.";
+    });
+    expect((await Promise.all([run(), run()])).sort()).toEqual([false, true]);
+    expect(calls).toBe(1);
+  });
+
   it("a step words the card that came; every poll then reads the same words with no model call; the reset clears them", async () => {
     await step("2026-12-02T12:00:00");
     const before = r.seen.length;
@@ -209,7 +259,7 @@ describe.skipIf(!url)("through the clock and the moment route, against the datab
     await step("2026-12-02T12:25:00"); // the same time again: nothing new to word
     expect(r.seen.length).toBe(calls);
     const { wordingStore } = await import("../src/server/move-together-private.ts");
-    await wordingStore.save(db, "mo-sophie-1", "A second wording that came too late. Join?"); // an overlapping step
+    expect(await wordingStore.wordOnce(db, "mo-sophie-1", async () => { throw new Error("already worded"); })).toBe(false);
     expect((await moment())!.text).toBe(m!.text);
     const { POST: reset } = await import("../app/api/demo/reset/route.ts");
     await reset();

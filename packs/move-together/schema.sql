@@ -186,7 +186,13 @@ create table if not exists invitation (
   source text not null default 'app' check (source in ('app', 'history'))
 );
 -- For databases made before `at` and `source` (companion.md section 8, "How a step works")
+alter table invitation add column if not exists member_requested boolean not null default false;
 alter table invitation add column if not exists at text not null default '';
+-- Booking invitations and joining notices remain current only while their sender holds the spot.
+alter table invitation add column if not exists requires_booking boolean not null default false;
+update invitation set requires_booking = true where not requires_booking and
+  (member_requested or id = 'inv-' || about_member || '-' || for_member || '-' || session_id or
+   text like '% is joining you at %');
 alter table invitation add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- ── The private store ────────────────────────────────────────────────────────────────────────────────────────────
@@ -203,6 +209,31 @@ create table if not exists private_profile (
   resting_hr integer,
   effort_low integer,
   effort_high integer
+);
+
+-- Present only while the member has explicitly opted into a recurring morning agenda.
+create table if not exists private_morning_agenda (
+  member_id text primary key references member(id) on delete cascade,
+  send_at text not null check (send_at ~ '^(0[89]|1[01]):[0-5][0-9]$'),
+  enabled_at text not null
+);
+
+-- Chosen by the member. A report is one explicit completion per calendar day.
+create table if not exists private_wellbeing_goal (
+  member_id text not null references member(id) on delete cascade,
+  kind text not null check (kind in ('mental', 'social')),
+  action text not null check (length(action) between 1 and 100),
+  target integer not null check (target between 1 and 7),
+  set_at text not null,
+  primary key (member_id, kind)
+);
+create table if not exists private_goal_report (
+  member_id text not null,
+  kind text not null,
+  day text not null,
+  reported_at text not null,
+  primary key (member_id, kind, day),
+  foreign key (member_id, kind) references private_wellbeing_goal(member_id, kind) on delete cascade
 );
 
 -- Wearable days. Dates already shifted by 364 days; rows after the demo clock exist, so filter by now().
@@ -311,6 +342,12 @@ create table if not exists private_answer (
   at text not null,
   source text not null default 'app' check (source in ('app', 'history'))
 );
+
+-- Retire unplayed rehearsal cards on upgrade. Keep answered cards and their history.
+update private_moment m set status = 'expired'
+where m.source = 'history' and m.status = 'open' and m.member_id = 'sophie'
+  and m.id in ('mo-sophie-2', 'mo-sophie-3', 'mo-sophie-4', 'mo-sophie-5', 'mo-sophie-6', 'mo-sophie-7')
+  and not exists (select 1 from private_answer a where a.member_id = m.member_id and a.moment_id = m.id);
 
 -- What the companion remembers: weights per activity, hour and friend, and her answers. She can edit and delete each line.
 create table if not exists private_memory (

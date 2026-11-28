@@ -34,6 +34,7 @@ const schemaOf: Record<string, z.ZodType> = {
   // No route serves it: moments() reads her signal from the private store.
   signals: z.object({ now: S.WallTime, signals: z.array(S.Signal) }),
   fairplay: S.FairPlay,
+  impact: S.Impact,
   moments: z.array(z.object({ level: S.CareLevel, moment: S.Moment })),
   memory: S.MemoryList,
   feed: S.Feed,
@@ -93,6 +94,7 @@ describe("move-together stub routes", () => {
       clock: await (await import("../app/api/demo/clock/route.ts")).POST(post({ now: "2026-12-02T12:25:00" })),
       reset: await (await import("../app/api/demo/reset/route.ts")).POST(),
       fairplay: await (await import("../app/api/fairplay/route.ts")).GET(),
+      metrics: await (await import("../app/api/metrics/route.ts")).GET(),
     };
     for (const [name, res] of Object.entries(r)) expect([name, res.status < 300]).toEqual([name, true]);
     expect(S.MemberHome.parse(await r.home.json()).member.id).toBe("marc");
@@ -289,7 +291,7 @@ describe("move-together private store (check 4 of companion.md)", () => {
   });
 
   it("only the private module names a private table, and no web page reaches it", () => {
-    const named = sources.filter((f) => /private_(profile|wearable_day|wearable_source|wearable_context|signal|moment|answer|memory|mandate|action|pause_reason)/.test(readFileSync(f, "utf8")));
+    const named = sources.filter((f) => /private_(profile|morning_agenda|wearable_day|wearable_source|wearable_context|signal|moment|answer|memory|mandate|action|pause_reason)/.test(readFileSync(f, "utf8")));
     expect(named).toEqual([privateModule]);
     const pages = sources.filter((f) => /page\.tsx$/.test(f));
     for (const f of pages) expect([f.slice(web.length), reach(f).has(privateModule)]).toEqual([f.slice(web.length), false]);

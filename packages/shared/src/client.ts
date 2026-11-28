@@ -18,6 +18,7 @@ import {
   CurrentMoment,
   DemoClock,
   FairPlay,
+  Impact,
   Feed,
   Friendship,
   Member,
@@ -28,6 +29,7 @@ import {
   Plan,
   Profile,
   ProjectorCurrent,
+  SessionDetail,
   SessionList,
   SetDemoClock,
   SayResult,
@@ -84,6 +86,7 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
       call(Invitation, `/api/members/${enc(memberId)}/invitations/${enc(invitationId)}/decline`, json("POST", {})),
     sessions: (id: string, date?: string) =>
       call(SessionList, `/api/members/${enc(id)}/sessions${date ? `?date=${enc(date)}` : ""}`),
+    sessionDetail: (id: string, sessionId: string) => call(SessionDetail, `/api/members/${enc(id)}/sessions/${enc(sessionId)}`),
     profile: (id: string) => call(Profile, `/api/members/${enc(id)}/profile`),
     updateSharing: (id: string, input: UpdateSharing) =>
       call(Member, `/api/members/${enc(id)}/sharing`, json("PATCH", UpdateSharing.parse(input))),
@@ -123,6 +126,7 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     setDemoClock: (input: SetDemoClock) => call(DemoClock, "/api/demo/clock", json("POST", SetDemoClock.parse(input))),
     resetDemo: () => call(DemoClock, "/api/demo/reset", { method: "POST" }),
     fairPlay: () => call(FairPlay, "/api/fairplay"),
+    impact: () => call(Impact, "/api/metrics"),
   };
 }
 

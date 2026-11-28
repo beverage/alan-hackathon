@@ -12,11 +12,13 @@ import { now } from "@base/core";
 import { db } from "@base/db";
 import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
-import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
+import { act, actPauseWeek, friendIdByName, swap } from "@/server/move-together-act.ts";
 import { setStanding } from "@/server/move-together-standing.ts";
-import { raiseWhy } from "@/server/move-together-companion.ts";
+import { offerExpired, raiseWhy } from "@/server/move-together-companion.ts";
 import { eventFor } from "@/server/move-together-memory.ts";
-import { findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
+import { setMorningAgenda, findMoment, latestCare, recentFeelings, remember, rememberWords, saveAnswer, sessionFacts, stricter } from "@/server/move-together-private.ts";
+import { isMorningAgenda } from "@/server/private-card.ts";
+import { isWearableCheck } from "@/server/wearable-check-in.ts";
 import { dayName } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
 
@@ -30,20 +32,35 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const sql = db();
   const moment = await findMoment(sql, id, input.momentId, at);
   if (!moment) return fail(404, `no moment ${input.momentId} for ${id}`);
-  const words = input.words ?? "";
+  const agenda = isMorningAgenda(moment.id);
+  const wearable = isWearableCheck(moment.id);
+  if ((wearable || agenda) && !moment.choices.some(choice => choice.id === input.choice)) return fail(400, "Unknown check-in choice.");
+  const dismiss = wearable && input.choice === "dismiss";
+  const words = dismiss ? "" : input.words ?? "";
+  const feeling = dismiss ? null : input.feeling ?? null;
   // Her scores of the last two days count too: two days at 4 or lower is ease off (companion.md, section 5).
-  const feelings = [...(await recentFeelings(sql, id, at)), ...(input.feeling ? [input.feeling] : [])];
+  const feelings = [...(await recentFeelings(sql, id, at)), ...(feeling ? [feeling] : [])];
   const reading = careLevel({ words, feelings, read: null });
   // What this answer says, but never gentler than what she has already told the companion: a plain yes after a red
   // flag books nothing.
   const care = stricter(reading, await latestCare(sql, id, at));
-  const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at };
+  if (input.choice === "yes" && care !== "see_doctor") {
+    if (offerExpired(moment, at)) return fail(409, say("sessionStarted"));
+    if (moment.socialPaused) return fail(409, say("socialOfferPaused"));
+  }
+  const answer = { id: `an-${randomUUID()}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling, words, at };
   await saveAnswer(sql, answer, reading);
+  if (agenda && input.choice === "turn_off") await setMorningAgenda(sql, id, null, at);
   const lines: AgentAction[] = [];
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };
 
   const s = moment.session;
   const standing = moment.kind === "standing_offer";
+  if (moment.kind === "week_at_risk" && input.choice === "pause_week") {
+    const paused = await actPauseWeek(sql, { memberId: id, week: moment.at.slice(0, 10), origin: "proposal", herYes: true, care });
+    if ("error" in paused) return fail(paused.status, paused.error);
+    lines.push(paused.line);
+  }
   if (input.choice === "yes" && s && !standing && moment.action === "book") {
     const made = await act(sql, { memberId: id, action: "book", sessionId: s.id, origin: "proposal", herYes: true, care });
     if (!made) return fail(404, `no member ${id} or session ${s.id}`);
@@ -74,7 +91,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const event = eventFor({ kind: moment.kind, action: moment.action }, input.choice, facts, friendId);
   if (event) await remember(sql, id, event, at, moment.id);
   // A yes to the standing offer: book becomes "just do it" for this session pattern, with this friend (section 12).
-  if (standing && input.choice === "yes" && s) await setStanding(sql, id, s.id, friendId);
+  if (standing && input.choice === "yes" && s && care !== "see_doctor") await setStanding(sql, id, s.id, friendId);
   if (words)
     await rememberWords(sql, id, moment.id, facts && moment.kind === "afterwards"
       ? say("memoryAnswer", { words, day: dayName(facts.date), activity: facts.label })
@@ -85,8 +102,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   const message =
     care === "see_doctor" ? say("seeDoctor")
+    : agenda && input.choice === "turn_off" ? say("agendaOff")
     : standing && input.choice === "yes" && s ? say("standingSet", { activity: `${dayName(s.date)} ${s.activity}`, friend: moment.friendName ?? "a friend" })
+    : lines[0]?.action === "pause_week" ? lines[0].text
     : last.booking ? say("booked", { start: last.start })
+    : moment.action === "swap_gentler" && lines[0]?.outcome === "refused" ? lines[0].text
     : care === "ease_off" ? say("easeOff")
     : say("noted");
   return fixture(

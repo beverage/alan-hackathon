@@ -11,12 +11,14 @@ import { db, isConfigured } from "@base/db";
 import { CareLevel, CurrentMoment, Moment } from "@base/shared";
 import { ok } from "@/server/http.ts";
 import { companionMember, moments } from "@/server/move-together-companion.ts";
+import { morningSummary } from "@/server/morning-agenda.ts";
+import { isMorningAgenda, isMemberOnlyCard } from "@/server/private-card.ts";
 import { latestCare } from "@/server/move-together-private.ts";
 import fixtures from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const t = now();
   if (!isConfigured()) {
@@ -24,9 +26,16 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // no store: her history is unknown, so nothing counts as answered or ignored
     const moment = moments({ id, incognito: false, due: mine.map((f) => Moment.parse(f.moment)), answers: null }, t);
     const level = CareLevel.parse(mine.filter((f) => f.moment.at <= t).at(-1)?.level ?? "carry_on");
-    return ok(CurrentMoment, { now: t, level, moment });
+    return ok(CurrentMoment, { now: t, level, moment: level === "see_doctor" ? null : moment });
   }
   const sql = db();
-  const pick = moments(await companionMember(sql, id, t), t);
-  return ok(CurrentMoment, { now: t, level: await latestCare(sql, id, t), moment: pick ? Moment.parse(pick) : null });
+  const level = await latestCare(sql, id, t);
+  const pick = level === "see_doctor" ? null : moments(await companionMember(sql, id, t), t);
+  const privateCheck = pick && isMemberOnlyCard(pick.id) && req.headers.get("x-move-together-surface") === "projector";
+  const card = pick && !privateCheck ? Moment.parse(pick) : null;
+  if (card && isMorningAgenda(card.id)) {
+    card.text = (await morningSummary(sql, id, t)).text;
+  }
+  return ok(CurrentMoment, { now: t, level, moment: card },
+    { headers: { "Cache-Control": "private, no-store", Vary: "x-move-together-surface" } });
 }
