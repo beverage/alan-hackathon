@@ -19,8 +19,9 @@ export async function editPlan(sql: Sql, id: string, changes: UpdatePlan): Promi
     if (!row) return { status: 404, error: "Unknown plan" };
     const plan = Plan.parse(row);
     if (plan.status === "approved") return { status: 409, error: "This plan has already been approved" };
-    const activities = changes.activityIds
-      ? plan.activityTypes.filter((a) => changes.activityIds!.includes(a.activityId))
+    const ids = changes.activityIds;
+    const activities = ids
+      ? plan.activityTypes.filter((a) => ids.includes(a.activityId))
       : plan.activityTypes;
     if (changes.activityIds && activities.length !== changes.activityIds.length) {
       return { status: 400, error: "Choose activities already listed in this draft" };
@@ -35,9 +36,17 @@ export async function editPlan(sql: Sql, id: string, changes: UpdatePlan): Promi
 export async function approvePlan(sql: Sql, id: string, clinicianId: string): Promise<Result> {
   const [clinician] = await sql`select id from member where id = ${clinicianId} and role = 'clinician'`;
   if (!clinician) return { status: 403, error: "A clinician is required to approve a plan" };
-  const [row] = await sql`update plan set status = 'approved',
-    approved_at = case when status = 'approved' then approved_at else ${now()} end,
-    approved_by = case when status = 'approved' then approved_by else ${clinicianId} end
-    where id = ${id} returning ${sql.unsafe(columns)}`;
-  return row ? { plan: Plan.parse(row) } : { status: 404, error: "Unknown plan" };
+  return sql.begin(async (tx) => {
+    // Session selection assumes one approved plan per member. Serialize approvals from separate tabs.
+    const [owner] = await tx`select m.id from member m join plan p on p.member_id = m.id
+      where p.id = ${id} for update of m`;
+    if (!owner) return { status: 404, error: "Unknown plan" };
+    const [existing] = await tx`select ${tx.unsafe(columns)} from plan where member_id = ${owner.id} and status = 'approved'`;
+    if (existing) {
+      return existing.id === id ? { plan: Plan.parse(existing) } : { status: 409, error: "This member already has an approved plan" };
+    }
+    const [row] = await tx`update plan set status = 'approved', approved_at = ${now()}, approved_by = ${clinicianId}
+      where id = ${id} returning ${tx.unsafe(columns)}`;
+    return { plan: Plan.parse(row) };
+  });
 }

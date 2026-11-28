@@ -42,6 +42,9 @@ describe.skipIf(!url)("clinician plan routes", () => {
     expect(await approve()).toEqual(approved);
     expect((await PATCH(request({ weeklyDose: 7 }), plan)).status).toBe(409);
     expect((await read()).plan).toEqual(approved);
+    await sql`insert into plan (id, member_id, status, weekly_dose, activity_types)
+      select 'new-draft', member_id, 'draft', weekly_dose, activity_types from plan where id = 'plan-sophie'`;
+    expect((await POST(request({ clinicianId: "claire" }), ctx("new-draft"))).status).toBe(409);
     expect((await GET(new Request("http://test"), ctx("someone-else"))).status).toBe(404);
   });
 });

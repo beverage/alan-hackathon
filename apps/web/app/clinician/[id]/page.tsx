@@ -40,7 +40,7 @@ function ClinicianPage() {
     <div className={styles.root}>
       <main className={styles.wrap}>
         {!sample && error && !v && <p className={styles.muted}>Can&apos;t reach the API: {error.message}</p>}
-        {v && <Body v={v} plan={pickPlan(approvedLocal, v.plan)} pending={pending} sample={sample} approveError={approveError} onApprove={approve} />}
+        {v && <Body v={v} plan={sample ? v.plan : pickPlan(approvedLocal, v.plan)} pending={pending} sample={sample} approveError={approveError} onApprove={approve} />}
       </main>
     </div>
   );

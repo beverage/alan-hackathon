@@ -2,7 +2,7 @@ import type { Plan } from "@base/shared";
 
 /** The plan to show: a plan the clinician just approved here wins over whatever the next poll returns. */
 export function pickPlan(approvedLocal: Plan | null, polled: Plan): Plan {
-  return approvedLocal ?? polled;
+  return approvedLocal?.id === polled.id && polled.status !== "approved" ? approvedLocal : polled;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
