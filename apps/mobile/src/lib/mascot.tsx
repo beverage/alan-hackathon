@@ -1,12 +1,13 @@
 // The mascot (companion.md, section 9): a round, fluffy creature in a corner of the app. It looks the way the member
 // probably feels (toy brief, "The looks"), has a dot when it has something to say, and opens the card on a tap. It never
-// pops up or changes on its own. Each look has a small, slow movement (mascot-motion.ts); `calm` stays still; a soft hop
-// while it has something to say; nothing moves with Reduce Motion on. Same props as <Toy> plus `mood`.
+// pops up or changes on its own. Each look moves as a whole (mascot-motion.ts): a hop, a tilt, a squash and a stretch
+// from its feet; `resting` also lets a few "z"s float up; a perky hop while it has something to say. With Reduce Motion
+// on, nothing moves. Same props as <Toy> plus `mood`, so swapping one for the other is one line.
 // Pictures are PNGs (no react-native-svg): `-small` is a simpler drawing for the corner, the other one for the card.
 // Owner: screens.
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Image, Pressable, View } from "react-native";
-import { MOOD_MOTION, SAY_HOP, type MascotMood, type MotionStep } from "./mascot-motion.ts";
+import { MOOD_MOTION, SAY_HOP, ZZZ, type MascotMood, type MotionStep, type Pose } from "./mascot-motion.ts";
 import { theme } from "./ui.tsx";
 
 export type { MascotMood };
@@ -64,40 +65,30 @@ export function Mascot({
   const pictures = MASCOT_PICTURES[mood];
   const dot = size * 0.28;
   const still = useReduceMotion();
-  const scale = useRef(new Animated.Value(1)).current;
-  const bob = useRef(new Animated.Value(0)).current;
-  const sway = useRef(new Animated.Value(0)).current;
-  const hop = useRef(new Animated.Value(0)).current;
+  const look = useMotion(still ? null : MOOD_MOTION[mood], size);
+  const hop = useMotion(still || !hasSomething || mood === "calm" ? null : SAY_HOP, size);
 
-  useEffect(() => {
-    scale.setValue(1);
-    bob.setValue(0);
-    sway.setValue(0);
-    const steps = MOOD_MOTION[mood];
-    if (still || !steps) return;
-    const loop = Animated.loop(Animated.sequence(steps.map((s) => toAnimation(s, { scale, bob, sway }, size))));
-    loop.start();
-    return () => loop.stop();
-  }, [mood, still, size, scale, bob, sway]);
-
-  useEffect(() => {
-    hop.setValue(0);
-    if (still || !hasSomething || mood === "calm") return;
-    const loop = Animated.loop(Animated.sequence(SAY_HOP.map((s) => toAnimation(s, { scale, bob: hop, sway }, size))));
-    loop.start();
-    return () => loop.stop();
-  }, [hasSomething, mood, still, size, scale, hop, sway]);
-
-  const rotate = sway.interpolate({ inputRange: [-10, 10], outputRange: ["-10deg", "10deg"] });
+  const rotate = Animated.add(look.tilt, hop.tilt).interpolate({ inputRange: [-45, 45], outputRange: ["-45deg", "45deg"] });
   const body = (
     <Animated.View
-      style={{ width: size, height: size, transform: [{ translateY: Animated.add(bob, hop) }, { rotate }, { scale }] }}
+      style={{
+        width: size,
+        height: size,
+        transformOrigin: "50% 100%",
+        transform: [
+          { translateY: Animated.add(look.bob, hop.bob) },
+          { rotate },
+          { scaleX: Animated.multiply(look.sx, hop.sx) },
+          { scaleY: Animated.multiply(look.sy, hop.sy) },
+        ],
+      }}
     >
       <Image
         source={size <= CORNER_MAX ? pictures.corner : pictures.card}
         style={{ width: size, height: size }}
         resizeMode="contain"
       />
+      {mood === "resting" && !still && <Zzz size={size} />}
       {hasSomething && (
         <View
           style={{
@@ -136,14 +127,88 @@ const EASE = {
   bounce: Easing.bounce,
 };
 
-function toAnimation(
-  step: MotionStep,
-  values: { scale: Animated.Value; bob: Animated.Value; sway: Animated.Value },
-  size: number,
-): Animated.CompositeAnimation {
+type MotionValues = { bob: Animated.Value; tilt: Animated.Value; sx: Animated.Value; sy: Animated.Value };
+
+/** Plays a loop of steps on four values (back at rest when it stops); `null` keeps them at rest. */
+function useMotion(steps: MotionStep[] | null, size: number): MotionValues {
+  const v = useRef<MotionValues>({
+    bob: new Animated.Value(0),
+    tilt: new Animated.Value(0),
+    sx: new Animated.Value(1),
+    sy: new Animated.Value(1),
+  }).current;
+  useEffect(() => {
+    const atRest = () => {
+      v.bob.setValue(0);
+      v.tilt.setValue(0);
+      v.sx.setValue(1);
+      v.sy.setValue(1);
+    };
+    atRest();
+    if (!steps) return;
+    const loop = Animated.loop(Animated.sequence(steps.map((step) => toAnimation(step, v, size))));
+    loop.start();
+    return () => {
+      loop.stop();
+      atRest();
+    };
+  }, [steps, size, v]);
+  return v;
+}
+
+function toAnimation(step: MotionStep, v: MotionValues, size: number): Animated.CompositeAnimation {
   if ("pause" in step) return Animated.delay(step.pause);
-  const toValue = step.prop === "bob" ? step.to * size : step.to;
-  return Animated.timing(values[step.prop], { toValue, duration: step.ms, easing: EASE[step.ease], useNativeDriver: true });
+  const timing = (value: Animated.Value, toValue: number) =>
+    Animated.timing(value, { toValue, duration: step.ms, easing: EASE[step.ease], useNativeDriver: true });
+  const to: Pose = step.to;
+  const parts: Animated.CompositeAnimation[] = [];
+  if (to.bob !== undefined) parts.push(timing(v.bob, to.bob * size));
+  if (to.tilt !== undefined) parts.push(timing(v.tilt, to.tilt));
+  if (to.sx !== undefined) parts.push(timing(v.sx, to.sx));
+  if (to.sy !== undefined) parts.push(timing(v.sy, to.sy));
+  return Animated.parallel(parts);
+}
+
+/** A few "z"s that float up over its head and fade, one after another (the resting look). */
+function Zzz({ size }: { size: number }) {
+  const rises = useRef(Array.from({ length: ZZZ.count }, () => new Animated.Value(0))).current;
+  useEffect(() => {
+    const loops = rises.map((rise, i) =>
+      Animated.sequence([
+        Animated.delay(i * ZZZ.staggerMs),
+        Animated.loop(
+          Animated.sequence([
+            Animated.timing(rise, { toValue: 1, duration: ZZZ.riseMs, easing: Easing.out(Easing.sin), useNativeDriver: true }),
+            Animated.delay(ZZZ.loopMs - ZZZ.riseMs),
+          ]),
+        ),
+      ]),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [rises]);
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", top: -size * 0.02, left: size * 0.6 }}>
+      {rises.map((rise, i) => (
+        <Animated.Text
+          key={i}
+          style={{
+            position: "absolute",
+            color: theme.color.primary,
+            fontWeight: "800",
+            fontSize: Math.max(9, size * (0.16 + 0.05 * i)),
+            opacity: rise.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 0.8, 0] }),
+            transform: [
+              { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.45] }) },
+              { translateX: rise.interpolate({ inputRange: [0, 1], outputRange: [0, size * 0.14] }) },
+            ],
+          }}
+        >
+          z
+        </Animated.Text>
+      ))}
+    </View>
+  );
 }
 
 function useReduceMotion(): boolean {
