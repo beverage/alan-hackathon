@@ -10,7 +10,7 @@ import { useSearchParams } from "next/navigation";
 import { ActionLog, createClient, type Moment, type ProjectorCurrent } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { renderSVG } from "uqr";
-import { dayTime, nextStep, plus, steps } from "@/demo-steps.ts";
+import { START_HINT, currentStep, dayTime, nextStep, plus, steps } from "@/demo-steps.ts";
 import { demoLog, demoSamples } from "./demo.ts";
 import { HEROES, remember, timeline, type Event } from "./stream.ts";
 import s from "./projector.module.css";
@@ -175,6 +175,7 @@ function Stage({ p, logs, cards, clock, onClock, onReset, sound }: StageProps) {
 
   // What the screen has shown stays (remember). In a ref, updated while rendering: remembering the same events twice
   // changes nothing, so a second render does no harm.
+  const step = clock ? currentStep(clock) : null;
   const seen = useRef<Event[]>([]);
   const events = (seen.current = remember(seen.current, timeline(p, logs, cards), clock));
 
@@ -231,6 +232,13 @@ function Stage({ p, logs, cards, clock, onClock, onReset, sound }: StageProps) {
               )}
             </div>
           </div>
+          {/* What to do on the phones before the next press, for the people on stage. */}
+          {clock && (
+            <div className={s.hint}>
+              <span className={s.hintStep}>{step ? `Step ${steps.indexOf(step) + 1} of ${steps.length} · ${step.title}` : "Before the first step"}</span>
+              {step ? step.hint : START_HINT}
+            </div>
+          )}
           <Controls clock={clock} onClock={onClock} onReset={onReset} sound={sound} />
           <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>
         </section>
