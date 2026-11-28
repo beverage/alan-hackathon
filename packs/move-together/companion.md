@@ -292,7 +292,7 @@ For each kind of action she says "just do it and tell me" (`auto`), "ask me firs
 
 From the team's conversation at 12:30: the companion needs the calendar, the health data, booking, and a memory it adds to and reads from. Everything marked *proposed* is not agreed yet.
 
-For ordinary member chat, Claude chooses the read tools it needs. The server executes the requested reads for the current member and returns privacy-filtered results for Claude to use in its reply. Private details are filled locally. Changes still require the relevant consent, mandate and care checks.
+For ordinary member chat, Claude receives the member’s full typed message or voice transcript, including any names or health details the member says. Claude chooses the read tools it needs. The server executes the requested reads for the current member and returns privacy-filtered results for Claude to use in its reply. Private details are filled locally. Changes still require the relevant consent, mandate and care checks.
 
 | Tool | What it gives | Today | Still to do | Owner |
 | --- | --- | --- | --- | --- |

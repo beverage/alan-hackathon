@@ -5,7 +5,7 @@ import type { SayResult } from "@base/shared";
 import { demoLabHistory, walkingRequest, walkingPreview } from "./walking-twin.ts";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
 import { readingResult, receiptResult, remainingGoal } from "./mo-chat-tools.ts";
-import { moChatSignals, runMoChat, type MoReadTool } from "./mo-chat.ts";
+import { runMoChat, type MoReadTool } from "./mo-chat.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
 import { moveBooking } from "./move-together-reschedule.ts";
@@ -151,14 +151,13 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
     }
     const confirmed = await groundedSpeech(sql, memberId, command, model, state, true);
     if (!confirmed || !provider || confirmed.help.length) return confirmed;
-    const receipt = await runMoChat(provider, ["receipt"], async tool => tool === "receipt" ? receiptResult(confirmed, words) : null);
+    const receipt = await runMoChat(provider, { message: text, receipt: true }, async tool => tool === "receipt" ? receiptResult(confirmed, words) : null);
     return receipt?.includes(confirmed.message) ? { ...confirmed, message: receipt } : confirmed;
   }
   if (provider) {
     const readTopics = new Set<MoReadTool>();
     const activities = sql ? await sql<Activity[]>`select id, label from activity_type` : [];
     const activity = namedActivity(words, activities) ?? activities.find(a => a.id === previous?.activity_id);
-    const signals = moChatSignals([words, previous?.topic, previous && "another idea", activity?.id].filter(Boolean).join(" "));
     const read = async (tool: MoReadTool) => {
       if (tool === "mental" || tool === "social" || tool === "physical") {
         readTopics.add(tool);
@@ -197,7 +196,7 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       }, false);
       return fact ? readingResult(fact.message) : null;
     };
-    const message = await runMoChat(provider, signals, read);
+    const message = await runMoChat(provider, { message: text, previousTopic: previous?.topic, previousActivity: previous?.activity_id ?? undefined }, read);
     if (message) {
       if (sql) {
         for (const topic of ["mental", "social", "physical", "sessions"] as const) {
@@ -508,11 +507,11 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
     await remember(sql, memberId, { kind: liked ? "loved_it" : "not_for_me", activity: activity.id }, at, ref);
     return result(say(liked ? "memoryLikesActivity" : "memoryNotActivity", { activity: activity.label }));
   }
-  // Give the model only the action vocabulary. Its suggestions can prompt a clarification, never dispatch an action.
+  // The fallback classifier can prompt a clarification, never dispatch an action.
   if (/^(?:(?:can|could|would) (?:i|you) )?(?:please )?(?:book|reserve)\b/.test(words)) return result(say("bookingClarifier"));
   const keywords = words.match(/\b(?:book|reserve|move|reschedule|cancel|release|pause|stop|week|booking|spot|session)\b/g);
   if (keepContext && keywords) {
-    const intent = await readIntent(model(), { text: keywords.join(" "), moment: null });
+    const intent = await readIntent(model(), { text, moment: null });
     if (intent.value.kind === "request") {
       switch (intent.value.request?.action) {
         case "stop": return result(say("speechQuiet"));
