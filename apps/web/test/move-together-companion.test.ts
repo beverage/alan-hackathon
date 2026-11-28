@@ -6,7 +6,10 @@ import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import { CurrentMoment, Moment, type DelegateAction, type MomentKind } from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
-import { addHours, isNight, moments, type CompanionMember, type HerAnswer } from "../src/server/move-together-companion.ts";
+import {
+  addHours, isNight, moments, type CompanionMember, type DueMoment, type HerAnswer,
+} from "../src/server/move-together-companion.ts";
+import type { Weights } from "../src/server/move-together-memory.ts";
 import fixture from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 const due = fixture.map((f) => Moment.parse(f.moment));
@@ -148,6 +151,43 @@ describe("moments(member, now): backing off, companion.md section 12", () => {
   });
 });
 
+describe("moments(member, now): memory's say over friend_going, companion.md section 13", () => {
+  // Thursday's card of the demo: Léa is going, at 10:00.
+  const thursday = { ...due.find((m) => m.kind === "friend_going")!, friendId: "lea" };
+  const t = thursday.at;
+  const w = (friend: Record<string, number>, hour: Record<string, number> = {}): Weights => ({ activity: {}, hour, friend });
+  const withMemory = (weights: Weights | null, m: DueMoment = thursday): CompanionMember =>
+    ({ id: "sophie", incognito: false, due: [m], answers: [], weights });
+
+  it("lets it through for a friend at 0 or above, and for no memory at all", () => {
+    expect(thursday.session?.start).toBe("10:00");
+    expect(moments(withMemory(w({ lea: 0 })), t)?.id).toBe(thursday.id);
+    expect(moments(withMemory(w({ lea: 0.4 })), t)?.id).toBe(thursday.id);
+    expect(moments(withMemory(null), t)?.id).toBe(thursday.id);
+  });
+
+  it("keeps it out for a friend below 0", () => {
+    expect(moments(withMemory(w({ lea: -0.1 })), t)).toBeNull();
+  });
+
+  it("keeps it out for an hour at -0.5 or lower, and not above", () => {
+    expect(moments(withMemory(w({}, { "10:00": -0.5 })), t)).toBeNull();
+    expect(moments(withMemory(w({}, { "10:00": -0.4 })), t)?.id).toBe(thursday.id);
+    expect(moments(withMemory(w({}, { "12:30": -1 })), t)?.id).toBe(thursday.id);
+  });
+
+  it("looks only at friend_going: the slow start with a friend she goes with less still comes", () => {
+    const slow = { ...due[0]!, friendId: "marc" };
+    expect(moments(withMemory(w({ marc: -0.6 }, { [slow.session!.start]: -1 }), slow), slow.at)?.kind).toBe("slow_start");
+  });
+
+  it("a card memory keeps out is not shown, so it neither spends the budget nor counts as ignored", () => {
+    const later = { ...thursday, id: "later", kind: "week_at_risk" as const, at: "2026-12-03T11:00:00", friendId: null };
+    const member: CompanionMember = { id: "sophie", incognito: false, due: [thursday, later], answers: [], weights: w({ lea: -0.2 }) };
+    expect(moments(member, "2026-12-03T11:00:00")?.id).toBe("later");
+  });
+});
+
 // The routes with a real Postgres (TEST_DATABASE_URL): incognito from her member row, her answers from the private store.
 const url = process.env.TEST_DATABASE_URL;
 const schema = `t_moment_${process.pid}`;
@@ -201,5 +241,15 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
     await answer("2026-12-02T12:40:00", { momentId: "mo-sophie-1", choice: "not_now" });
     expect(await admin`select choice from private_answer where moment_id = 'mo-sophie-1' order by at`)
       .toEqual([{ choice: "not_this_one" }, { choice: "not_now" }]);
+  });
+
+  it("keeps Thursday's friend_going out while she goes with Léa less, and lets it back once that line is gone", async () => {
+    expect((await get("2026-12-03T09:00:00")).moment?.kind).toBe("friend_going");
+    await admin`insert into private_memory (id, member_id, kind, key, text, weight, at)
+      values ('mem-test-lea', 'sophie', 'friend', 'lea', '', -0.3, '2026-12-02T18:00:00')`;
+    expect((await get("2026-12-03T09:00:00")).moment).toBeNull();
+    expect((await get("2026-12-02T17:00:00")).moment).toBeNull(); // Wednesday is still quiet after "not this one"
+    await admin`delete from private_memory where id = 'mem-test-lea'`;
+    expect((await get("2026-12-03T09:00:00")).moment?.kind).toBe("friend_going");
   });
 });

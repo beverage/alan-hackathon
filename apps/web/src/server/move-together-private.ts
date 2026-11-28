@@ -93,7 +93,7 @@ export async function standingHandled(sql: Sql, memberId: string): Promise<Set<s
 
 type MomentRow = {
   id: string; member_id: string; kind: Moment["kind"]; at: string; text: string; action: Moment["action"];
-  choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null;
+  choices: Moment["choices"]; feeling: boolean; words: boolean; friend: string | null; friend_id: string | null;
   s_id: string | null; s_name: string | null; s_activity: string | null; s_date: string | null; s_start: string | null;
   r_id: string | null; r_name: string | null; r_activity: string | null; r_date: string | null; r_start: string | null; r_friend: string | null;
   answered: boolean;
@@ -109,11 +109,14 @@ const toMoment = (r: MomentRow): Moment => ({
   choices: r.choices, feeling: r.feeling, words: r.words,
 });
 
-/** Her moments up to `now`, each with whether she has answered it by `now`. A moment is whole: its session and the one
- *  a yes gives up, read from the sessions, so the card shows what the session is now. */
-async function momentRows(sql: Sql, memberId: string, now: string, momentId?: string): Promise<(Moment & { answered: boolean })[]> {
+/** Her moments up to `now`, each with whether she has answered it by `now`, and the id of the friend it names (for
+ *  memory: moments() checks the friend's weight; never sent out, Moment.parse drops it). A moment is whole: its session
+ *  and the one a yes gives up, read from the sessions, so the card shows what the session is now. */
+async function momentRows(
+  sql: Sql, memberId: string, now: string, momentId?: string,
+): Promise<(Moment & { answered: boolean; friendId: string | null })[]> {
   const rows = await sql<MomentRow[]>`
-    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend,
+    select m.id, m.member_id, m.kind, m.at, m.text, m.action, m.choices, m.feeling, m.words, f.name as friend, m.friend_id,
       s.id as s_id, s.name as s_name, st.label as s_activity, s.date as s_date, s.start as s_start,
       r.id as r_id, r.name as r_name, rt.label as r_activity, r.date as r_date, r.start as r_start, rf.name as r_friend,
       exists (select 1 from private_answer a where a.moment_id = m.id and a.member_id = m.member_id and a.at <= ${now}) as answered
@@ -124,7 +127,7 @@ async function momentRows(sql: Sql, memberId: string, now: string, momentId?: st
     left join app_user rf on rf.id = m.replaces_friend_id
     where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
-  return rows.map((r) => ({ ...toMoment(r), answered: r.answered }));
+  return rows.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id }));
 }
 
 /** Her moments that have come by `now`, answered or not: moments() picks the latest, and the route shows it only while

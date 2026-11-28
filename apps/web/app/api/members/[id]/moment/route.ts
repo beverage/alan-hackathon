@@ -1,6 +1,7 @@
 // Her current moment: moments(member, now) in plain code (companion.md, sections 4 and 12) — owner: ai.
 // At most one moment, none at night, none in incognito, one unprompted a day, none once she has answered it, and
-// backing off after her answers ("not this one", "not now", not feeling well, two ignored proposals).
+// backing off after her answers ("not this one", "not now", not feeling well, two ignored proposals), and memory's
+// say over `friend_going` (section 13: recall()'s weights at now()).
 // Stepping the demo clock is what makes the companion speak.
 // Her moments come from the private store (scripted in the seed for the demo, section 8), and her answers up to now()
 // decide what still shows; an older card never comes back in its place. The level is plain code over her stored
@@ -10,7 +11,7 @@ import { db, isConfigured } from "@base/db";
 import { CareLevel, CurrentMoment, Moment } from "@base/shared";
 import { ok } from "@/server/http.ts";
 import { moments, readIncognito } from "@/server/move-together-companion.ts";
-import { dueMoments, herAnswers, latestCare } from "@/server/move-together-private.ts";
+import { dueMoments, herAnswers, latestCare, recall } from "@/server/move-together-private.ts";
 import fixtures from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     return ok(CurrentMoment, { now: t, level, moment });
   }
   const sql = db();
-  const [due, answers, incognito] = await Promise.all([dueMoments(sql, id, t), herAnswers(sql, id, t), readIncognito(sql, id)]);
-  const pick = moments({ id, incognito, due, answers }, t);
+  const [due, answers, incognito, memory] = await Promise.all([
+    dueMoments(sql, id, t), herAnswers(sql, id, t), readIncognito(sql, id), recall(sql, id, t),
+  ]);
+  const pick = moments({ id, incognito, due, answers, weights: memory.weights }, t);
   return ok(CurrentMoment, { now: t, level: await latestCare(sql, id, t), moment: pick ? Moment.parse(pick) : null });
 }
