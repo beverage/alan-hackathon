@@ -24,7 +24,7 @@ async function optionsToday(sql: Sql, memberId: string, at: string): Promise<str
 }
 
 /** Render one member-chosen action at read time so editing or removing it applies to an already delivered agenda. */
-export async function wellbeingStep(sql: Sql, memberId: string, at: string): Promise<string | null> {
+async function wellbeingStep(sql: Sql, memberId: string, at: string): Promise<string | null> {
   const goals = await wellbeingGoals(sql, memberId, at);
   if (!goals.length || goals.some(g => g.doneToday)) return null;
   const open = goals.filter(g => g.completed < g.target);
