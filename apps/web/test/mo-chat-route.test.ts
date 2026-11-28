@@ -203,3 +203,25 @@ it("keeps a relevant older exchange and the latest turns within a long-history p
   expect(compact[0]).toEqual(turns[0]);
   expect(compact.at(-1)).toEqual(turns.at(-1));
 });
+
+it("sends the entire transcript past the old character cap and compacts only on provider overflow", async () => {
+  const {runMoChat} = await import("../src/server/mo-chat.ts");
+  const history = Array.from({length: 200}, (_, i) => ({
+    question: i === 1 ? "My favourite class is called lantern." : "ordinary ".repeat(80),
+    reply: "We can look at your schedule. " + i,
+  }));
+  const inputs: {history: typeof history; omittedOlderTurns: number; olderSummary?: unknown[]}[] = [];
+  const model: Provider = {name: "test", async generate(req) {
+    inputs.push(JSON.parse(req.prompt));
+    if (req.task === "mo.chat.plan") return '{"tools":[]}';
+    if (inputs.length === 2) throw Error("400 prompt is too long: input exceeds maximum");
+    return '{"reply":"Lantern."}';
+  }};
+  expect(await runMoChat(model, {message:"What did I call lantern?", history}, async () => null)).toBe("Lantern.");
+  expect(inputs[0]!.history).toEqual(history);
+  expect(inputs[1]!.history).toEqual(history);
+  expect(inputs[2]!.omittedOlderTurns).toBeGreaterThan(0);
+  expect(inputs[2]!.history).toContainEqual(history[1]);
+  expect(inputs[2]!.history.at(-1)).toEqual(history.at(-1));
+  expect(inputs[2]!.olderSummary?.length).toBeGreaterThan(0);
+});
