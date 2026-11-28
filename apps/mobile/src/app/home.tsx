@@ -9,6 +9,7 @@ import { api } from "../lib/api.ts";
 import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Pager, usePager } from "../lib/pager.tsx";
+import { WeeklyGoalTrail } from "../lib/weekly-goal-trail.tsx";
 import { Mascot } from "../lib/mascot.tsx";
 import Companion from "./companion.tsx";
 import Feed from "./feed.tsx";
@@ -222,6 +223,9 @@ function GeneralSuggestions({ memberId, onBook }: { memberId: string; onBook: (s
 function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; memberId: string; onBook: (sessionId: string) => void }) {
   if (!plan) return <GeneralSuggestions memberId={memberId} onBook={onBook} />;
   const { doneThisWeek: done, weeklyDose: dose } = plan;
+  if (plan.status === "approved" && plan.personalised && dose > 0) {
+    return <WeeklyGoalTrail dose={dose} done={done} choose={() => router.push("/sessions")} />;
+  }
   const footer =
     plan.status !== "approved"
       ? "Waiting for approval"
