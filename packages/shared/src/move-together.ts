@@ -310,7 +310,11 @@ export type CreateCheckIn = z.infer<typeof CreateCheckIn>;
 export const CreatePause = z.object({ memberId: Id, week: Day });
 export type CreatePause = z.infer<typeof CreatePause>;
 
-export const CreateFriendship = z.object({ a: Id, b: Id });
+/** By member id, or by the 6 digits she reads off her friend's profile (spec 3, check 7). */
+export const CreateFriendship = z.union([
+  z.object({ a: Id, b: Id }),
+  z.object({ a: Id, code: z.string().regex(/^\d{6}$/) }),
+]);
 export type CreateFriendship = z.infer<typeof CreateFriendship>;
 
 export const UpdateSharing = z.object({

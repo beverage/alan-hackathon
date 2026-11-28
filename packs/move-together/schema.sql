@@ -35,6 +35,8 @@ create table if not exists friendship (
   primary key (a, b),
   check (a < b) -- one row per pair, in id order
 );
+-- A pair added in the app is 'app', so the demo reset removes it. Default 'history': rows from before this column are seeded.
+alter table friendship add column if not exists source text not null default 'history' check (source in ('app', 'history'));
 
 create table if not exists activity_type (
   id text primary key,
