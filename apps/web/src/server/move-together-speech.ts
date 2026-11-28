@@ -4,7 +4,7 @@ import type { Sql } from "@base/db";
 import type { SayResult } from "@base/shared";
 import { demoLabHistory, walkingRequest, walkingPreview } from "./walking-twin.ts";
 import { topicsIn, wearableAnswer } from "./companion-context.ts";
-import { everydayIdea, readingResult, receiptResult } from "./mo-chat-tools.ts";
+import { everydayIdea, readingResult, receiptResult, remainingGoal } from "./mo-chat-tools.ts";
 import { moChatSignals, runMoChat, type MoReadTool } from "./mo-chat.ts";
 import { readIntent } from "./move-together-ai.ts";
 import { act, actPauseWeek, refuse } from "./move-together-act.ts";
@@ -131,6 +131,8 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       readTopics.add(tool);
       if (tool === "mental" && previous?.topic === "mental") return say("mentalAlternative");
       if (tool === "social" && previous?.topic === "social") return say("socialAlternative");
+      if (tool === "goals" && sql && /\b(?:how many (?:more|left)|remaining|left to|still need)\b/.test(words)
+          && !/\b(?:mental|social|wellbeing)\b/.test(words)) return remainingGoal(sql, memberId, at);
       const idea = everydayIdea(tool, words);
       if (idea) return idea;
       // Questions are constructed entirely from fixed read-only prefixes and parsed filters.
