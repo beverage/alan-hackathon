@@ -55,6 +55,8 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] 5. A deleted line stays deleted and reads as 0 (`move-together-memory.test.ts`)
 - [x] 6. `clashes()` and `isFree()` are tested, and the import test covers `private_busy` (`move-together-busy.test.ts`, `move-together.test.ts`)
 
+Members can ask “Help me move more”, “Help me unwind”, or “Help me connect with someone” for an optional next step. Asking for guidance creates no booking, invitation or goal.
+
 **The other sections**
 
 - [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`

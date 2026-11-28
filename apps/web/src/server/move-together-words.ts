@@ -108,6 +108,9 @@ export const say = sentences({
   logInvited: "I invited {friend} to {activity}.",
   inviteUnavailable: "I couldn’t send a new invitation.",
   inviteChooseBooking: "Which of your upcoming bookings do you mean? Include the activity, date and time.",
+  wellbeingHelp: "What would you like help with today? Say “Help me move more”, “Help me take a quiet break”, or “Help me connect with someone”.",
+  mentalStep: "If a break sounds good, set your phone down for one minute and notice one thing around you. You can stop there. To make it a goal, try “Set my mental goal to take a quiet break 2 days a week”.",
+  socialStep: "Think of someone you’d like to hear from. You could send a short “I was thinking of you. How’s your week?” If a shared activity sounds better, ask “When could I go with a friend?”",
   speechClarify: "You can ask when a session is, tell me a preference, or say “Book Pilates on Friday at 17:00”.",
   // Her own wearable numbers, only to her, never interpreted (companion-context.ts).
   wearableLast7: "{topic}: {value} on average over your last 7 days.",
