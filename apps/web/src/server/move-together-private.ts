@@ -82,7 +82,7 @@ export async function standingMandates(sql: Sql): Promise<({ memberId: string } 
   const rows = await sql<{ member_id: string; pattern_id: string; friend_id: string | null }[]>`
     select member_id, standing_pattern_id as pattern_id, standing_friend_id as friend_id from private_mandate
     where action = 'book' and level = 'auto' and standing_pattern_id is not null`;
-  return rows.map((r) => ({ memberId: r.member_id, patternId: r.pattern_id, friendId: r.friend_id, weeklyDose: r.weekly_dose }));
+  return rows.map((r) => ({ memberId: r.member_id, patternId: r.pattern_id, friendId: r.friend_id }));
 }
 
 /** Sessions the standing booking has already handled for her, whatever came of it: done, refused or undone. So a step
