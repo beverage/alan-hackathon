@@ -132,7 +132,7 @@ create table if not exists pair_streak (
   check (a < b)
 );
 
--- A friend sees "paused" and nothing else. No reason here: if she gives one, it is in private_answer.
+-- A friend sees "paused" and nothing else. No reason here: if she gives one, it is in private_pause_reason.
 create table if not exists pause (
   member_id text not null references member(id) on delete cascade,
   week text not null, -- the Monday
@@ -236,6 +236,17 @@ alter table private_moment add column if not exists feeling boolean not null def
 alter table private_moment add column if not exists words boolean not null default false;
 alter table private_moment add column if not exists status text not null default 'open'
   check (status in ('open', 'accepted', 'declined', 'later', 'ignored', 'expired'));
+
+-- Why she paused a week, if she said (spec 4). One row per paused week; no row is "No reason". Apart from
+-- private_answer so it never moves her level of care.
+create table if not exists private_pause_reason (
+  member_id text not null references member(id) on delete cascade,
+  week text not null, -- the Monday, as in pause
+  reason text not null check (reason in ('pain', 'unwell', 'away', 'busy', 'alone', 'club_closed', 'full', 'no_time', 'weather')),
+  at text not null,
+  source text not null default 'app' check (source in ('app', 'history')),
+  primary key (member_id, week)
+);
 
 -- What she lets the companion do (companion.md, section 12). A row overrides the default level of an action.
 create table if not exists private_mandate (
