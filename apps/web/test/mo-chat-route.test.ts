@@ -109,6 +109,17 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     recording(req => req.task === "mo.chat.plan" ? { tools: ["bookings"] } : { reply: "{F1}" });
     expect((await ask("Tell me about the booking I have.")).message).toContain("Swimming");
   });
+  it("looks up a named friend's shared booking and respects incognito", async () => {
+    recording(req => req.task === "mo.chat.plan" ? { tools: ["friend_bookings"], friendName: "Léa" } : { reply: "{F1}" });
+    await sql`insert into booking (id, member_id, session_id, created_at)
+      values ('shared-pilates','lea','c08-s3@2026-12-04','2026-12-02T09:15:00')`;
+    const question = "Which Pilates session is Léa going to on Friday?";
+    expect((await ask(question)).message).toMatch(/17:00.*Pilates.*Léa/s);
+    await sql`update member set incognito = true where id = 'lea'`;
+    expect((await ask(question)).message).toContain("couldn’t find a matching booking shared");
+    await sql`update member set incognito = false where id = 'lea'`;
+  });
+
   it("returns local capabilities when the model fails; unapproved output cannot add a booking", async () => {
     recording(() => { throw Error("fake unavailable provider"); });
     const fallback = await ask("What can you do?");

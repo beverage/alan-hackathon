@@ -23,6 +23,8 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     { ask: "Tell me about the booking I have.", expect: /12:30/ },
     { ask: "How am I doing on my weekly activity goal?", expect: /target|check.in|weekly goal/i },
     { ask: "I wanted to book for swimming.", expect: /Book Swimming on [0-9-]+ at [0-9:]+/i },
+    { ask: "Which activities have I checked in to this week?", expect: /Pilates/i },
+    { ask: "Which Pilates session is Léa going to on Friday?", expect: /17:00.*Pilates.*Léa/s },
     { ask: "When is my next session?", expect: /12:30/ },
     { ask: "My mornings are hectic and I'd love to feel less scattered. Any ideas?", expect: /morning|night before|tonight|routine|scattered/i },
     { ask: "Would a short walk with a neighbour be a good way to ease into my week?", expect: /walk|stroll/i },
@@ -38,6 +40,8 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     await sql`delete from booking where member_id = 'sophie'`;
     await sql`insert into booking (id, member_id, session_id, created_at)
       values ('mo-eval-booking', 'sophie', 'c08-s2@2026-12-02', '2026-12-01T09:00:00')`;
+    await sql`insert into check_in (id, member_id, session_id, at, method)
+      values ('mo-eval-checkin', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T12:23:00', 'code')`;
     await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-02T12:24:00", "mo-eval-preference");
     let swimmingCommand: string | undefined;
     for (const scenario of scenarios) {
