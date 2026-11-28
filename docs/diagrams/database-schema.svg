@@ -586,54 +586,59 @@
 <!-- invitation -->
 <g id="node10" class="node">
 <title>invitation</title>
-<polygon fill="none" stroke="#536170" points="1628,-1656 1628,-1878.8 1970,-1878.8 1970,-1656 1628,-1656"/>
-<polygon fill="#086b96" stroke="none" points="1629,-1840.6 1629,-1877.8 1969,-1877.8 1969,-1840.6 1629,-1840.6"/>
-<text xml:space="preserve" text-anchor="start" x="1763.45" y="-1855.4" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="16.00" fill="white">invitation</text>
-<polygon fill="#292f37" stroke="none" points="1629,-1820.2 1629,-1840.6 1969,-1840.6 1969,-1820.2 1629,-1820.2"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1826.4" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">PK</text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1825.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">id</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1826" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1826.8" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#232930" stroke="none" points="1629,-1799.8 1629,-1820.2 1969,-1820.2 1969,-1799.8 1629,-1799.8"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1806" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">FK</text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1805.2" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">for_member</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1805.6" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1806.4" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#292f37" stroke="none" points="1629,-1779.4 1629,-1799.8 1969,-1799.8 1969,-1779.4 1629,-1779.4"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1785.6" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">FK</text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1784.8" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">about_member</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1785.2" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1786" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#232930" stroke="none" points="1629,-1759 1629,-1779.4 1969,-1779.4 1969,-1759 1629,-1759"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1765.2" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">FK</text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1764.4" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">session_id</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1764.8" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1765.6" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#292f37" stroke="none" points="1629,-1738.6 1629,-1759 1969,-1759 1969,-1738.6 1629,-1738.6"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1744.8" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1744" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">state</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1744.4" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1745.2" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#232930" stroke="none" points="1629,-1718.2 1629,-1738.6 1969,-1738.6 1969,-1718.2 1629,-1718.2"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1724.4" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1723.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">text</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1724" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1724.8" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#292f37" stroke="none" points="1629,-1697.8 1629,-1718.2 1969,-1718.2 1969,-1697.8 1629,-1697.8"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1704" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1703.2" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">at</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1703.6" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1704.4" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#232930" stroke="none" points="1629,-1677.4 1629,-1697.8 1969,-1697.8 1969,-1677.4 1629,-1677.4"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1683.6" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1682.8" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">source</text>
-<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1683.2" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1684" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
-<polygon fill="#292f37" stroke="none" points="1629,-1657 1629,-1677.4 1969,-1677.4 1969,-1657 1629,-1657"/>
-<text xml:space="preserve" text-anchor="start" x="1632" y="-1663.2" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
-<text xml:space="preserve" text-anchor="start" x="1684" y="-1662.4" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">member_requested</text>
-<text xml:space="preserve" text-anchor="start" x="1890.85" y="-1662.8" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">boolean</text>
-<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1663.6" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="none" stroke="#536170" points="1628,-1634.8 1628,-1878 1970,-1878 1970,-1634.8 1628,-1634.8"/>
+<polygon fill="#086b96" stroke="none" points="1629,-1839.8 1629,-1877 1969,-1877 1969,-1839.8 1629,-1839.8"/>
+<text xml:space="preserve" text-anchor="start" x="1763.45" y="-1854.6" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="16.00" fill="white">invitation</text>
+<polygon fill="#292f37" stroke="none" points="1629,-1819.4 1629,-1839.8 1969,-1839.8 1969,-1819.4 1629,-1819.4"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1825.6" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">PK</text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1824.8" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">id</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1825.2" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1826" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#232930" stroke="none" points="1629,-1799 1629,-1819.4 1969,-1819.4 1969,-1799 1629,-1799"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1805.2" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">FK</text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1804.4" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">for_member</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1804.8" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1805.6" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#292f37" stroke="none" points="1629,-1778.6 1629,-1799 1969,-1799 1969,-1778.6 1629,-1778.6"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1784.8" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">FK</text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1784" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">about_member</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1784.4" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1785.2" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#232930" stroke="none" points="1629,-1758.2 1629,-1778.6 1969,-1778.6 1969,-1758.2 1629,-1758.2"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1764.4" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684">FK</text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1763.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">session_id</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1764" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1764.8" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#292f37" stroke="none" points="1629,-1737.8 1629,-1758.2 1969,-1758.2 1969,-1737.8 1629,-1737.8"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1744" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1743.2" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">state</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1743.6" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1744.4" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#232930" stroke="none" points="1629,-1717.4 1629,-1737.8 1969,-1737.8 1969,-1717.4 1629,-1717.4"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1723.6" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1722.8" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">text</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1723.2" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1724" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#292f37" stroke="none" points="1629,-1697 1629,-1717.4 1969,-1717.4 1969,-1697 1629,-1697"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1703.2" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1702.4" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">at</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1702.8" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1703.6" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#232930" stroke="none" points="1629,-1676.6 1629,-1697 1969,-1697 1969,-1676.6 1629,-1676.6"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1682.8" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1682" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">source</text>
+<text xml:space="preserve" text-anchor="start" x="1912.27" y="-1682.4" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">text</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1683.2" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#292f37" stroke="none" points="1629,-1656.2 1629,-1676.6 1969,-1676.6 1969,-1656.2 1629,-1656.2"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1662.4" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1661.6" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">member_requested</text>
+<text xml:space="preserve" text-anchor="start" x="1890.85" y="-1662" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">boolean</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1662.8" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
+<polygon fill="#232930" stroke="none" points="1629,-1635.8 1629,-1656.2 1969,-1656.2 1969,-1635.8 1629,-1635.8"/>
+<text xml:space="preserve" text-anchor="start" x="1632" y="-1642" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#ffd684"> </text>
+<text xml:space="preserve" text-anchor="start" x="1684" y="-1641.2" font-family="Helvetica,sans-Serif" font-size="12.00" fill="#eef3fa">requires_booking</text>
+<text xml:space="preserve" text-anchor="start" x="1890.85" y="-1641.6" font-family="Helvetica,sans-Serif" font-size="11.00" fill="#b8c7d9">boolean</text>
+<text xml:space="preserve" text-anchor="start" x="1944.5" y="-1642.4" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#a7bdd1">NN</text>
 </g>
 <!-- ledger_entry -->
 <g id="node11" class="node">
@@ -720,14 +725,14 @@
 <!-- member&#45;&gt;invitation -->
 <g id="edge9" class="edge">
 <title>member:e&#45;&gt;invitation:w</title>
-<path fill="none" stroke="#9cb9ce" stroke-width="1.25" d="M1156,-1878C1337.4,-1878 1395.99,-1918.2 1563,-1847.4 1595.67,-1833.55 1590.56,-1796.42 1619.4,-1790.42"/>
-<polygon fill="#9cb9ce" stroke="#9cb9ce" stroke-width="1.25" points="1626.48,-1789.75 1619.63,-1793.66 1624.43,-1790.07 1619.33,-1790.56 1619.32,-1790.43 1619.3,-1790.31 1624.4,-1789.82 1619.01,-1787.21 1626.48,-1789.75"/>
+<path fill="none" stroke="#9cb9ce" stroke-width="1.25" d="M1156,-1878C1337.4,-1878 1396.23,-1918.77 1563,-1847.4 1595.83,-1833.35 1590.38,-1795.72 1619.36,-1789.63"/>
+<polygon fill="#9cb9ce" stroke="#9cb9ce" stroke-width="1.25" points="1626.48,-1788.95 1619.63,-1792.86 1624.43,-1789.27 1619.33,-1789.76 1619.32,-1789.64 1619.31,-1789.51 1624.4,-1789.02 1619.01,-1786.41 1626.48,-1788.95"/>
 </g>
 <!-- member&#45;&gt;invitation -->
 <g id="edge10" class="edge">
 <title>member:e&#45;&gt;invitation:w</title>
-<path fill="none" stroke="#9cb9ce" stroke-width="1.25" d="M1156,-1878C1323.23,-1878 1092.95,-1614.95 1221,-1507.4 1279.2,-1458.52 1503.89,-1459.64 1563,-1507.4 1667.7,-1591.99 1498.03,-1800.77 1619.57,-1809.7"/>
-<polygon fill="#9cb9ce" stroke="#9cb9ce" stroke-width="1.25" points="1626.48,-1809.95 1619.17,-1812.93 1624.4,-1810 1619.28,-1809.82 1619.28,-1809.69 1619.29,-1809.57 1624.41,-1809.75 1619.4,-1806.46 1626.48,-1809.95"/>
+<path fill="none" stroke="#9cb9ce" stroke-width="1.25" d="M1156,-1878C1323.23,-1878 1092.95,-1614.95 1221,-1507.4 1279.2,-1458.52 1503.87,-1459.65 1563,-1507.4 1667.45,-1591.75 1498.35,-1800 1619.59,-1808.9"/>
+<polygon fill="#9cb9ce" stroke="#9cb9ce" stroke-width="1.25" points="1626.48,-1809.15 1619.17,-1812.13 1624.4,-1809.2 1619.28,-1809.02 1619.28,-1808.89 1619.29,-1808.77 1624.41,-1808.95 1619.4,-1805.66 1626.48,-1809.15"/>
 </g>
 <!-- member&#45;&gt;ledger_entry -->
 <g id="edge12" class="edge">
@@ -1551,8 +1556,8 @@
 <!-- session_instance&#45;&gt;invitation -->
 <g id="edge11" class="edge">
 <title>session_instance:e&#45;&gt;invitation:w</title>
-<path fill="none" stroke="#9cb9ce" stroke-width="1.25" d="M1563,-3399C1741.4,-3399 1455.95,-1819.73 1619.85,-1770.38"/>
-<polygon fill="#9cb9ce" stroke="#9cb9ce" stroke-width="1.25" points="1626.49,-1769.42 1619.83,-1773.66 1624.46,-1769.84 1619.39,-1770.58 1619.37,-1770.45 1619.35,-1770.33 1624.42,-1769.59 1618.9,-1767.25 1626.49,-1769.42"/>
+<path fill="none" stroke="#9cb9ce" stroke-width="1.25" d="M1563,-3399C1741.49,-3399 1455.86,-1818.96 1619.85,-1769.58"/>
+<polygon fill="#9cb9ce" stroke="#9cb9ce" stroke-width="1.25" points="1626.49,-1768.62 1619.83,-1772.86 1624.46,-1769.04 1619.39,-1769.78 1619.37,-1769.65 1619.35,-1769.53 1624.42,-1768.79 1618.9,-1766.45 1626.49,-1768.62"/>
 </g>
 <!-- session_instance&#45;&gt;ledger_entry -->
 <g id="edge13" class="edge">
