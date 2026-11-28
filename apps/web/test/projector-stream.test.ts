@@ -1,49 +1,71 @@
-// The demo screen's stream: newest first, "together" above the check-in that made it, refusals marked.
+// The demo screen's timeline: oldest first, ties left to right by lane, "together" on one row after its check-ins,
+// and what the screen has shown stays until the clock goes back past it.
 import { describe, expect, it } from "vitest";
 import { ActionLog, Moment } from "@base/shared";
-import { only, stream } from "../app/projector/stream.ts";
+import { remember, timeline } from "../app/projector/stream.ts";
 import { demoSamples } from "../app/projector/demo.ts";
 import { dayTime, nextStep, steps } from "../src/demo-steps.ts";
 import actions from "../../../packs/move-together/fixtures/actions.json" with { type: "json" };
 import moments from "../../../packs/move-together/fixtures/moments.json" with { type: "json" };
 
 const log = ActionLog.parse(actions);
+// Sophie's first two cards of the demo, at 12:25 and 13:45 on the Wednesday.
+const [first, second] = moments.map((m) => Moment.parse(m.moment)) as [Moment, Moment];
 
-describe("demo stream", () => {
-  it("merges the log and the check-ins, newest first, capped", () => {
-    const rows = stream(demoSamples.here, log, 50);
-    expect(rows).toHaveLength(log.items.length + 2);
-    expect(rows.map((r) => r.at)).toEqual([...rows.map((r) => r.at)].sort().reverse());
-    expect(stream(demoSamples.here, log, 3)).toHaveLength(3);
+describe("demo timeline", () => {
+  it("puts every hero's events in one order, oldest first", () => {
+    const all = timeline(demoSamples.here, [log, undefined, undefined]);
+    expect(all).toHaveLength(log.items.length + 2);
+    expect(all.map((e) => e.at)).toEqual([...all.map((e) => e.at)].sort());
   });
 
-  it("puts together above the last check-in", () => {
-    const rows = stream(demoSamples.together, undefined);
-    expect(rows[0]).toMatchObject({ kind: "together", text: "Marc and Léa showed up together · week 4 · +30 Berries" });
-    expect(rows[1]).toMatchObject({ kind: "checkin", text: "Léa checked in" });
+  it("puts the open card in its hero's lane, above what she did at the same time", () => {
+    const yes = { ...log, items: [{ ...log.items[0]!, at: first.at }] };
+    expect(timeline(undefined, [yes], [first]).map((e) => [e.kind, e.lanes])).toEqual([["moment", [0]], ["companion", [0]]]);
+    expect(timeline(undefined, [], [null, undefined])).toEqual([]);
   });
 
-  it("marks a refusal and copes with nothing loaded", () => {
+  it("reads left to right at the same minute, and together comes after its check-ins on one row", () => {
+    const p = { ...demoSamples.together, checkedIn: [{ name: "Léa", at: "2026-12-02T12:26:00" }, { name: "Marc", at: "2026-12-02T12:26:00" }] };
+    const rows = timeline(p, []);
+    expect(rows.map((e) => [e.text, e.lanes])).toEqual([
+      ["Marc checked in", [1]],
+      ["Léa checked in", [2]],
+      ["Marc and Léa showed up together · week 4 · +30 Berries", [1, 2]],
+    ]);
+  });
+
+  it("marks a refusal, drops people without a lane, and copes with nothing loaded", () => {
     const refused = { ...log, items: [{ ...log.items[0]!, outcome: "refused" as const }] };
-    expect(stream(undefined, refused)[0]!.text).toBe(`Refused: ${log.items[0]!.text}`);
-    expect(stream(undefined, undefined)).toEqual([]);
-  });
-
-  it("shows the card open on the phone in time order, above a row of the same time, and none without one", () => {
-    const card = Moment.parse(moments[0]!.moment); // Sophie's 12:25 card; Marc is in at 12:24, Léa at 12:26
-    expect(stream(demoSamples.here, undefined, 8, card).map((r) => r.kind)).toEqual(["checkin", "moment", "checkin"]);
-    const sameTime = { ...log, items: [{ ...log.items[0]!, at: card.at }] };
-    expect(stream(undefined, sameTime, 8, card)[0]).toEqual({ at: card.at, text: card.text, kind: "moment" });
-    expect(stream(undefined, undefined, 8, null)).toEqual([]);
+    expect(timeline(undefined, [refused])[0]!.text).toBe(`Refused: ${log.items[0]!.text}`);
+    expect(timeline({ ...demoSamples.empty, checkedIn: [{ name: "Tom", at: "2026-12-02T12:00:00" }] }, [])).toEqual([]);
+    expect(timeline(undefined, [])).toEqual([]);
   });
 });
 
-describe("one lane per hero", () => {
-  it("keeps only that person's check-in, and together only if they were in it", () => {
-    const lea = stream(only(demoSamples.together, "Léa"), undefined);
-    expect(lea.map((r) => r.text)).toEqual(["Marc and Léa showed up together · week 4 · +30 Berries", "Léa checked in"]);
-    expect(stream(only(demoSamples.together, "Sophie"), undefined)).toEqual([]);
-    expect(only(undefined, "Léa")).toBeUndefined();
+describe("what the demo screen remembers", () => {
+  const kinds = (events: { kind: string }[]) => events.map((e) => e.kind);
+  // Step 1: Marc is in at 12:24, her first card comes at 12:25, Léa is in at 12:26.
+  const step1 = remember([], timeline(demoSamples.here, [], [first]), "2026-12-02T12:30:00");
+  // Step 2: the session is over, so its check-ins are gone from the route; she said yes at 12:25, and the next card came.
+  const yes = { ...log, items: [{ ...log.items[0]!, at: first.at }] };
+  const step2 = remember(step1, timeline(demoSamples.empty, [yes], [second]), second.at);
+
+  it("keeps a card and a check-in once shown, with her answer under the card it answers", () => {
+    expect(kinds(step1)).toEqual(["checkin", "moment", "checkin"]);
+    expect(kinds(step2)).toEqual(["checkin", "moment", "companion", "checkin", "moment"]);
+    expect(step2.filter((e) => e.kind === "moment").map((e) => e.text)).toEqual([first.text, second.text]);
+    expect(remember(step2, timeline(demoSamples.empty, [yes], [second]), second.at)).toEqual(step2); // the same poll again
+  });
+
+  it("takes the log fresh, so an undone or reset line goes", () => {
+    expect(kinds(remember(step2, timeline(demoSamples.empty, [], [second]), second.at))).toEqual(["checkin", "moment", "checkin", "moment"]);
+  });
+
+  it("forgets what the clock goes back past, and shows nothing until the clock is known", () => {
+    expect(remember(step2, [], first.at).map((e) => e.text)).toEqual(["Marc checked in", first.text]);
+    expect(remember(step2, [], "2026-11-28T09:00:00")).toEqual([]);
+    expect(remember(step1, timeline(demoSamples.here, [], [first]), undefined)).toEqual([]);
   });
 });
 
