@@ -394,7 +394,7 @@ export const stricter = (a: CareLevel, b: CareLevel): CareLevel => (STRICTNESS[a
  *  - "talk to a doctor" holds once she has said it (*proposed*: what lifts it is open, companion.md section 11);
  *  - "ease off" holds for EASE_OFF_HOURS after the answer that brought it;
  *  - otherwise carry_on. */
-export async function latestCare(sql: Sql, memberId: string, now: string): Promise<CareLevel> {
+export async function latestCare(sql: QuerySql, memberId: string, now: string): Promise<CareLevel> {
   const [row] = await sql<{ doctor: boolean; ease: boolean }[]>`
     select bool_or(level = 'see_doctor') or exists (
       select 1 from private_action where member_id = ${memberId} and at <= ${now}
