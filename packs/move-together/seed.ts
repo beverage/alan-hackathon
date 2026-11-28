@@ -57,6 +57,9 @@ const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 /** The week after, for demo steps 4 and 5 (companion.md, section 8): its sessions and the calendar. */
 export const nextWeek = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
 
+/** The third week, for the stage script's week 3 (demo-script.md): Léa back, the refusal, the doctor line. */
+export const thirdWeek = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"];
+
 /** Made-up calendars (companion.md, section 13), the same each week. Nothing is read from a real calendar. They leave
  *  every session of the demo free: Wednesday's 12:30 Pilates for Sophie and Marc, Thursday's 14:30 swim with Marc,
  *  Friday's 17:00 Pilates with Léa, Léa's Saturday walk. Sophie's Wednesday meeting hides the 14:00 yoga, so the
@@ -130,8 +133,8 @@ export async function seed(sql: Sql): Promise<void> {
       await sql`insert into session_pattern ${sql(pattern)} on conflict (id) do update set
         weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left,
         added_at = excluded.added_at, beginner = excluded.beginner`;
-      // The demo week and the week after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December).
-      for (const week of [demoWeek, nextWeek]) {
+      // The demo week and the two after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December).
+      for (const week of [demoWeek, nextWeek, thirdWeek]) {
       const date = week[weekdays.indexOf(s.weekday)];
       if (!date) continue;
       const instance = {
@@ -168,7 +171,7 @@ export async function seed(sql: Sql): Promise<void> {
 
   // Her calendar, in the private store. History, so the demo reset keeps it.
   for (const b of busyWeek)
-    for (const week of [demoWeek, nextWeek])
+    for (const week of [demoWeek, nextWeek, thirdWeek])
       for (const d of b.days) {
         const date = week[weekdays.indexOf(d)]!;
         const row = {
