@@ -1,6 +1,6 @@
 // Art illustrates the type of session. Attendance, actors and visibility come from the member's feed.
 import { useState } from "react";
-import { FlatList, Image, Pressable, View } from "react-native";
+import { FlatList, Image, Pressable, StyleSheet, View } from "react-native";
 import type { FeedItem } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api } from "../lib/api.ts";
@@ -24,6 +24,12 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
   const actor = item.actorName ?? legacy.actorName;
   return (
     <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+      {art && (
+        <View style={{ width: "100%", aspectRatio: 16 / 9 }}>
+          <Image source={art} resizeMode="cover" accessibilityLabel="Simulated group activity illustration"
+            style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} />
+        </View>
+      )}
       <Row style={{ padding: 14, gap: 10 }}>
         {item.kind === "companion" && <Mascot hasSomething={false} size={40} />}
         {actor && (item.kind === "together"
@@ -36,9 +42,7 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
           <Muted>{clock(item.at)} · {audience[item.audience]}</Muted>
         </View>
       </Row>
-      {art && <Image source={art} resizeMode="cover" accessibilityLabel="Simulated group activity illustration"
-        style={{ width: "100%", aspectRatio: 4 / 3 }} />}
-      <View style={{ paddingHorizontal: 14, paddingBottom: 14, paddingTop: art ? 12 : 0, gap: 4 }}>
+      <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 4 }}>
         <Body>{item.text}</Body>
         {item.clubName && item.actorName && <Muted>{item.clubName}</Muted>}
         {art && <Muted>Activity illustration</Muted>}
