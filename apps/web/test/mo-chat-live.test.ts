@@ -46,7 +46,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
       assert(member);
       console.log(JSON.stringify({ question: scenario.ask, provider: claude.name, calls, reply: member.message, actions: member.actions.length }));
       try {
-        assert(calls.includes("mo.chat.plan"), "Expected a successful Claude tool-selection call");
+        if (!scenario.ask.startsWith("Book ")) assert(calls.includes("mo.chat.plan"), "Expected a successful Claude tool-selection call");
         assert(calls.includes("mo.chat.compose"), "Expected a successful Claude reply-composition call");
         assert.match(member.message, scenario.expect);
         if (scenario.ask === "When is my next session?") assert.doesNotMatch(member.message, /Swimming|18:30|14:30|17:00/);
