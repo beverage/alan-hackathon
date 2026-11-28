@@ -1,0 +1,68 @@
+.root {
+  --bg: #f6f5fb;
+  --surface: #ffffff;
+  --surface-2: #f6f5fb;
+  --primary: #4b4ded;
+  --primary-ink: #ffffff;
+  --primary-shadow: rgba(75, 77, 237, 0.28);
+  --text: #1b1a3a;
+  --muted: #5d5b78;
+  --line: #f1f0f8;
+  --chip-bg: #ecebff;
+  --chip-ink: #3436c9;
+  --pill-bg: #ffffff;
+  --pill-ink: #3d3b58;
+  --notice-bg: #ffe9dc;
+  --notice-ink: #6b3a1e;
+  --radius-card: 24px;
+  --radius-row: 16px;
+  --radius-button: 14px;
+  --shadow-card: 0 1px 2px rgba(27, 26, 58, 0.04), 0 8px 24px rgba(27, 26, 58, 0.06);
+  --font-heading: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  min-height: 100vh;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  padding: 28px 24px 48px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.avatar { flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--chip-bg); color: var(--primary);
+  display: flex; align-items: center; justify-content: center; font: 800 22px var(--font-heading); }
+.who { flex: 1 1 320px; }
+.name { margin: 0; font: 800 30px var(--font-heading); letter-spacing: -0.02em; }
+.sub { font-size: 15px; color: var(--muted); margin-top: 2px; }
+.pill { background: var(--pill-bg); color: var(--pill-ink); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
+.cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+.card { background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.main { flex: 999 1 560px; min-width: 0; padding: 26px; display: flex; flex-direction: column; gap: 22px; }
+.side { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.sideCard { padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+.title { margin: 0; font: 800 22px var(--font-heading); }
+.sideTitle { margin: 0; font: 800 17px var(--font-heading); }
+.lead { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.section { display: flex; flex-direction: column; gap: 10px; }
+.label { margin: 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+.row { background: var(--surface-2); border-radius: var(--radius-row); padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; }
+.rowText { flex: 1; font-size: 15px; font-weight: 600; }
+.chip { display: inline-flex; align-items: center; background: var(--chip-bg); color: var(--chip-ink); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 700; }
+.dose { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.doseLabel { font-size: 15px; font-weight: 600; }
+.doseValue { min-width: 76px; height: 46px; box-sizing: border-box; border: 2px solid var(--line); border-radius: 12px; padding: 0 12px;
+  display: flex; align-items: center; font: 800 18px var(--font-heading); }
+.doseNote { font-size: 14px; color: var(--muted); }
+.acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.act { border: 2px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.actName { font: 700 16px var(--font-heading); }
+.actReason { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 2px; }
+.approve { border: 0; background: var(--primary); color: var(--primary-ink); border-radius: var(--radius-button); padding: 15px 26px;
+  font: 800 15px var(--font-heading); cursor: pointer; box-shadow: 0 10px 24px var(--primary-shadow); }
+.approve:disabled { opacity: 0.7; cursor: progress; }
+.error { background: var(--notice-bg); color: var(--notice-ink); border-radius: var(--radius-row); padding: 10px 14px; font-size: 14px; }
+.list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.note { font-size: 12px; color: var(--muted); line-height: 1.5; padding: 0 6px; }
+.muted { color: var(--muted); }
