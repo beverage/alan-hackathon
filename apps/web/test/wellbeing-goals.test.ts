@@ -49,6 +49,7 @@ describe.skipIf(!url)("private member-defined wellbeing goals through speech", (
     await say("Remove my mental goal");
     expect(await say("Show my wellbeing goals")).not.toContain("read a page");
     expect(await say("I completed my mental goal today")).toContain("don’t have");
-    expect(await sql`select count(*)::int as n from private_goal_report where member_id = 'sophie'`).toEqual([{ n: 0 }]);
+    setNow("2026-12-03T12:00:00");
+    expect(await say("Set my mental goal to read a page 4 days a week")).toContain("0 of 4");
   });
 });
