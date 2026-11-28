@@ -133,6 +133,7 @@ There is no background job: moving the clock is the whole simulation. The phones
 - **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
 - **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
 - **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
+- **The demo's moments are scripted for now:** the seed puts the cards of `fixtures/moments.json` into `private_moment` as history rows, until the triggers and the step's `due()` write them. Answered or not is read from `private_answer` up to `now()`, so stepping back reopens a card and the reset keeps the scripted ones.
 
 ## 9. The toy
 
@@ -166,6 +167,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 8. May the companion free a spot on its own when she reports a red flag, or only stop proposing? Today it only stops.
 9. Does free speech get a real tool loop (the model choosing to read the calendar, the health data or memory), or does plain code call every tool, as section 13 proposes?
 10. Who agrees the memory weights in section 13 before they are built?
+11. What lifts "talk to a doctor"? Today it holds once she has said it (`latestCare`), whatever she answers after. Ease off lasts 48 hours from the answer that brought it.
 
 ## 12. The companion as a delegate
 

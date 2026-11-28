@@ -34,6 +34,7 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     await sql`delete from booking`;
     await sql`delete from invitation`;
     await sql`delete from private_action`;
+    await sql`delete from private_answer`; // a red flag in one test would rightly hold in the next
     await sql`update member set incognito = false, sharing = true`;
   });
   afterAll(async () => {
