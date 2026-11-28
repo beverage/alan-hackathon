@@ -1,6 +1,7 @@
 // Booking a session: book() is the one function the manual route (POST /api/bookings) and the companion's act() both
 // call, so a booking the companion makes and one she makes herself write the same row (companion.md, section 12,
-// check 11). createBooking() adds what the confirmation screen shows (spec 3, check 2). Server data, no health word.
+// check 11). createBooking() adds what the confirmation screen shows (spec 3, check 2) and invites friends (checks 3
+// and 4). Server data, no health word.
 // Owner: Alex's lane (cards/game.md).
 // shortcut: spots aren't counted; a full session can still be booked. Count app bookings against spots_left (and give
 // them back on undo and reset) if a session can ever fill up in the demo.
@@ -8,6 +9,7 @@ import { now } from "@base/core";
 import type { Sql } from "@base/db";
 import type { Booking, BookingCreated, CreateBooking } from "@base/shared";
 import { quote, weekOf } from "./move-together-game.ts";
+import { inviteFriends } from "./move-together-invitations.ts";
 import { say } from "./move-together-words.ts";
 
 type Row = { id: string; member_id: string; session_id: string; created_at: string; source: Booking["source"] };
@@ -22,7 +24,11 @@ export async function book(sql: Sql, memberId: string, sessionId: string): Promi
   const [made] = await sql<Row[]>`insert into booking (id, member_id, session_id, created_at)
     values (${`bk-${memberId}-${sessionId}`}, ${memberId}, ${sessionId}, ${now()})
     on conflict (member_id, session_id) do nothing returning *`;
-  if (made) return { booking: toBooking(made), created: true };
+  if (made) {
+    // Joining is booking: her card for this session is answered, whichever way she booked.
+    await sql`update invitation set state = 'joined' where for_member = ${memberId} and session_id = ${sessionId} and state = 'shown'`;
+    return { booking: toBooking(made), created: true };
+  }
   const [had] = await sql<Row[]>`select * from booking where member_id = ${memberId} and session_id = ${sessionId}`;
   return { booking: toBooking(had!), created: false };
 }
@@ -50,6 +56,9 @@ export async function createBooking(sql: Sql, input: CreateBooking): Promise<Boo
   const [had] = await sql`select 1 from booking where member_id = ${memberId} and session_id = ${sessionId}`;
   if (!had && `${s.date}T${s.start}:00` <= now()) return { status: 409, error: say("sessionStarted") };
   const made = (await book(sql, memberId, sessionId))!;
+  // shortcut: only a booking made here invites friends; the companion tells them through act()'s tell_friend instead,
+  // so one booking never sends two cards. Move this into book() if the companion should invite too.
+  if (made.created) await inviteFriends(sql, memberId, sessionId);
 
   // Her friends: who's booked on this session (only those who share), and their pair multiplier with her.
   const friends = await sql<{ name: string; going: boolean; shares: boolean; multiplier: string | null }[]>`

@@ -26,3 +26,24 @@ export function weekOf(day: string): { monday: string; sunday: string } {
   const sunday = new Date(monday.getTime() + 6 * 86_400_000);
   return { monday: monday.toISOString().slice(0, 10), sunday: sunday.toISOString().slice(0, 10) };
 }
+
+/** What shouldNotify needs to know about one friend, for one booking. */
+export type InviteFacts = {
+  /** The booker has sharing on and isn't in incognito. */
+  bookerShares: boolean;
+  /** She's already booked on that session. */
+  alreadyBooked: boolean;
+  /** The session falls on one of her plan's rest days. */
+  restDay: boolean;
+  /** Her care level is ease_off (companion.md, section 5). */
+  easeOff: boolean;
+  /** Invitations she has had today. */
+  invitedToday: number;
+  /** She answered "Not this week" to this activity this week. */
+  declinedThisWeek: boolean;
+};
+
+/** Spec 3, check 4: whether a friend's booking becomes an invitation for her. A booking is the only trigger. At most
+ *  one open card at a time is a display rule (Home shows the oldest; a newer one waits), not a reason to drop one. */
+export const shouldNotify = (f: InviteFacts): boolean =>
+  f.bookerShares && !f.alreadyBooked && !f.restDay && !f.easeOff && f.invitedToday < 1 && !f.declinedThisWeek;

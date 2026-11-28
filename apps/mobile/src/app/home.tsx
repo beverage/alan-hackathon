@@ -33,7 +33,8 @@ export default function Home() {
   const me = useUser();
   const { data: home, error } = usePoll(() => (me ? api().memberHome(me.id) : Promise.resolve(null)));
   const { data: now } = usePoll(() => (me ? api().moment(me.id) : Promise.resolve(null)));
-  // "Not this week" puts an invitation away on this phone only; nothing is sent and nobody is told.
+  // "Not this week" puts the card away here and tells the server, so that activity isn't offered again until Monday.
+  // Nobody is told.
   const [putAway, setPutAway] = useState<Set<string>>(new Set());
   const book = (sessionId: string) => router.push({ pathname: "/confirm", params: { sessionId } });
   const openCompanion = () => router.push("/companion");
@@ -77,7 +78,10 @@ export default function Home() {
               <ChoiceRow
                 yes={`Join ${i.friendName}`}
                 onYes={() => book(i.sessionId)}
-                onNo={() => setPutAway((prev) => new Set(prev).add(i.id))}
+                onNo={() => {
+                  setPutAway((prev) => new Set(prev).add(i.id));
+                  if (me) api().declineInvitation(me.id, i.id).catch(() => {});
+                }}
               />
             </Card>
           ))}
