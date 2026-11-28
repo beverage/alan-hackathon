@@ -1,0 +1,39 @@
+// The demo screen's stream: newest first, "together" above the check-in that made it, refusals marked.
+import { describe, expect, it } from "vitest";
+import { ActionLog } from "@base/shared";
+import { stream } from "../app/projector/stream.ts";
+import { demoSamples } from "../app/projector/demo.ts";
+import { dayTime, nextStep, steps } from "../src/demo-steps.ts";
+import actions from "../../../packs/move-together/fixtures/actions.json" with { type: "json" };
+
+const log = ActionLog.parse(actions);
+
+describe("demo stream", () => {
+  it("merges the log and the check-ins, newest first, capped", () => {
+    const rows = stream(demoSamples.here, log, 50);
+    expect(rows).toHaveLength(log.items.length + 2);
+    expect(rows.map((r) => r.at)).toEqual([...rows.map((r) => r.at)].sort().reverse());
+    expect(stream(demoSamples.here, log, 3)).toHaveLength(3);
+  });
+
+  it("puts together above the last check-in", () => {
+    const rows = stream(demoSamples.together, undefined);
+    expect(rows[0]).toMatchObject({ kind: "together", text: "Marc and Léa showed up together · week 4 · +30 Berries" });
+    expect(rows[1]).toMatchObject({ kind: "checkin", text: "Léa checked in" });
+  });
+
+  it("marks a refusal and copes with nothing loaded", () => {
+    const refused = { ...log, items: [{ ...log.items[0]!, outcome: "refused" as const }] };
+    expect(stream(undefined, refused)[0]!.text).toBe(`Refused: ${log.items[0]!.text}`);
+    expect(stream(undefined, undefined)).toEqual([]);
+  });
+});
+
+describe("demo clock helpers", () => {
+  it("finds the next step and formats the clock", () => {
+    expect(nextStep("2026-11-28T12:00:00")).toBe(steps[0]);
+    expect(nextStep(steps[0]!.at)).toBe(steps[1]);
+    expect(nextStep("2099-01-01T00:00:00")).toBeNull();
+    expect(dayTime("2026-12-02T12:25:00")).toBe("Wednesday 2 December · 12:25");
+  });
+});

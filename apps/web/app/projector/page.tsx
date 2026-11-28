@@ -1,36 +1,48 @@
 "use client";
-// The club screen (spec 6): the session's QR and code, who is here, "showed up together". Never anything about health.
-// Fixed 1440 x 810 stage, scaled to fit the window. ?demo=empty|here|together swaps in local samples for viewing.
+// The demo screen, projected (1440 x 810, scaled to fit). Left: a QR to the product's landing page. Middle: a slot for
+// Sophie's phone, mirrored by QuickTime over USB and placed by hand. Right: what is happening (her companion's log and
+// the check-ins, newest first) and the clock controls; the right arrow key is "Next step". It shows Sophie's companion,
+// so it is the presenters' screen, not a shared club screen. ?demo=empty|here|together shows sample data.
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { createClient, type ProjectorCurrent } from "@base/shared";
+import { ActionLog, createClient, type ProjectorCurrent } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { renderSVG } from "uqr";
-import { plus, steps } from "@/demo-steps.ts";
-import { demoSamples } from "./demo.ts";
+import { dayTime, nextStep, plus, steps } from "@/demo-steps.ts";
+import { demoLog, demoSamples } from "./demo.ts";
+import { stream } from "./stream.ts";
 import s from "./projector.module.css";
 
 const api = createClient("");
 const W = 1440;
 const H = 810;
+const HERO = "sophie";
 const FONTS =
   "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap";
-const TINTS = ["var(--avatar-1)", "var(--avatar-2)", "var(--avatar-3)", "var(--avatar-4)"];
+// "2026-12-08T12:30:00" → "Tue 12:30": the stream spans days, so each row says which.
+const shortTime = (wall: string) =>
+  `${new Date(`${wall}Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })} ${wall.slice(11, 16)}`;
+const TAGS = { companion: "Companion", checkin: "Check-in", together: "Together" } as const;
 
-const streakOf = (n: string[]) => (n.length === 2 ? `${n[0]} and ${n[1]}'s streak` : "the group's streak");
-const joinNames = (n: string[]) => (n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
-
-function Qr({ link }: { link: string }) {
-  const [svg, setSvg] = useState<string | null>(null);
+// The QR leads to the landing page at the root of wherever this screen is served.
+function Landing() {
+  const [qr, setQr] = useState<{ svg: string; host: string } | null>(null);
   useEffect(() => {
-    try {
-      const url = new URL(link, window.location.origin).toString();
-      setSvg(renderSVG(url, { ecc: "M", border: 4, whiteColor: "#FFFFFF", blackColor: "#1B1A3A" }));
-    } catch {
-      setSvg(null);
-    }
-  }, [link]);
-  return <div className={s.qr} role="img" aria-label="QR code to check in" dangerouslySetInnerHTML={{ __html: svg ?? "" }} />;
+    const url = new URL("/", window.location.origin);
+    setQr({ svg: renderSVG(url.toString(), { ecc: "M", border: 4, whiteColor: "#FFFFFF", blackColor: "#1B1A3A" }), host: url.host });
+  }, []);
+  return (
+    <section className={s.left}>
+      <div className={s.card}>
+        <div className={s.qr} role="img" aria-label="QR code to the Move Together page" dangerouslySetInnerHTML={{ __html: qr?.svg ?? "" }} />
+      </div>
+      <div className={s.caption}>
+        <div className={`${s.h} ${s.scan}`}>Move Together</div>
+        <div className={s.sub}>Scan to see the app</div>
+        <div className={s.sub}>{qr?.host}</div>
+      </div>
+    </section>
+  );
 }
 
 function chime(c: AudioContext) {
@@ -47,53 +59,6 @@ function chime(c: AudioContext) {
     o.start(t);
     o.stop(t + 0.75);
   });
-}
-
-// One action puts the demo back to its start (spec 6, check 5). The route does the work.
-function ResetDemo() {
-  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
-  useEffect(() => {
-    if (state !== "done" && state !== "failed") return;
-    const t = setTimeout(() => setState("idle"), 4000);
-    return () => clearTimeout(t);
-  }, [state]);
-  const reset = () => {
-    setState("busy");
-    api.resetDemo().then(
-      () => setState("done"),
-      () => setState("failed"),
-    );
-  };
-  const label = { idle: "Reset demo", busy: "Resetting…", done: "Demo reset ✓", failed: "Reset didn't go through. Try again" }[state];
-  return (
-    <button type="button" className={s.control} onClick={reset} disabled={state === "busy"}>
-      {label}
-    </button>
-  );
-}
-
-// The demo clock's steps (companion.md, section 8), so the whole demo runs from this one screen.
-function ClockSteps() {
-  const { data } = usePoll(api.demoClock);
-  const [busy, setBusy] = useState(false);
-  const clock = data?.now;
-  const go = (now: string) => {
-    setBusy(true);
-    api.setDemoClock({ now }).finally(() => setBusy(false));
-  };
-  return (
-    <>
-      <span className={s.clock}>{clock ? clock.slice(5, 16).replace("T", " ") : "…"}</span>
-      {steps.map((st, i) => (
-        <button key={st.at} type="button" className={s.control} title={st.label} disabled={busy} onClick={() => go(st.at)}>
-          {i + 1}
-        </button>
-      ))}
-      <button type="button" className={s.control} disabled={busy || !clock} onClick={() => clock && go(plus(clock, 15))}>
-        +15 min
-      </button>
-    </>
-  );
 }
 
 function useChime() {
@@ -123,124 +88,89 @@ function useChime() {
   return { on, enable, play };
 }
 
-function Stage({ p }: { p: ProjectorCurrent }) {
-  const { on, enable, play } = useChime();
-  const together = p.together && p.together.names.length >= 2 ? p.together : null;
-  const key = together ? together.names.join("|") : null;
-  const last = useRef<string | null>(null);
+// Next step, +15 min and Reset move the demo clock; the phones and this screen follow within 2 seconds.
+function Controls({ clock, sound }: { clock: string | undefined; sound: ReturnType<typeof useChime> }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const next = clock ? nextStep(clock) : null;
+  const run = useCallback((step: () => Promise<unknown>) => {
+    setBusy(true);
+    setFailed(false);
+    step().then(
+      () => setBusy(false),
+      () => {
+        setBusy(false);
+        setFailed(true);
+      },
+    );
+  }, []);
+  const goNext = useCallback(() => {
+    if (next && !busy) run(() => api.setDemoClock({ now: next.at }));
+  }, [next, busy, run]);
   useEffect(() => {
-    if (key && key !== last.current) play();
-    last.current = key;
-  }, [key, play]);
+    const onKey = (e: KeyboardEvent) => e.key === "ArrowRight" && goNext();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [goNext]);
+  const n = next ? steps.indexOf(next) + 1 : null;
+  return (
+    <div className={s.controls}>
+      <button type="button" className={s.control} onClick={goNext} disabled={busy || !next}>
+        {n ? `Next step (${n} of ${steps.length}) →` : "Last step done"}
+      </button>
+      <button type="button" className={s.control} disabled={busy || !clock} onClick={() => clock && run(() => api.setDemoClock({ now: plus(clock, 15) }))}>
+        +15 min
+      </button>
+      <button type="button" className={s.control} disabled={busy} onClick={() => run(api.resetDemo)}>
+        Reset demo
+      </button>
+      <button type="button" className={s.control} onClick={sound.enable} aria-pressed={sound.on}>
+        {sound.on ? "Sound on ✓" : "Sound on"}
+      </button>
+      {failed && <span className={s.failed}>That didn&apos;t go through. Try again</span>}
+    </div>
+  );
+}
+
+function Stage({ p, log, clock }: { p: ProjectorCurrent | undefined; log: ActionLog | undefined; clock: string | undefined }) {
+  const sound = useChime();
+  const rows = stream(p, log, 5);
+  const together = p?.together && p.together.names.length >= 2 ? p.together.names.join("|") : null;
+  const last = useRef<string | null>(null);
+  const { play } = sound;
+  useEffect(() => {
+    if (together && together !== last.current) play();
+    last.current = together;
+  }, [together, play]);
 
   return (
     <div className={s.stage}>
       <svg className={s.deco} width={W} height={H} viewBox={`0 0 ${W} ${H}`} overflow="visible" aria-hidden="true">
         <circle cx="1320" cy="-40" r="300" fill="var(--primary)" opacity="0.35" />
-        <circle cx="1180" cy="860" r="220" fill="var(--primary)" opacity="0.22" />
         <circle cx="120" cy="760" r="180" fill="var(--primary)" opacity="0.18" />
       </svg>
-
       <div className={s.grid}>
-        <section className={s.left}>
-          {p.session ? (
-            <>
-              <div className={s.card}>
-                {p.link && <Qr link={p.link} />}
-                {p.code && <div className={`${s.h} ${s.code}`}>{p.code.slice(0, 3)} {p.code.slice(3)}</div>}
-              </div>
-              <div className={s.caption}>
-                <div className={`${s.h} ${s.scan}`}>Scan to check in</div>
-                <div className={s.sub}>{p.session.name}</div>
-                <div className={s.sub}>
-                  {p.session.area} · {p.session.start}–{p.session.end}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className={`${s.h} ${s.scan}`}>No session right now</div>
-          )}
+        <Landing />
+        <section className={s.phone} aria-label="Sophie's phone, mirrored here">
+          <span className={s.phoneLabel}>Sophie&apos;s phone</span>
         </section>
-
-        <section className={s.right} aria-live="polite">
-          {together ? (
-            <div className={`${s.together} ${s.enter}`}>
-              <div className={s.avatars}>
-                {together.names.slice(0, 4).map((n, i) => (
-                  <span key={n} className={s.avatar} style={{ background: TINTS[i % TINTS.length] }}>
-                    {n.slice(0, 1)}
-                  </span>
-                ))}
-              </div>
-              <h1 className={`${s.h} ${s.headline}`}>
-                {joinNames(together.names)}
-                <br />
-                showed up together
-              </h1>
-              <div className={s.chips}>
-                <div className={`${s.chip} ${s.streak}`}>
-                  <svg width="72" height="72" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 2.5c1.2 3.8 6 6 6 11a6 6 0 0 1-12 0c0-2.8 1.7-4.6 2.8-5.6.3 2 1.2 3.1 2.3 3.5-.4-3.3-.2-6.3.9-8.9z" fill="var(--flame)" />
-                    <path d="M12 11c.8 2 3.4 3.1 3.4 5.6a3.4 3.4 0 0 1-6.8 0c0-1.6 1.1-2.6 1.9-3.1.2 1 .7 1.6 1.4 1.8-.4-1.6-.4-3.1.1-4.3z" fill="var(--flame-core)" />
-                  </svg>
-                  <div>
-                    <div className={`${s.h} ${s.stat}`}>Week {together.streakWeeks}</div>
-                    <div className={s.statCap}>{streakOf(together.names)}</div>
-                  </div>
-                </div>
-                <div className={`${s.chip} ${s.berries}`}>
-                  <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="8.5" cy="14.5" r="4.5" fill="var(--berry-a)" />
-                    <circle cx="15.5" cy="14.5" r="4.5" fill="var(--berry-b)" />
-                    <circle cx="12" cy="9" r="4.5" fill="var(--berry-c)" />
-                    <path d="M12 4.5V2.5l2.5-1" stroke="var(--berry-stem)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-                  </svg>
-                  <div>
-                    <div className={`${s.h} ${s.stat}`}>+{together.berries}</div>
-                    <div className={s.statCap}>Berries for the group</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : p.checkedIn.length > 0 ? (
-            <div className={s.hereList}>
-              <div className={s.avatars}>
-                {p.checkedIn.slice(0, 6).map((c, i) => (
-                  <span key={c.name + c.at} className={s.avatar} style={{ background: TINTS[i % TINTS.length] }}>
-                    {c.name.slice(0, 1)}
-                  </span>
-                ))}
-              </div>
-              <h1 className={`${s.h} ${s.headline}`}>
-                {joinNames(p.checkedIn.map((c) => c.name))} {p.checkedIn.length === 1 ? "is" : "are"} here
-              </h1>
-              <div className={s.invite}>Room for more. Scan the code whenever you like.</div>
-            </div>
-          ) : (
-            <div className={s.hereList}>
-              <h1 className={`${s.h} ${s.headline}`}>First one here starts the session</h1>
-              <div className={s.invite}>Scan the code to check in. Friends who join are welcome too.</div>
-            </div>
-          )}
-          <div className={s.lines}>
-            <div className={s.privacy}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="5" y="11" width="14" height="10" rx="2" />
-                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-              </svg>
-              Shared screen: no plans, pain scores or health reasons, ever.
-            </div>
-            <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>
-          </div>
+        <section className={s.right}>
+          <div className={`${s.h} ${s.clock}`}>{clock ? dayTime(clock) : "…"}</div>
+          <ol className={s.stream} aria-live="polite">
+            {rows.length === 0 && <li className={s.empty}>Nothing yet. Press Next step to start.</li>}
+            {rows.map((r) => (
+              <li key={`${r.kind}|${r.at}|${r.text}`} className={`${s.row} ${s[r.kind] ?? ""} ${s.enter}`}>
+                <span className={s.time}>{shortTime(r.at)}</span>
+                <span className={s.text}>
+                  <span className={s.tag}>{TAGS[r.kind]}</span>
+                  {r.text}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <Controls clock={clock} sound={sound} />
+          <div className={s.notice}>A hackathon prototype with made-up data. Not a product, not medical advice.</div>
         </section>
-      </div>
-
-      <div className={s.controls}>
-        <ClockSteps />
-        <ResetDemo />
-        <button type="button" className={s.control} onClick={enable} aria-pressed={on}>
-          {on ? "Sound on ✓" : "Sound on"}
-        </button>
       </div>
     </div>
   );
@@ -267,13 +197,14 @@ function Fitted({ children }: { children: React.ReactNode }) {
 }
 
 function Live() {
-  const { data, error } = usePoll(api.projector);
+  const { data: projector } = usePoll(api.projector);
+  const { data: log } = usePoll(() => api.actions(HERO));
+  const { data: clock } = usePoll(api.demoClock);
   const demo = useSearchParams().get("demo");
   const sample = demo === "empty" || demo === "here" || demo === "together" ? demoSamples[demo] : null;
-  const p = sample ?? data;
   return (
     <Fitted>
-      {p ? <Stage p={p} /> : <div className={s.stage}><div className={s.wait}>{error ? "Waiting for the screen to connect" : ""}</div></div>}
+      <Stage p={sample ?? projector} log={sample ? ActionLog.parse(demoLog) : log} clock={clock?.now} />
     </Fitted>
   );
 }
