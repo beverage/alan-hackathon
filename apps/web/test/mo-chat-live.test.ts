@@ -60,6 +60,7 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
         if (!scenario.ask.startsWith("Book ")) assert(calls.includes("mo.chat.plan"), "Expected a successful Claude tool-selection call");
         assert(calls.includes("mo.chat.compose"), "Expected a successful Claude reply-composition call");
         assert.match(member.message, scenario.expect);
+        assert.doesNotMatch(member.message, /\b(?:i am mo|i['’]m mo|my name is mo|mo here|your alan companion|i can help you (?:book|find|with (?:activities|bookings)))\b/i);
         if (scenario.ask.includes("for swimming")) swimmingCommand = member.message.match(/Book Swimming on [0-9-]+ at [0-9:]+ at "[^"]+"/i)?.[0];
         if (scenario.ask === "When is my next session?") assert.doesNotMatch(member.message, /Swimming|18:30|14:30|17:00/);
         if (scenario.ask === "Suggest something based on my preferences") {

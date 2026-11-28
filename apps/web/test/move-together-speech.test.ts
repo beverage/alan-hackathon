@@ -208,7 +208,7 @@ describe.skipIf(!url)("member speech service", () => {
   it("answers conversational requests and read-only follow-ups using member data", async () => {
     // Structured requests stay local; greetings also work when the provider is unavailable.
     const turn = async (text: string, member = "sophie") => (await answerSpeech(sql, member, text, () => { throw new Error("Unexpected model access"); }))!;
-    expect((await turn("Hello, Mo!")).message).toContain("I’m Mo");
+    expect((await turn("Hello, Mo!")).message).toBe("Hi! What’s on your mind?");
     expect((await turn("Who are you?")).message).toContain("I’m Mo");
     expect((await turn("When is my next session?")).message).toContain("no matching upcoming booking");
     await sql`insert into booking (id, member_id, session_id, created_at) values
