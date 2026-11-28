@@ -46,10 +46,12 @@ export async function morningSummary(sql: Sql, memberId: string, at: string, sch
   if (bookings.length > slots.length) slots.push(say("agendaMore", { count: bookings.length - slots.length }));
   const options = !slots.length && progress?.personalised && progress.doneThisWeek < progress.weeklyDose
     ? await optionsToday(sql, memberId, at) : [];
-  const step = await wellbeingStep(sql, memberId, at);
+  const hasPhysicalAgenda = !!progress?.personalised || bookings.length > 0;
+  // Scheduled cards store only the physical summary; the member screen fills the private goal when she opens it.
+  const step = scheduled && hasPhysicalAgenda ? null : await wellbeingStep(sql, memberId, at);
   const lines = [goal, ...(slots.length ? slots : [say("speechNothingBookedToday")]), ...options];
   if (step && !scheduled) lines.push(step);
-  return { useful: !!progress?.personalised || bookings.length > 0 || !!step, text: lines.join("\n") };
+  return { useful: hasPhysicalAgenda || !!step, text: lines.join("\n") };
 }
 
 /** A request to see the agenda once leaves its recurrence alone. Only explicit commands change it. */
