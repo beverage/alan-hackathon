@@ -96,7 +96,7 @@ export default function Home() {
                           <Muted>Paused, it&apos;s safe</Muted>
                         </Row>
                       ) : (
-                        <Muted>Week {f.streakWeeks} together</Muted>
+                        <Muted>{f.streakWeeks === 0 ? "No streak yet" : `Week ${f.streakWeeks} together`}</Muted>
                       )}
                     </View>
                     <Multiplier value={f.multiplier} paused={f.paused} />
