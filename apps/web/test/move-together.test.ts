@@ -145,11 +145,8 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     expect((await momentAt("sophie", "2026-12-02T08:00:00")).moment).toBeNull();
   });
 
-  it("step 1: a yes books the session and tells Marc, two log lines", async () => {
+  it("step 1: \"not this one\" books nothing (the yes needs Postgres: move-together-act.test.ts)", async () => {
     setNow("2026-12-02T12:25:00");
-    const yes = await answer("sophie", { momentId: "mo-sophie-1", choice: "yes" });
-    expect(yes.booking?.sessionId).toBe("c08-s2@2026-12-02");
-    expect(yes.actions.map((a) => [a.action, a.outcome])).toEqual([["book", "done"], ["tell_friend", "done"]]);
     const notThis = await answer("sophie", { momentId: "mo-sophie-1", choice: "not_this_one" });
     expect([notThis.booking, notThis.actions]).toEqual([null, []]);
   });
@@ -176,10 +173,6 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     expect([red.level, red.message, red.booking]).toEqual(["see_doctor", say("seeDoctor"), null]);
     expect(red.help).toEqual([say("doctorToday"), say("emergency")]);
     expect(red.berries).toBe(fine.berries);
-    setNow("2026-12-02T12:25:00");
-    const yesButNumb = await answer("sophie", { momentId: "mo-sophie-1", choice: "yes", words: "yes but my leg is numb" });
-    expect(yesButNumb.booking).toBeNull();
-    expect(yesButNumb.actions.map((a) => [a.action, a.outcome, a.reason])).toEqual([["book", "refused", "see_doctor"]]);
   });
 
   it("steps 6 and 7: an activity outside the plan is refused and logged; a red flag books nothing", async () => {

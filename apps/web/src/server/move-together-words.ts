@@ -17,7 +17,6 @@ export const say = sentences({
   berriesAlone: "10 for showing up",
   berriesWithFriend: "10 × {multiplier} with {friend}",
   beyondDose: "Beyond this week's dose, so no Berries",
-  sessionFull: "This session is full.",
   sessionStarted: "This session has already started.",
   // The companion's lines when the model is slow or its words fail a guard (companion.md, section 4).
   "moment.slow_start": "A slow start to the week. {friend} is going to {activity} at {start}. Want to go together?",

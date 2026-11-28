@@ -7,7 +7,7 @@ import { migrate, seed } from "../../../db/run.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 const schema = `t_book_${process.pid}`;
-const PILATES = "c08-s2@2026-12-02"; // Wednesday 12:30, 12 €, 7 spots
+const PILATES = "c08-s2@2026-12-02"; // Wednesday 12:30, 12 €
 
 describe.skipIf(!url)("POST /api/bookings", () => {
   const admin = url ? connect(url, schema) : (undefined as never);
@@ -16,7 +16,6 @@ describe.skipIf(!url)("POST /api/bookings", () => {
     const res = await POST(new Request("http://t/api/bookings", { method: "POST", body: JSON.stringify({ memberId, sessionId }) }));
     return { status: res.status, body: await res.json() };
   };
-  const spots = async (id: string) => (await admin`select spots_left from session_instance where id = ${id}`)[0]!.spots_left;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = url;
@@ -45,7 +44,6 @@ describe.skipIf(!url)("POST /api/bookings", () => {
       price: "12 € paid at the club",
       friendsWillSee: "Sophie will see that you're going. Nobody sees why.",
     });
-    expect(await spots(PILATES)).toBe(6);
   });
 
   it("books with a friend going: 10 × their multiplier", async () => {
@@ -62,7 +60,6 @@ describe.skipIf(!url)("POST /api/bookings", () => {
     const r = await book("sophie", PILATES);
     expect(r.status).toBe(200);
     expect(r.body.booking.createdAt).toBe("2026-12-02T12:00:00");
-    expect(await spots(PILATES)).toBe(5);
   });
 
   it("in a group, each member gets the highest multiplier among her own friends there", async () => {
@@ -89,10 +86,8 @@ describe.skipIf(!url)("POST /api/bookings", () => {
     expect(r.body.expected).toMatchObject({ amount: 0, formula: "Beyond this week's dose, so no Berries" });
   });
 
-  it("refuses a session that has started or is full, and unknown ids", async () => {
+  it("refuses a session that has started, and unknown ids", async () => {
     expect(await book("marc", "c08-s1@2026-11-30")).toMatchObject({ status: 409, body: { error: "This session has already started." } });
-    await admin`update session_instance set spots_left = 0 where id = 'c06-s1@2026-12-03'`;
-    expect(await book("marc", "c06-s1@2026-12-03")).toMatchObject({ status: 409, body: { error: "This session is full." } });
     expect((await book("nobody", PILATES)).status).toBe(404);
     expect((await book("marc", "nope@2026-12-02")).status).toBe(404);
   });

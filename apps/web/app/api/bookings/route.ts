@@ -1,4 +1,4 @@
-// Spec 3, check 2 — owner: game. Logic in src/server/move-together-bookings.ts.
+// Spec 3, check 2 — owner: game. The row is written by book(), the same function the companion's act() calls (check 11).
 import { db } from "@base/db";
 import { BookingCreated, CreateBooking } from "@base/shared";
 import { body, fail, ok } from "@/server/http.ts";
