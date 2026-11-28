@@ -70,6 +70,35 @@ describe.skipIf(!url)("move-together home", () => {
     expect(await at()).toMatchObject({ status: "draft", personalised: false });
   });
 
+  it("labels only her confirmed check-ins and her next active booking in this goal week, as of the clock", async () => {
+    await sql`delete from booking where member_id in ('sophie', 'marc')`;
+    await sql`insert into session_instance (id, activity, name, area, date, start, duration_min, price_eur, spots_left)
+      select 'goal-' || n, 'walking', 'Park', 'Central', d, t, 30, 0, 8
+      from (values ('past','2026-11-29','10:00'), ('mon','2026-11-30','10:00'), ('wed','2026-12-02','09:00'),
+        ('friend','2026-12-02','14:15'), ('later','2026-12-02','16:00'), ('thu','2026-12-03','17:00'),
+        ('future-entry','2026-12-02','14:00'), ('next-week','2026-12-07','09:00')) x(n,d,t)`;
+    await sql`insert into check_in (id, member_id, session_id, at, method, shared) values
+      ('past','sophie','goal-past','2026-11-29T10:00:00','code',false),
+      ('mine','sophie','goal-mon','2026-11-30T10:00:00','code',false),
+      ('friend-ci','marc','goal-wed','2026-12-02T09:00:00','code',true),
+      ('future-ci','sophie','goal-thu','2026-12-03T17:00:00','code',true)`;
+    await sql`insert into booking (id, member_id, session_id, created_at) values
+      ('friend-b','marc','goal-friend','2026-11-30T01:00:00'),
+      ('too-late','sophie','goal-future-entry','2026-12-02T15:00:00'),
+      ('started','sophie','goal-wed','2026-11-30T01:00:00'),
+      ('mine-b','sophie','goal-later','2026-12-02T08:00:00'),
+      ('next-week','sophie','goal-next-week','2026-11-30T01:00:00')`;
+    const read = async () => S.MemberHome.parse(await (await homeOf("sophie")).json()).plan;
+    expect(await read()).toMatchObject({ doneThisWeek: 1, completedSessions: [{ date: "2026-11-30", activity: "Walking" }],
+      nextBooking: { date: "2026-12-02", activity: "Walking", start: "16:00" } });
+    setNow("2026-12-02T16:00:00");
+    expect((await read())?.nextBooking).toBeNull();
+    await sql`update plan set status = 'draft' where member_id = 'sophie'`;
+    const draft = await read();
+    expect(draft).not.toHaveProperty("completedSessions");
+    expect(draft).not.toHaveProperty("nextBooking");
+  });
+
   it("Marc has no plan yet; an incognito friend is left out; an unknown member is 404", async () => {
     await sql`update member set incognito = true where id = 'lea'`;
     const marc = S.MemberHome.parse(await (await homeOf("marc")).json());

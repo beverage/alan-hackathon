@@ -224,7 +224,7 @@ function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; member
   if (!plan) return <GeneralSuggestions memberId={memberId} onBook={onBook} />;
   const { doneThisWeek: done, weeklyDose: dose } = plan;
   if (plan.status === "approved" && plan.personalised && dose > 0) {
-    return <WeeklyGoalTrail dose={dose} done={done} choose={() => router.push("/sessions")} />;
+    return <WeeklyGoalTrail plan={plan} choose={() => router.push("/sessions")} />;
   }
   const footer =
     plan.status !== "approved"

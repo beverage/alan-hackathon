@@ -384,10 +384,16 @@ export type SayToCompanion = z.infer<typeof SayToCompanion>;
 /** What a friend sees of a pair: no reason, and no sign of which of the two paused. */
 export const FriendStatus = z.object({ id: Id, name: z.string(), streakWeeks: z.number().int(), multiplier: z.number(), paused: z.boolean() });
 
+const GoalSession = z.object({ date: Day, activity: z.string() });
+
 export const MemberHome = z.object({
   member: Member,
   now: WallTime,
-  plan: z.object({ status: Plan.shape.status, weeklyDose: z.number().int(), doneThisWeek: z.number().int(), personalised: z.boolean() }).nullable(),
+  plan: z.object({
+    status: Plan.shape.status, weeklyDose: z.number().int(), doneThisWeek: z.number().int(), personalised: z.boolean(),
+    completedSessions: z.array(GoalSession).optional(),
+    nextBooking: GoalSession.extend({ start: ClockTime }).nullable().optional(),
+  }).nullable(),
   berries: z.number().int(),
   invitations: z.array(Invitation.extend({ friendName: z.string(), activity: z.string(), start: ClockTime })),
   friends: z.array(FriendStatus),

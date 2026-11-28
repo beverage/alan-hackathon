@@ -9,12 +9,25 @@ import { openInvitations } from "./move-together-invitations.ts";
 import { profile } from "./move-together-profile.ts";
 
 export async function weeklyProgress(sql: Sql, id: string, at: string): Promise<MemberHome["plan"]> {
-  const { monday } = weekOf(at.slice(0, 10));
+  const { monday, sunday } = weekOf(at.slice(0, 10));
   const [plan] = await sql<{ status: NonNullable<MemberHome["plan"]>["status"]; weekly_dose: number }[]>`
     select status, weekly_dose from plan where member_id = ${id} order by approved_at desc nulls last, id limit 1`;
-  const [done] = await sql<{ n: number }[]>`
-    select count(*)::int as n from check_in where member_id = ${id} and at >= ${monday} and at <= ${at}`;
-  return plan ? { status: plan.status, weeklyDose: plan.weekly_dose, doneThisWeek: done!.n, personalised: plan.status === "approved" } : null;
+  if (!plan) return null;
+  const completed = await sql<{ date: string; activity: string; total: number }[]>`
+    select left(c.at, 10) as date, a.label as activity, (count(*) over ())::int as total
+    from check_in c join session_instance s on s.id = c.session_id join activity_type a on a.id = s.activity
+    where c.member_id = ${id} and c.at >= ${monday} and c.at <= ${at}
+    order by c.at, c.id limit ${plan.weekly_dose}`;
+  const progress = { status: plan.status, weeklyDose: plan.weekly_dose, doneThisWeek: completed[0]?.total ?? 0, personalised: plan.status === "approved" };
+  if (!progress.personalised) return progress;
+  const [nextBooking] = await sql<{ date: string; activity: string; start: string }[]>`
+    select s.date, a.label as activity, s.start
+    from booking b join session_instance s on s.id = b.session_id join activity_type a on a.id = s.activity
+    where b.member_id = ${id} and b.source = 'app' and b.created_at <= ${at}
+      and s.date between ${monday} and ${sunday} and (s.date || 'T' || s.start || ':00') > ${at}
+      and not exists (select 1 from check_in c where c.member_id = b.member_id and c.session_id = b.session_id and c.at <= ${at})
+    order by s.date, s.start, s.id limit 1`;
+  return { ...progress, completedSessions: completed.map(({ date, activity }) => ({ date, activity })), nextBooking: nextBooking ?? null };
 }
 
 /** Null when there is no such member. "Done this week" counts her check-ins from Monday up to now(). A plan that isn't
