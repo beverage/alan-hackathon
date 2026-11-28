@@ -168,6 +168,11 @@ export async function answerSpeech(sql: Sql | null, memberId: string, text: stri
       readTopics.add(tool);
       if (tool === "mental" && previous?.topic === "mental") return say("mentalAlternative");
       if (tool === "social" && previous?.topic === "social") return say("socialAlternative");
+      if (tool === "memory" && sql && !/\byour preferences?\b/.test(words)) {
+        const personalize = /\b(?:recommend\w*|suggest\w*|tailor\w*|personali[sz]\w*|ideas?|should i (?:do|try)|what could i (?:do|try))\b/.test(words)
+          && /\b(?:prefer\w*|lik(?:e|es|ed)|enjoy\w*|remember\w*|my tastes?)\b/.test(words);
+        return memberPreferences(sql, memberId, at, activities, personalize);
+      }
       if (tool === "goals" && sql && /\b(?:how many (?:more|left)|remaining|left to|still need)\b/.test(words)
           && !/\b(?:mental|social|wellbeing)\b/.test(words)) return remainingGoal(sql, memberId, at);
       const idea = everydayIdea(tool, words);
@@ -197,6 +202,32 @@ type SpeechState = {
   at: string; reading: SayResult["level"]; care: SayResult["level"];
   previous: Awaited<ReturnType<typeof coachingContext>>; followDay: string | undefined; followUp: boolean;
 };
+
+/** Local speech can mention catalog activities and clock times. Only eligible liked catalog IDs may accompany
+ * an explicit request to personalize activity ideas; the gateway independently checks the public catalog. */
+async function memberPreferences(sql: Sql, memberId: string, at: string, activities: Activity[], personalize: boolean) {
+  const { lines } = await recall(sql, memberId, at);
+  const preferences = lines.filter(line => line.kind !== "answer");
+  if (!preferences.length) return { text: say("speechNoPreferences"), status: "empty" as const };
+  const approved = personalize ? await sql<{ id: string }[]>`select t.id from activity_type t where exists (
+    select 1 from plan p where p.member_id = ${memberId} and p.status = 'approved'
+      and p.activity_types @> jsonb_build_array(jsonb_build_object('activityId', t.id)))` : [];
+  const spoken: string[] = [];
+  const liked: string[] = [];
+  for (const line of preferences) {
+    const activity = line.kind === "activity" && activities.find(a => a.id === line.key);
+    const standard = activity ? say(line.weight > 0 ? "memoryLikesActivity" : "memoryNotActivity", { activity: activity.label })
+      : line.kind === "hour" && /^([01]\d|2[0-3]):[0-5]\d$/.test(line.key)
+        ? say(line.weight > 0 ? "memoryGoodHour" : "memoryBadHour", { start: line.key }) : null;
+    if (standard && line.text === standard) {
+      spoken.push(standard);
+      if (activity && line.weight > 0 && approved.some(a => a.id === activity.id)) liked.push(activity.id);
+    }
+  }
+  const summary = spoken.slice(0, 3);
+  if (summary.length < preferences.length) summary.push(say("speechMorePreferences"));
+  return { text: summary.join(". "), status: "available" as const, activityPreferences: liked.slice(0, 3) };
+}
 
 function protectedRequest(words: string) {
   // Includes uncertain, conditional and negated commands. Only the original utterance can reach dispatch.
@@ -318,21 +349,7 @@ async function groundedSpeech(sql: Sql | null, memberId: string, text: string, m
   if (/^(?:tell me (?:a|your) preferences?|what (?:is|are) your preferences?)$/.test(preferenceQuestion))
     return result(say("speechExplainPreference"));
   if (/^(?:(?:tell|show|remind) me (?:about |of )?my preferences?|tell me what my preferences are|what(?:'s| are| is) my preferences?|what (?:preferences|activities) (?:have you remembered|do you remember|do i like)|what do you (?:know|remember) about (?:me|my preferences)|what do i like)$/.test(preferenceQuestion)) {
-    const { lines } = await recall(sql, memberId, at);
-    const preferences = lines.filter(line => line.kind !== "answer");
-    // Voice replies may be synthesized externally. Speak only recognized catalog names and clock times.
-    const spoken: string[] = [];
-    for (const line of preferences) {
-      const activity = line.kind === "activity" && activities.find(a => a.id === line.key);
-      const standard = activity ? say(line.weight > 0 ? "memoryLikesActivity" : "memoryNotActivity", { activity: activity.label })
-        : line.kind === "hour" && /^([01]\d|2[0-3]):[0-5]\d$/.test(line.key)
-          ? say(line.weight > 0 ? "memoryGoodHour" : "memoryBadHour", { start: line.key }) : null;
-      if (standard && line.text === standard) spoken.push(standard);
-    }
-    if (!preferences.length) return result(say("speechNoPreferences"));
-    const summary = spoken.slice(0, 3);
-    if (summary.length < preferences.length) summary.push(say("speechMorePreferences"));
-    return result(summary.join(". "));
+    return result((await memberPreferences(sql, memberId, at, activities, false)).text);
   }
   if (/^(?:please )?(?:move|reschedule) my /.test(words)) {
     const cmd = words.match(new RegExp(`^(?:please )?(?:move|reschedule) my (.+?) from (${whenPattern}) at (${timePattern}) to (?:(?:the )?next available slot|(${whenPattern}) at (${timePattern}))(?: with ([\\p{L}'-]+))?[.!]?$`, "u"));
