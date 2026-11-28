@@ -43,6 +43,8 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     await sql`insert into check_in (id, member_id, session_id, at, method)
       values ('mo-eval-checkin', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T12:23:00', 'code')`;
     await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, "2026-12-02T12:24:00", "mo-eval-preference");
+    const introduction = await answerSpeech(sql, "sophie", "Who are you?", provider);
+    assert.match(introduction?.message ?? "", /\bMo\b/i);
     let swimmingCommand: string | undefined;
     for (const scenario of scenarios) {
       const calls: string[] = [];
