@@ -59,17 +59,19 @@ An event study on the wearable dataset, run on 28 November. Each member's own nu
 
 What does hold, from tests and not from data: a red flag gives the doctor line and no proposal, no friend, club or clinician route reaches the private store, and no name or id reaches the model (`companion.md`, "Where it stands").
 
-## 5. The impact page's assumptions, against these numbers
+## 5. The impact page's assumptions, set from these numbers
 
-The page `/impact` states three assumptions (`fixtures/impact.json`). Two of them are well above what the data and the published trials support. Nobody has changed them: this is for Alex to decide.
+The page `/impact` states three assumptions (`fixtures/impact.json`). Two of them stood well above what the data and the published trials support, and were lowered on 28 November (Alex).
 
-| Assumption on the page | Value | What supports it | A value we could defend |
+| Assumption on the page | Was | Now | What supports the value now |
 | --- | --- | --- | --- |
-| Low weeks caught early | 62% | The back-test over 34,973 weeks | 62%: keep it |
-| Steps up by the last week | 20% | Nothing. A session week is +9.7 points here, and the two step-game trials in section 6 found about +950 steps a day, which is 11 to 13% of a usual day in the pool | 10% at most |
-| Caught weeks that turn round | 50% | Nothing. One added session avoids 3 low weeks in 100 slow starts, which is 8% of those that end low; two avoid 9 in 100, which is 25% | 8%, or 25% if the pitch says "two sessions" |
+| Low weeks caught early | 62% | 62% | The back-test over 34,973 weeks |
+| Steps up by the last week | 20% | 10% | A session week is +9.7 points here, and the two step-game trials in section 6 found about +950 steps a day, which is 11 to 13% of a usual day in the pool. It is the most the evidence allows: it assumes she goes every week |
+| Caught weeks that turn round | 50% | 8% | One added session avoids 3 low weeks in 100 slow starts, which is 8% of those that end low. Two sessions would avoid 9 in 100, which is 25%: use that value only if the pitch says the companion gets her to two |
 
-The baseline weeks on the page are still placeholders until `impact-baseline.ts` has run on the raw files.
+- **The low-week line now barely moves:** from 9.0% to 8.6% on the placeholder weeks. That is what the data says about one session in a slow week.
+- **The tiles and the funnel are still a made-up cohort.** Nothing in the dataset supports their numbers, and the page marks them as simulated.
+- **The baseline weeks are still placeholders** until `impact-baseline.ts` has run on the raw files.
 
 ## 6. Published evidence: the social side of recovery
 
