@@ -1,19 +1,28 @@
 // QR scanner. QR codes carry a link, so a phone without the app lands on the landing page; in the app, the link's
 // path is shown (a pack routes it, e.g. a check-in). Move Together: a club sticker's /c/<pattern> link opens Check in
-// for that session on the day of the demo clock.
+// for that session on the day of the demo clock; a friend's /f/<code> link (their Profile QR) adds them as a friend.
 import { useState } from "react";
 import { router } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { Text, View } from "react-native";
 import { api } from "../lib/api.ts";
-import { NOTICE, sessionIdFor, stickerPattern } from "../lib/move-together.ts";
+import { addFriendByCode } from "../lib/friends.ts";
+import { NOTICE, friendCode, sessionIdFor, stickerPattern } from "../lib/move-together.ts";
+import { useUser } from "../lib/session.ts";
 import { Button, Card, Muted, Notice, Screen, colors } from "../lib/ui.tsx";
 
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [friendSaid, setFriendSaid] = useState<string | null>(null);
+  const me = useUser();
+
+  async function addFriend(code: string) {
+    if (!me) return setFriendSaid("Choose who this phone is first, then scan again.");
+    setFriendSaid((await addFriendByCode(me.id, code)).said);
+  }
 
   async function openSticker(pattern: string) {
     try {
@@ -48,6 +57,8 @@ export default function Scan() {
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             const pattern = stickerPattern(data);
             if (pattern) void openSticker(pattern);
+            const code = friendCode(data);
+            if (code) void addFriend(code);
           }}
         />
           <View style={{ backgroundColor: colors.bg, paddingHorizontal: 20, paddingBottom: 28 }}>
@@ -61,9 +72,11 @@ export default function Scan() {
             <Text selectable style={{ fontSize: 16 }}>{scanned}</Text>
             {stickerPattern(scanned) && !problem && <Muted>Opening check-in…</Muted>}
             {problem && <Muted>Couldn&apos;t open check-in ({problem}). Type the code under the sticker instead.</Muted>}
+            {friendCode(scanned) && <Muted>{friendSaid ?? "Adding your friend…"}</Muted>}
           </Card>
           <Button title="Scan again" onPress={() => {
               setProblem(null);
+              setFriendSaid(null);
               setScanned(null);
             }} />
           <Notice>{NOTICE}</Notice>

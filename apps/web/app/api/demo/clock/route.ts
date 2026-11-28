@@ -9,6 +9,7 @@ import { DemoClock, SetDemoClock } from "@base/shared";
 import { body, ok } from "@/server/http.ts";
 import { saveClock } from "@/server/clock.ts";
 import { dueStanding } from "@/server/move-together-standing.ts";
+import { saveStreaks } from "@/server/move-together-streaks.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -26,5 +27,6 @@ export async function POST(req: Request) {
   const from = now();
   await saveClock(db(), input.now);
   await dueStanding(db(), from, now());
+  await saveStreaks(db()); // the week may have turned
   return ok(DemoClock, { now: now() });
 }

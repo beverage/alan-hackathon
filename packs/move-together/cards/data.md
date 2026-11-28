@@ -11,7 +11,7 @@
 
 **First check to make pass:** with the clock at `2026-12-02T12:25:00`, Sophie has one open `slow_week` signal in the private store, and her moment route gives the slow start with Marc's 12:30 Pilates. *Proven by:* a route test, then the phones. Before that, the totals over all users match section 6 of `thryve-plan.md`.
 
-**Depends on:** nobody to start. `rewardFor` and `advanceStreaks` (Alex's lane) turn the history into streaks and Berries (proposed: 13:00); until then, seed the bookings and check-ins and leave the totals to them.
+**Depends on:** nobody to start. `rewardFor` and `advanceStreaks` (Alex's lane) turn the history into streaks and Berries (proposed: 13:00); until then, seed the bookings and check-ins and leave the totals to them. Streaks are built: seed the pairs' history as `check_in` rows (`source = 'history'`), never `pair_streak` values, which `saveStreaks()` recomputes from check-ins on every demo reset and clock move.
 
 **Watch**
 

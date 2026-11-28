@@ -85,8 +85,6 @@ describe("move-together stub routes", () => {
       moment: await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id("sophie")),
       feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
       say: await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text: "hello" }), id("sophie")),
-      checkIn: await (await import("../app/api/check-ins/route.ts")).POST(post({ memberId: "sophie", method: "code", code: "731904" })),
-      pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
       clinician: await (await import("../app/api/clinician/members/[id]/route.ts")).GET(get(), id("sophie")),
       plan: await (await import("../app/api/plans/[id]/route.ts")).PATCH(post({ weeklyDose: 2 }, "PATCH"), id("plan-sophie")),
       approve: await (await import("../app/api/plans/[id]/approve/route.ts")).POST(post({ clinicianId: "claire" }), id("plan-sophie")),
@@ -127,6 +125,9 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     ] as const;
     for (const [t, kind] of steps) expect([t, (await momentAt("sophie", t)).moment?.kind]).toEqual([t, kind]);
     expect((await momentAt("sophie", "2026-12-02T08:00:00")).moment).toBeNull();
+    // check 1 through the route: the day's moments have come, but at night the companion says nothing.
+    expect((await momentAt("sophie", "2026-12-02T20:59:00")).moment?.kind).toBe("ease_off");
+    expect((await momentAt("sophie", "2026-12-02T22:00:00")).moment).toBeNull();
   });
 
   // The answers and memory routes write to the private store now: their checks are in move-together-memory.test.ts.

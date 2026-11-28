@@ -24,7 +24,7 @@ Every route under `apps/web/app/api`, as of 28 Nov, after PR 33 (30 routes). Sha
 | `GET memory` | → `MemoryList` | Stub | ai | `memory` → phone `memory` |
 | `PATCH memory/[lineId]` | `UpdateMemoryLine` → `MemoryList` | Stub | ai | `updateMemoryLine` → phone `memory` |
 | `DELETE memory/[lineId]` | → `MemoryList` | Stub | ai | `deleteMemoryLine` → phone `memory` |
-| `GET feed` | → `Feed` | Stub: `feed.json` up to `now()` | game | `feed` → phone `feed` |
+| `GET feed` | → `Feed` | Real: `feed()` from bookings, check-ins, pauses (and the Monday each ends), the ledger, invitations and her companion lines, only what she may see, up to `now()`, newest first; `feed.json` without a database | game | `feed` → phone `feed` |
 
 ## Social and club routes
 

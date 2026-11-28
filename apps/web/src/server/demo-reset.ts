@@ -4,6 +4,7 @@
 import type { Sql } from "@base/db";
 import { saveClock } from "./clock.ts";
 import { clearPrivate } from "./move-together-private.ts";
+import { saveStreaks } from "./move-together-streaks.ts";
 
 export async function resetDemo(sql: Sql): Promise<void> {
   // No transaction: a reset that fails halfway is safe to run again.
@@ -13,4 +14,5 @@ export async function resetDemo(sql: Sql): Promise<void> {
   for (const { table_name } of tables) await sql`delete from ${sql(table_name)} where source = 'app'`;
   await clearPrivate(sql);
   await saveClock(sql, null);
+  await saveStreaks(sql); // back to what the history alone gives
 }
