@@ -59,6 +59,32 @@ async function facts(sql: Sql, memberId: string, sessionId: string): Promise<Fac
   return f ?? null;
 }
 
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/** The session she means when she asks in her own words: the next one of that activity after now, on the weekday she
+ *  named if she named one. Null when the timetable has none. */
+export async function sessionMeant(sql: Sql, activity: string, words: string): Promise<string | null> {
+  const day = WEEKDAYS.find((d) => new RegExp(`\\b${d}\\b`, "i").test(words));
+  const t = now();
+  const [s] = await sql<{ id: string }[]>`
+    select id from session_instance where activity = ${activity} and (date || 'T' || start) > ${t.slice(0, 16)}
+      ${day ? sql`and extract(dow from date::date) = ${WEEKDAYS.indexOf(day)}` : sql``}
+    order by date, start limit 1`;
+  return s?.id ?? null;
+}
+
+/** A refusal that names no session (a red flag, or an activity with no session to book): logged all the same. */
+export async function refuse(
+  sql: Sql, memberId: string, action: AgentAction["action"], reason: NonNullable<AgentAction["reason"]>, text: string, origin: AgentAction["origin"],
+): Promise<AgentAction> {
+  const line: LoggedAction = {
+    id: `ac-${randomUUID()}`, memberId, action, origin, outcome: "refused", reason, text, sessionId: null, at: now(), undoUntil: null, params: {},
+  };
+  await logAction(sql, line);
+  const { params: _, ...shown } = line;
+  return shown;
+}
+
 /** One of her friends, by the name a moment shows. */
 export async function friendIdByName(sql: Sql, memberId: string, name: string): Promise<string | null> {
   const [f] = await sql<{ id: string }[]>`

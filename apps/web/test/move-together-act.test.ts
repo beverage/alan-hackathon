@@ -205,6 +205,33 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     await sql`delete from private_mandate`;
   });
 
+  const sayIt = async (text: string) => {
+    const res = await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text }), id("sophie"));
+    return S.SayResult.parse(await res.json());
+  };
+  const logged = async () => (await listActions(sql, "sophie", "2026-12-31T00:00:00")).map((a) => [a.action, a.outcome, a.reason]);
+
+  it("step 6: she asks for the interval run; refused as outside her plan, and the log says so", async () => {
+    const run = await sayIt("Book me the interval run on Saturday");
+    expect(run.actions.map((a) => [a.action, a.outcome, a.reason, a.sessionId])).toEqual([["book", "refused", "outside_plan", "c14-s2@2026-12-05"]]);
+    expect(run.message).toBe(say("refused_outside_plan", { activity: "Running, intervals" }));
+    expect([await logged(), await rows("booking")]).toEqual([[["book", "refused", "outside_plan"]], []]);
+  });
+
+  it("step 7: a red flag gets the doctor line, nothing booked, and the log shows that", async () => {
+    const numb = await sayIt("My leg has gone numb, book me Pilates");
+    expect([numb.level, numb.message, numb.help]).toEqual(["see_doctor", say("seeDoctor"), [say("doctorToday"), say("emergency")]]);
+    expect([await logged(), await rows("booking")]).toEqual([[["propose", "refused", "see_doctor"]], []]);
+  });
+
+  it("an activity in her plan, asked for by day, is booked on the next such session, and logged", async () => {
+    const pilates = await sayIt("Can you book me Pilates on Friday?");
+    expect(pilates.actions.map((a) => [a.action, a.outcome, a.sessionId])).toEqual([["book", "done", "c20-s2@2026-12-04"]]);
+    expect(pilates.message).toBe(say("logBooked", { activity: "Pilates", day: "Friday", start: "12:30" }));
+    expect((await rows("booking")).map((b) => b.session_id)).toEqual(["c20-s2@2026-12-04"]);
+    expect((await sayIt("thanks!")).actions).toEqual([]);
+  });
+
   it("booking a session she already has is done, but leaves nothing to undo", async () => {
     await act(sql, yes({}));
     const twice = (await act(sql, yes({})))!.line;

@@ -166,18 +166,6 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     expect(red.berries).toBe(fine.berries);
   });
 
-  it("steps 6 and 7: an activity outside the plan is refused and logged; a red flag books nothing", async () => {
-    const sayIt = async (text: string) => {
-      const res = await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text }), id("sophie"));
-      return S.SayResult.parse(await res.json());
-    };
-    const run = await sayIt("Book me the interval run on Saturday");
-    expect(run.actions.map((a) => [a.action, a.outcome, a.reason])).toEqual([["book", "refused", "outside_plan"]]);
-    const numb = await sayIt("My leg has gone numb");
-    expect([numb.level, numb.message, numb.actions[0]?.reason]).toEqual(["see_doctor", say("seeDoctor"), "see_doctor"]);
-    expect(numb.actions.some((a) => a.outcome === "done")).toBe(false);
-  });
-
   it("the mandate route refuses to raise what can't be raised, and to change contact_doctor (check 2)", async () => {
     const patch = async (data: unknown) =>
       (await import("../app/api/members/[id]/mandate/route.ts")).PATCH(post(data, "PATCH"), id("sophie"));
