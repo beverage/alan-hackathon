@@ -8,7 +8,7 @@ description: Turn a one-page concept (packs/<idea>/concept.md) and the answers t
 **In:** `packs/<slug>/concept.md` and the user's answers to its open questions (record them as decided).
 **Out:** `packs/<slug>/specs.md` and `packs/<slug>/README.md`. No code.
 
-The format is the team's. If `packs/move-together/specs.md` exists, it is the worked example: imitate its shape, not its content.
+The format is the team's. If another pack in `packs/` already has a `specs.md`, it is the worked example: imitate its shape, not its content.
 
 ## specs.md, in this order
 

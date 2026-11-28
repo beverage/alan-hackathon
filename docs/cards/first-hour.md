@@ -4,7 +4,7 @@ Qovery is mandatory, and the model is Claude on Amazon Bedrock through the hacka
 
 ## 9:00, Alex: the repo, then the team space
 
-1. **The repo goes on GitHub first** (it stays local until now), so the other three can clone while you do the rest. On `main`, check that nothing private is tracked: `git ls-files | grep -E '^(HANDOFF\.md|docs/handoff/|packs/(move-together|_rehearsal)/)'` prints nothing, and `npm run guard` passes. Then:
+1. **The repo goes on GitHub first** (it stays local until now), so the other three can clone while you do the rest. On `main`, check that nothing private is tracked: `git ls-files HANDOFF.md docs/handoff` prints nothing, `git ls-files packs` prints only `packs/README.md`, and `npm run guard` passes. Then:
    ```
    gh repo create <owner>/<name> --public --source . --remote origin --push
    gh api -X PUT repos/<owner>/<name>/collaborators/<their GitHub username>   # once per teammate
@@ -24,27 +24,28 @@ Qovery is mandatory, and the model is Claude on Amazon Bedrock through the hacka
    ```
    npm run bootstrap -- --url https://<qovery address> --live
    ```
-   It pushes, checks CI, sets up the database (add `--skip-db` if it isn't reachable from the laptop: the container does it anyway), deploys, smoke-tests health, the working slice and one real call through the gateway, and prints the addresses. `/api/health` should name the model `gateway:claude-sonnet`.5. Post the addresses in the team chat. Open `/screen` on a laptop.
+   It pushes, checks CI, sets up the database (add `--skip-db` if it isn't reachable from the laptop: the container does it anyway), deploys, smoke-tests health, the working slice and one real call through the gateway, and prints the addresses. `/api/health` should name the model `gateway:claude-sonnet`.
+5. Post the addresses in the team chat. Open `/screen` on a laptop.
 6. Point the demo phones at the hosted API: `EXPO_PUBLIC_API_URL=https://<host> npm run update:demo -w @base/mobile`, then "Check for update now" on each phone.
 
 ## 10:00 to 10:10, Hlib and Kyrylo (Sundar joins): the call
 
 Check the idea against the challenges and criteria. One person writes them into `packs/<idea>/kickoff.md`, including what Thryve presents. At 10:10: **stay, adapt or pivot.** Pivot only if challenges are mandatory and none fits, or Alan already has this.
 
-## Stay or adapt (Move Together)
+## Stay or adapt (the current idea)
 
 | Time | What |
 | --- | --- |
-| 10:10 | Alex pushes the pack. The folder is listed in `.git/info/exclude`, so take it off that list first: `sed -i '' '\|^/packs/move-together/$|d' .git/info/exclude && git add packs/move-together && git commit -m "Add the Move Together pack" && git push` (HANDOFF.md and docs/handoff/ stay local unless Alex decides otherwise) |
-| 10:10 to 10:25 | `scaffold` on `packs/move-together/specs.md` (Alex's agent), adapting at most one spec |
+| 10:10 | Alex pushes the idea's pack, `packs/<idea>/`. Until now it is listed in `.git/info/exclude`, so delete its line there first, then `git add packs/<idea> && git commit -m "Add the <idea> pack" && git push` (HANDOFF.md and docs/handoff/ stay local unless Alex decides otherwise) |
+| 10:10 to 10:25 | `scaffold` on `packs/<idea>/specs.md` (Alex's agent), adapting at most one spec |
 | 10:25 | PR merged, CI green, deploy. Phones: "Check for update now" |
-| 10:30 | **Fan out** with the lane cards in `packs/move-together/cards/` |
+| 10:30 | **Fan out** with the lane cards in `packs/<idea>/cards/` |
 
 ## Pivot
 
 | Time | What |
 | --- | --- |
-| 10:10 to 10:25 | Recorded brainstorm, 15 minutes, Move Together as the default to beat. Save the transcript to `packs/<slug>/brainstorm.md` |
+| 10:10 to 10:25 | Recorded brainstorm, 15 minutes, the current idea as the default to beat. Save the transcript to `packs/<slug>/brainstorm.md` |
 | 10:25 | `brief` → `concept.md`, then one round of questions, "accept all recommendations" allowed |
 | 10:35 to 10:50 | `decompose` → `specs.md`; `scaffold` → stubs and cards. The team reads the demo script meanwhile |
 | 10:50 to 11:00 | Lanes picked, PR merged, deployed |
