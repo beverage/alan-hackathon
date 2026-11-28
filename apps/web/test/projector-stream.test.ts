@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ActionLog, Moment } from "@base/shared";
 import { remember, timeline } from "../app/projector/stream.ts";
 import { demoSamples } from "../app/projector/demo.ts";
-import { dayTime, nextStep, steps } from "../src/demo-steps.ts";
+import { currentStep, dayTime, nextStep, steps } from "../src/demo-steps.ts";
 import actions from "../../../packs/move-together/fixtures/actions.json" with { type: "json" };
 import moments from "../../../packs/move-together/fixtures/moments.json" with { type: "json" };
 
@@ -75,5 +75,13 @@ describe("demo clock helpers", () => {
     expect(nextStep(steps[0]!.at)).toBe(steps[1]);
     expect(nextStep("2099-01-01T00:00:00")).toBeNull();
     expect(dayTime("2026-12-02T12:25:00")).toBe("Wednesday 2 December · 12:25");
+  });
+
+  it("gives every step a hint for the stage, and Marc never has to tap or scan", () => {
+    expect(currentStep("2026-11-28T12:00:00")).toBeNull();
+    expect(currentStep(steps[1]!.at)).toBe(steps[1]);
+    expect(currentStep("2099-01-01T00:00:00")).toBe(steps.at(-1));
+    for (const s of steps) expect(s.hint.length).toBeGreaterThan(10);
+    for (const s of steps) expect(s.hint).not.toMatch(/Marc: (?!nothing)/);
   });
 });
