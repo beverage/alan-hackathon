@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import { CurrentMoment, Moment, type DelegateAction, type MomentKind } from "@base/shared";
+import { seedMomentFixtures } from "../../../packs/move-together/seed.ts";
 import { migrate, seed } from "../../../db/run.ts";
 import {
   incognitoSpans, isNight, moments, whyCard, type CompanionMember, type DueMoment, type HerAnswer,
@@ -306,6 +307,7 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
     process.env.DB_SCHEMA = schema;
     await migrate(admin, schema);
     await seed(admin);
+    await seedMomentFixtures(admin, true);
   });
   afterAll(async () => {
     setNow(null);
@@ -325,7 +327,7 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
 
   it("after 'not this one', stops showing it; follow-ups still come, and the next proposal the day after", async () => {
     expect((await answer("2026-12-02T12:27:00", { momentId: "mo-sophie-1", choice: "not_this_one" })).status).toBe(201);
-    expect(await admin`select moment_id, choice from private_answer where member_id = 'sophie'`)
+    expect(await admin`select moment_id, choice from private_answer where member_id = 'sophie' and source = 'app'`)
       .toEqual([{ moment_id: "mo-sophie-1", choice: "not_this_one" }]);
     expect((await get("2026-12-02T12:30:00")).moment).toBeNull();
     expect((await get("2026-12-02T13:45:00")).moment?.kind).toBe("afterwards");

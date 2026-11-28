@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import * as S from "@base/shared";
+import { seedMomentFixtures } from "../../../packs/move-together/seed.ts";
 import { migrate, seed } from "../../../db/run.ts";
 import { book } from "../src/server/move-together-bookings.ts";
 import { act, swap, undo, type ActInput, type SwapInput } from "../src/server/move-together-act.ts";
@@ -28,6 +29,7 @@ describe.skipIf(!url)("move-together act(): book and tell_friend", () => {
     process.env.DB_SCHEMA = schema;
     await migrate(sql, schema);
     await seed(sql);
+    await seedMomentFixtures(sql, true);
   });
   beforeEach(async () => {
     setNow("2026-12-02T12:25:00");

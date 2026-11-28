@@ -4,6 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { seedAcceptedOffers } from "../../apps/web/src/server/move-together-private.ts";
 import type { Sql } from "../../db/client.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,7 +28,7 @@ type Timetable = {
 };
 
 /** Check-ins before the demo week (fixtures/history.json): made up, with the data's shape. */
-type History = { checkIns: { memberId: string; sessionId: string; at: string }[] };
+type History = { acceptedOffers: Parameters<typeof seedAcceptedOffers>[1]; checkIns: { memberId: string; sessionId: string; at: string }[] };
 
 type ScriptedBooking = { memberId: string; sessionId: string; createdAt: string; source: "app" | "history" };
 
@@ -201,11 +202,16 @@ export async function seed(sql: Sql): Promise<void> {
           starts_at = excluded.starts_at, ends_at = excluded.ends_at, label = excluded.label`;
       }
 
-  // The companion's moments for the demo, scripted (companion.md, section 8): history rows that show when the clock
-  // reaches them, until the triggers and the clock's step write them. Wording and choices are the fixture's.
+  await seedMomentFixtures(sql, false);
+  await seedAcceptedOffers(sql, history.acceptedOffers);
+}
+
+/** Unit and route tests can opt into the scripted cards to exercise individual responses in isolation. */
+export async function seedMomentFixtures(sql: Sql, scripted: boolean) {
   const moments = JSON.parse(await readFile(join(here, "fixtures/moments.json"), "utf8")) as { moment: ScriptedMoment }[];
   const byName = (name: string | null) => (name ? (people.find((p) => p.name === name)?.id ?? null) : null);
   for (const { moment: m } of moments) {
+    if (!scripted && m.kind !== "slow_start") continue;
     const row = {
       id: m.id,
       member_id: m.memberId,
@@ -228,6 +234,4 @@ export async function seed(sql: Sql): Promise<void> {
       choices = excluded.choices, feeling = excluded.feeling, words = excluded.words`;
   }
 
-  // T2: history goes here. Server data: bookings, check-ins, pauses, ledger, fair play. The private store (private_*):
-  // her profile, wearable days, signals, the companion's moments, her answers and memory.
 }

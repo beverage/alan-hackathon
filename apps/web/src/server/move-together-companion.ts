@@ -7,6 +7,7 @@
 // Only the member's own routes may import it: it reaches the private store.
 import type { Sql } from "@base/db";
 import type { Answer, Member, Moment, MomentKind } from "@base/shared";
+import { weekOf } from "./move-together-game.ts";
 import { backOff, type Proposal } from "./move-together-backoff.ts";
 import { KEEP_OUT, type Weights } from "./move-together-memory.ts";
 import { dueMoments, herAnswers, recall, writeMoment } from "./move-together-private.ts";
@@ -25,7 +26,7 @@ export const DAY_FROM = "08:00";
 /** Moments that follow something she just did (a session, an answer, a second decline), so they do not count against
  *  the budget of one unprompted message a day and still come while backOff() holds new proposals back (*proposed*).
  *  Every other kind is the companion speaking first. */
-export const FOLLOW_UPS: ReadonlySet<MomentKind> = new Set<MomentKind>(["afterwards", "ease_off", "two_declines"]);
+export const FOLLOW_UPS: ReadonlySet<MomentKind> = new Set<MomentKind>(["afterwards", "ease_off", "two_declines", "dose_reached"]);
 
 export type HerAnswer = Pick<Answer, "momentId" | "choice" | "feeling" | "at">;
 /** A moment with the id of the friend it names, which memory's friend weights are keyed by. Never sent out. */
@@ -131,8 +132,11 @@ function shownCards(member: CompanionMember, now: string): DueMoment[] {
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const shown: DueMoment[] = [];
   let budgetDay = "";
+  let completedThrough = "";
   for (const m of mine) {
     if (isNight(m.at) || inSpan(m.at, member.incognitoSpans) || !memoryLets(m, member.weights)) continue;
+    if (m.kind === "dose_reached") completedThrough = weekOf(day(m.at)).sunday;
+    if (m.action === "book" && day(m.at) <= completedThrough) continue;
     const held = backOff(history(shown, member.answers, m.at), m.at);
     const unprompted = !FOLLOW_UPS.has(m.kind);
     if (held.silent || (unprompted && (held.quietUntil !== null || budgetDay === day(m.at)))) continue;

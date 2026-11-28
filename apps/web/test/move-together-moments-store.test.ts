@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
 import * as S from "@base/shared";
+import { seedMomentFixtures } from "../../../packs/move-together/seed.ts";
 import { migrate, seed } from "../../../db/run.ts";
 import { clearPrivate, findMoment, latestCare, stricter } from "../src/server/move-together-private.ts";
 import { say } from "../src/server/move-together-words.ts";
@@ -36,6 +37,7 @@ describe.skipIf(!url)("move-together moments and answers in the private store", 
     process.env.DB_SCHEMA = schema;
     await migrate(sql, schema);
     await seed(sql);
+    await seedMomentFixtures(sql, true);
   });
   beforeEach(async () => {
     for (const t of ["booking", "invitation", "private_action", "private_answer", "private_memory", "private_mandate"]) await sql`delete from ${sql(t)}`;

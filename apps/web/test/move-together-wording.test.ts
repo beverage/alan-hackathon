@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setNow, stubProvider, type ModelRequest, type Provider } from "@base/core";
 import { connect } from "@base/db";
 import { CurrentMoment, type Moment } from "@base/shared";
+import { seedMomentFixtures } from "../../../packs/move-together/seed.ts";
 import { migrate, seed } from "../../../db/run.ts";
 import { fillTemplate, wordTemplate } from "../src/server/move-together-ai.ts";
 import { setProvider } from "../src/server/model.ts";
@@ -195,6 +196,7 @@ describe.skipIf(!url)("through the clock and the moment route, against the datab
     process.env.DB_SCHEMA = schema;
     await migrate(db, schema);
     await seed(db);
+    await seedMomentFixtures(db, true);
     setProvider(r.model);
   });
   afterAll(async () => {

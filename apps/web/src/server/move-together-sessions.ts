@@ -38,7 +38,7 @@ export function friendsLine(names: string[]): string | null {
 }
 
 /** The candidates for her on `date`, filtered and in the fixed order, each with what the list shows beside it. */
-export async function candidatesFor(sql: Sql, memberId: string, date: string, now: string) {
+export async function candidatesFor(sql: Sql, memberId: string, date: string, now: string, releasing?: string) {
   const empty = { candidates: [] as (Candidate & { friendIds: string[]; friendNames: string[]; reason: string | null; label: string })[], planText: "" };
   const care = await latestCare(sql, memberId, now);
   if (care === "see_doctor") return empty;
@@ -49,7 +49,8 @@ export async function candidatesFor(sql: Sql, memberId: string, date: string, no
     const from = monday(date);
     const [{ n }] = await sql<{ n: number }[]>`
       select count(*)::int as n from booking b join session_instance w on w.id = b.session_id
-      where b.member_id = ${memberId} and w.date between ${from} and to_char(${from}::date + 6, 'YYYY-MM-DD')`;
+      where b.member_id = ${memberId} and b.created_at <= ${now}
+        ${releasing ? sql`and b.session_id <> ${releasing}` : sql``} and w.date between ${from} and to_char(${from}::date + 6, 'YYYY-MM-DD')`;
     if (plan.weekly_dose - n <= 0) return empty; // the dose is reached: rest counts too
   }
 

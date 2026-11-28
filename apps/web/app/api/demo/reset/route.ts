@@ -4,12 +4,13 @@ import { now, setNow } from "@base/core";
 import { db, isConfigured } from "@base/db";
 import { DemoClock } from "@base/shared";
 import { ok } from "@/server/http.ts";
+import { serializeClockChange } from "@/server/clock.ts";
 import { resetDemo } from "@/server/demo-reset.ts";
 
 export const dynamic = "force-dynamic";
 
 export async function POST() {
-  if (isConfigured()) await resetDemo(db());
+  if (isConfigured()) await serializeClockChange(() => resetDemo(db()));
   else setNow(null);
   return ok(DemoClock, { now: now() });
 }

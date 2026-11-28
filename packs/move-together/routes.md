@@ -55,7 +55,7 @@ Nice to have since the pivot (`companion.md`, section 11, open question 1).
 | Method and path | In → out | Status | Owner | Client method → caller |
 | --- | --- | --- | --- | --- |
 | `GET /api/demo/clock` | → `DemoClock` | Real: kept in Postgres, in memory without a database | game | `demoClock` → phone `scan`, `profile` |
-| `POST /api/demo/clock` | `SetDemoClock` → `DemoClock` | Real. Its step from A to B first words each moment that comes in it (`wordDue`: the model's template, stored once per moment, before the clock moves; a failure keeps the fixed text), then makes the standing bookings (`dueStanding`) and works the streaks out again. The moments themselves are still scripted in the seed, except `slow_start` | game | `setDemoClock` → web `/desk`, `/projector` |
+| `POST /api/demo/clock` | `SetDemoClock` → `DemoClock` | Real. Its step from A to B makes the standing bookings (`dueStanding`) and companion cards from real bookings, attendance, feedback and approved weekly dose, then words each card once, computes streaks and publishes the new clock | game | `setDemoClock` → web `/desk`, `/projector` |
 | `POST /api/demo/reset` | → `DemoClock` | Real: deletes every `source = 'app'` row, the private store included, keeps the history, puts the clock back | game | `resetDemo` → web `/projector` |
 
 ## Base routes (any pack)

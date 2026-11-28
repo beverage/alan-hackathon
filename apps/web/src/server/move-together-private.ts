@@ -137,7 +137,7 @@ async function momentRows(
     left join session_instance r on r.id = m.replaces_session_id left join activity_type rt on rt.id = r.activity
     left join visible rf on rf.id = m.replaces_friend_id
     where (m.friend_id is null or f.id is not null or m.kind = 'slow_start') and (m.replaces_friend_id is null or rf.id is not null)
-      and m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
+      and m.status <> 'expired' and m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
   const kept: MomentRow[] = [];
   for (const r of rows) {
@@ -199,11 +199,41 @@ export const dueMoments = async (sql: Sql, memberId: string, now: string) => wor
 
 /** A card the companion raises itself, such as asking why after two declines (move-together-companion.ts). Written
  *  once per id, with source 'app', so the demo reset clears it. */
-export async function writeMoment(sql: Sql, m: Moment): Promise<void> {
-  await sql`insert into private_moment (id, member_id, kind, at, text, session_id, action, choices, feeling, words)
+export async function writeMoment(sql: Sql, m: Moment, friendId: string | null = null, replacesFriendId: string | null = null): Promise<void> {
+  await sql`insert into private_moment (id, member_id, kind, at, text, session_id, action, choices, feeling, words, friend_id, replaces_session_id, replaces_friend_id)
     values (${m.id}, ${m.memberId}, ${m.kind}, ${m.at}, ${m.text}, ${m.session?.id ?? null}, ${m.action},
-      ${sql.json(m.choices)}, ${m.feeling}, ${m.words})
+      ${sql.json(m.choices)}, ${m.feeling}, ${m.words}, ${friendId}, ${m.replaces?.id ?? null}, ${replacesFriendId})
     on conflict (id) do nothing`;
+}
+
+/** Two earlier, explicitly accepted proposals in the made-up demo history. These are inputs to the standing rule. */
+export async function seedAcceptedOffers(sql: Sql, offers: { memberId: string; friendId: string; sessionId: string; at: string }[]) {
+  for (const o of offers) {
+    const id = `accepted/${o.memberId}/${o.sessionId}`;
+    await sql`insert into private_moment (id, member_id, friend_id, session_id, at, kind, action, text, source)
+      values (${id}, ${o.memberId}, ${o.friendId}, ${o.sessionId}, ${o.at}, 'friend_going', 'book', 'Join this session?', 'history')
+      on conflict (id) do nothing`;
+    await sql`insert into private_answer (id, member_id, moment_id, at, kind, choice, level, source)
+      values (${id}, ${o.memberId}, ${id}, ${o.at}, 'friend_going', 'yes', 'carry_on', 'history') on conflict (id) do nothing`;
+  }
+}
+
+/** Feedback that first asked for a gentler follow-up during this clock step. */
+export function easeOffEvents(sql: Sql, from: string, to: string) {
+  return sql<{ member_id: string; id: string; at: string }[]>`
+    select member_id, id, at from private_answer
+    where level = 'ease_off' and at >= ${from} and at < ${to} order by at, id`;
+}
+
+/** Count affirmative answers for distinct sessions of this pattern with this friend. */
+export async function repeatedYes(sql: Sql, memberId: string, pattern: string, friendId: string, until: string) {
+  const [r] = await sql<{ n: number }[]>`
+    select count(distinct m.session_id)::int as n from private_moment m
+    join private_answer a on a.moment_id = m.id and a.member_id = m.member_id and a.choice = 'yes'
+    join session_instance s on s.id = m.session_id
+    where m.member_id = ${memberId} and m.friend_id = ${friendId} and m.action = 'book'
+      and m.kind <> 'standing_offer' and s.pattern_id = ${pattern} and a.at <= ${until}`;
+  return (r?.n ?? 0) >= 3;
 }
 
 /** One of her moments, once it has come by `now`; null otherwise. */
@@ -363,7 +393,7 @@ export async function rememberWords(sql: Sql, memberId: string, momentId: string
 /** What the companion said to her first, up to `until`, for her own feed. */
 export async function spokenUntil(sql: Sql, memberId: string, until: string): Promise<{ id: string; at: string; text: string }[]> {
   return sql<{ id: string; at: string; text: string }[]>`
-    select id, at, text from private_moment where member_id = ${memberId} and at <= ${until}`;
+    select id, at, text from private_moment where member_id = ${memberId} and status <> 'expired' and at <= ${until}`;
 }
 
 /** A session's activity id and start, for an event about it. Null when the session is unknown. */

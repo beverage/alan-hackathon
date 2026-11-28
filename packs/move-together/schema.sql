@@ -312,6 +312,12 @@ create table if not exists private_answer (
   source text not null default 'app' check (source in ('app', 'history'))
 );
 
+-- Retire unplayed rehearsal cards on upgrade. Keep answered cards and their history.
+update private_moment m set status = 'expired'
+where m.source = 'history' and m.status = 'open' and m.member_id = 'sophie'
+  and m.id in ('mo-sophie-2', 'mo-sophie-3', 'mo-sophie-4', 'mo-sophie-5', 'mo-sophie-6', 'mo-sophie-7')
+  and not exists (select 1 from private_answer a where a.member_id = m.member_id and a.moment_id = m.id);
+
 -- What the companion remembers: weights per activity, hour and friend, and her answers. She can edit and delete each line.
 create table if not exists private_memory (
   id text primary key,

@@ -8,8 +8,8 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 
 **Checks of section 10**
 
-- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). Her moments come from the private store and stop once answered (#52), but they are scripted in the seed: the triggers in section 4's table aren't plain code yet.
-- [ ] 2. Stepping the clock gives the cards in order: this passes on the stubs (`move-together.test.ts`). It's left unticked because `due(A, B)` writes only standing bookings so far, not moments.
+- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). Her moments come from the private store and stop once answered (#52).
+- [x] 2. The clock writes the cards from attendance, feedback, bookings and approvals. The PostgreSQL demo walk checks their order, resets, then walks the same steps again (`move-together-demo-walk.test.ts`).
 - [x] 3. A red flag gives the doctor line and no proposal (`move-together.test.ts`, `move-together-act.test.ts` step 7)
 - [x] 4. No friend, club or clinician route reaches the private store (`move-together.test.ts`)
 - [x] 5. Beyond the dose, or an answer reporting pain, changes no Berries but the flat 2 (`move-together-game.test.ts`, `move-together-memory.test.ts`)
@@ -196,7 +196,7 @@ There is no background job: moving the clock is the whole simulation. The phones
 - **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
 - **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
 - **The demo's bookings are scripted** in `fixtures/demo-bookings.json`: Marc at Wednesday's 12:30 Pilates and Thursday's swim, Léa at Friday's 17:00 Pilates and her Saturday walk, Marc at the next Wednesday's Pilates (history rows). Sophie's own Thursday swim is an app row, because the swap frees it and `unbook()` frees app rows only. The demo reset puts it back, and turns her incognito and sharing back to the seed's.
-- **The demo's moments are scripted for now:** the seed puts the cards of `fixtures/moments.json` into `private_moment` as history rows, until the triggers and the step's `due()` write them. Answered or not is read from `private_answer` up to `now()`, so stepping back reopens a card and the reset keeps the scripted ones.
+- A clock step creates the after-session, gentler swap, weekly completion, friend, standing, and welcome-back cards from database events. Replaying a step preserves the first card for each event. Only slow start retains a scripted fallback in the running database. For the standing-offer rehearsal, `fixtures/history.json` supplies two invented past yeses. A skipped session has no after-session card.
 
 ## 9. The toy
 
