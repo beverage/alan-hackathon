@@ -11,8 +11,8 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "@base/db";
 import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
 import { MANDATE_DEFAULTS } from "./move-together-delegate.ts";
-import { fold, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
-import { say } from "./move-together-words.ts";
+import { fold, memoryAllows, rowsFor, STEP, type MemoryEvent, type MemoryRow, type Weights } from "./move-together-memory.ts";
+import { momentLine, say } from "./move-together-words.ts";
 
 export const PRIVATE_TABLES = [
   "private_profile",
@@ -133,18 +133,53 @@ async function momentRows(
     where m.member_id = ${memberId} and m.at <= ${now} ${momentId ? sql`and m.id = ${momentId}` : sql``}
     order by m.at`;
   const kept: MomentRow[] = [];
-  for (const r of rows) if (r.kind !== "slow_start" || (await slowWeekAllows(sql, memberId, r.at.slice(0, 10)))) kept.push(r);
+  for (const r of rows) {
+    if (r.kind !== "slow_start") { kept.push(r); continue; }
+    const card = await slowStartCard(sql, memberId, r);
+    if (card) kept.push(card);
+  }
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id }));
 }
 
-/** A slow_start card comes only when her data agrees (decision 2026-11-28-1331): her latest snapshot by that day says
- *  the slow week is detected, and known by then. With no snapshot by that day, the scripted card stands, so the demo
- *  and CI run without the private import. */
-async function slowWeekAllows(sql: Sql, memberId: string, day: string): Promise<boolean> {
+/** A slow_start card follows her data (decision 2026-11-28-1331). With no snapshot by that day, the scripted card
+ *  stands, so the demo and CI run without the private import. With one, it comes only when the slow week is detected
+ *  and known by then, and plain code picks what it proposes (slowStartPick); with nothing to propose, no card. */
+async function slowStartCard(sql: Sql, memberId: string, r: MomentRow): Promise<MomentRow | null> {
+  const day = r.at.slice(0, 10);
   const ctx = await readCompanionContext(sql, memberId, day, "slow_week");
-  if (ctx.status === "unavailable") return true;
+  if (ctx.status === "unavailable") return r;
   const week = ctx.evidence as z.infer<typeof SlowWeek>;
-  return week.status === "detected" && week.known_from_demo <= day;
+  if (week.status !== "detected" || week.known_from_demo > day) return null;
+  const pick = await slowStartPick(sql, memberId, r.at);
+  if (!pick) return null;
+  return { ...r, friend: pick.friend, friend_id: pick.friend_id, s_id: pick.s_id, s_name: pick.s_name, s_activity: pick.s_activity, s_date: pick.s_date,
+    s_start: pick.s_start, text: momentLine("slow_start", { friend: pick.friend, activity: pick.s_activity, start: pick.s_start }) };
+}
+
+/** What a slow_start card proposes, in plain code (companion.md, sections 4 and 13): a session later that day that a
+ *  friend has booked by `at`, in her approved plan, free in her calendar and not kept out by her memory. Only a friend
+ *  who shares and is not in incognito is named. Friends she likes going with first, then the earliest; null if none. */
+export async function slowStartPick(sql: Sql, memberId: string, at: string) {
+  const rows = await sql<{ s_id: string; s_name: string; activity_id: string; s_activity: string; s_date: string; s_start: string;
+    friend_id: string; friend: string }[]>`
+    select si.id as s_id, si.name as s_name, si.activity as activity_id, t.label as s_activity, si.date as s_date,
+      si.start as s_start, fm.id as friend_id, u.name as friend
+    from booking b
+    join member fm on fm.id = b.member_id and fm.sharing and not fm.incognito
+    join app_user u on u.id = fm.id
+    join friendship f on (f.a = ${memberId} and f.b = fm.id) or (f.b = ${memberId} and f.a = fm.id)
+    join session_instance si on si.id = b.session_id and si.date = ${at.slice(0, 10)} and si.start > ${at.slice(11, 16)}
+    join activity_type t on t.id = si.activity
+    join plan p on p.member_id = ${memberId} and p.status = 'approved'
+      and p.activity_types @> jsonb_build_array(jsonb_build_object('activityId', si.activity))
+    where b.created_at <= ${at}
+    order by si.start, fm.id`;
+  if (!rows.length) return null;
+  const busy = await clashes(sql, memberId, rows.map((r) => r.s_id));
+  const { weights } = await recall(sql, memberId, at);
+  const open = rows.filter((r) => !busy.has(r.s_id) && (weights.friend[r.friend_id] ?? 0) >= 0
+    && memoryAllows(weights, { activity: r.activity_id, start: r.s_start }));
+  return open.sort((a, b) => (weights.friend[b.friend_id] ?? 0) - (weights.friend[a.friend_id] ?? 0))[0] ?? null;
 }
 
 /** Her moments that have come by `now`, answered or not: moments() picks the latest and decides from her answers
@@ -227,7 +262,7 @@ export async function findAction(sql: Sql, memberId: string, actionId: string): 
 /** Her log up to `until`, newest first. */
 export async function listActions(sql: Sql, memberId: string, until: string): Promise<LoggedAction[]> {
   const rows = await sql<ActionRow[]>`
-    select * from private_action where member_id = ${memberId} and at <= ${until} order by at desc, id desc`;
+    select * from private_action where member_id = ${memberId} and at <= ${until} order by at desc, seq desc`;
   return rows.map(toAction);
 }
 

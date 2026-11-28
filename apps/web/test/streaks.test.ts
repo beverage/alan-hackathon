@@ -30,6 +30,7 @@ describe.skipIf(!url)("pair streaks", () => {
     process.env.DEMO_NOW = "2026-12-02T12:25:00"; // where a reset puts the clock, as on the day
     await migrate(sql, schema);
     await seed(sql);
+    await sql`delete from booking`; // the seed books Marc on this Pilates for demo step 1; checkIn() books it fresh
     for (const date of ["2026-11-11", "2026-11-18", "2026-11-25"])
       await sql`insert into session_instance (id, pattern_id, club_id, activity, name, area, date, start, duration_min, price_eur, spots_left)
         select ${`c08-s2@${date}`}, pattern_id, club_id, activity, name, area, ${date}, start, duration_min, price_eur, spots_left

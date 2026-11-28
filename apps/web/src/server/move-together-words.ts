@@ -8,7 +8,10 @@ export const say = sentences({
   invitationOn: "{friend} is going to {activity} on {day} at {start}. Join if you're up for it",
   nudgeMember: "A slow start to the week. {friend} is going to {activity} at {start}.",
   nudgeFriend: "Keep your streak with {member} going: ask them along to {activity} at {start}?",
-  rankFallback: "Sorted by spots left, then friends going",
+  rankFallback: "Sorted by friends going, then spots left",
+  // The shared reason when a friend is going (spec 2, check 4). Names only, never why.
+  oneFriendGoing: "{friend} is going",
+  friendsGoing: "{friends} are going",
   notPersonalised: "General suggestions, not personalised yet",
   paused: "Streak paused",
   // The feed (companion.md, section 7). A line a friend or the pair reads carries no reason and no health word.
@@ -19,6 +22,10 @@ export const say = sentences({
   feedYouPaused: "You paused this week. Your streaks are safe",
   feedResumed: "Your streak with {friend} is on again",
   feedYouResumed: "Your streaks are on again",
+  feedJoined: "{friend} just joined Move Together",
+  feedYouJoined: "Welcome to Move Together",
+  feedClubAdded: "{club} added a session: {activity}, {weekday} at {start}",
+  feedClubBeginner: "{club} added a beginner session: {activity}, {weekday} at {start}",
   feedBerries: "+{amount} Berries: {why}",
   feedBerriesPlain: "+{amount} Berries",
   feedSpent: "{amount} Berries spent",

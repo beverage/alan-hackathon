@@ -153,6 +153,28 @@
   {
     "level": "carry_on",
     "moment": {
+      "id": "mo-sophie-6",
+      "memberId": "sophie",
+      "kind": "dose_reached",
+      "at": "2026-12-04T17:50:00",
+      "text": "With Saturday's walk, that's your 3 sessions this week. Rest counts too: nothing more to plan until Monday.",
+      "session": null,
+      "friendName": null,
+      "action": null,
+      "replaces": null,
+      "choices": [
+        {
+          "id": "ok",
+          "label": "Thanks"
+        }
+      ],
+      "feeling": false,
+      "words": false
+    }
+  },
+  {
+    "level": "carry_on",
+    "moment": {
       "id": "mo-sophie-5",
       "memberId": "sophie",
       "kind": "standing_offer",
@@ -172,6 +194,42 @@
         {
           "id": "yes",
           "label": "Yes, every week"
+        },
+        {
+          "id": "not_now",
+          "label": "Not now"
+        }
+      ],
+      "feeling": false,
+      "words": false
+    }
+  },
+  {
+    "level": "carry_on",
+    "moment": {
+      "id": "mo-sophie-7",
+      "memberId": "sophie",
+      "kind": "welcome_back",
+      "at": "2026-12-14T09:00:00",
+      "text": "Léa is back this week. Pilates together on Friday at 17:00?",
+      "session": {
+        "id": "c08-s3@2026-12-18",
+        "name": "Pilates Collective Republique",
+        "activity": "Pilates",
+        "date": "2026-12-18",
+        "start": "17:00"
+      },
+      "friendName": "Léa",
+      "action": "book",
+      "replaces": null,
+      "choices": [
+        {
+          "id": "yes",
+          "label": "Yes"
+        },
+        {
+          "id": "not_this_one",
+          "label": "Not this one"
         },
         {
           "id": "not_now",

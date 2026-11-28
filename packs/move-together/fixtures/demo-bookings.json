@@ -1,0 +1,8 @@
+[
+  { "memberId": "marc", "sessionId": "c08-s2@2026-12-02", "createdAt": "2026-11-30T19:00:00", "source": "history", "why": "Step 1: Marc is going to Wednesday's 12:30 Pilates (cast.md: his data shows effort there), so slowStartPick finds him" },
+  { "memberId": "marc", "sessionId": "c06-s1@2026-12-03", "createdAt": "2026-11-29T18:24:00", "source": "history", "why": "Step 2: Thursday's swim with Marc" },
+  { "memberId": "sophie", "sessionId": "c06-s1@2026-12-03", "createdAt": "2026-11-30T19:10:00", "source": "app", "why": "Step 2: hers to free, so made in the app; the demo reset puts it back" },
+  { "memberId": "lea", "sessionId": "c08-s3@2026-12-04", "createdAt": "2026-12-01T10:05:00", "source": "history", "why": "Step 2: Léa back on Friday, at the 17:00 Pilates" },
+  { "memberId": "lea", "sessionId": "c01-s1@2026-12-05", "createdAt": "2026-12-03T08:40:00", "source": "history", "why": "Step 3: Léa's Saturday walk" },
+  { "memberId": "marc", "sessionId": "c08-s2@2026-12-09", "createdAt": "2026-12-06T20:00:00", "source": "history", "why": "Step 5: Marc at the next Wednesday's Pilates" }
+]

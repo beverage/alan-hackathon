@@ -47,8 +47,9 @@ const schemaOf: Record<string, z.ZodType> = {
 };
 
 describe("move-together fixtures", () => {
-  it("has a schema for every fixture but the timetable", () => {
-    const files = readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "timetable.json").map((f) => f.slice(0, -5));
+  it("has a schema for every fixture but the seed's input (the timetable, the demo's bookings)", () => {
+    const seedInput = ["timetable.json", "demo-bookings.json"];
+    const files = readdirSync(dir).filter((f) => f.endsWith(".json") && !seedInput.includes(f)).map((f) => f.slice(0, -5));
     expect(files.sort()).toEqual(Object.keys(schemaOf).sort());
   });
 

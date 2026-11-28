@@ -22,9 +22,11 @@ type Timetable = {
     elite: boolean;
     beginner_friendly: boolean;
     notes?: string;
-    sessions: { id: string; weekday: string; start: string; duration_min: number; spots_left: number }[];
+    sessions: { id: string; weekday: string; start: string; duration_min: number; spots_left: number; added_at?: string; beginner?: boolean }[];
   }[];
 };
+
+type ScriptedBooking = { memberId: string; sessionId: string; createdAt: string; source: "app" | "history" };
 
 type ScriptedMoment = {
   id: string; memberId: string; kind: string; at: string; text: string; session: { id: string } | null;
@@ -37,6 +39,9 @@ export const people = [
   { id: "sophie", name: "Sophie", role: "member", code: "482193" },
   { id: "marc", name: "Marc", role: "member", code: "315770" },
   { id: "lea", name: "Léa", role: "member", code: "604218" },
+  // A newcomer: she joins on the Thursday of the demo week. No friend yet: someone adds her in the app (code or QR),
+  // and from then on that friend's feed says she joined.
+  { id: "nadia", name: "Nadia", role: "member", code: "527046", joinedAt: "2026-12-03T18:00:00" },
   { id: "claire", name: "Claire M.", role: "clinician", code: "900001" },
 ] as const;
 
@@ -51,6 +56,9 @@ const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 /** The week after, for demo steps 4 and 5 (companion.md, section 8): its sessions and the calendar. */
 export const nextWeek = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
+
+/** The third week, for the stage script's week 3 (demo-script.md): Léa back, the refusal, the doctor line. */
+export const thirdWeek = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"];
 
 /** Made-up calendars (companion.md, section 13), the same each week. Nothing is read from a real calendar. They leave
  *  every session of the demo free: Wednesday's 12:30 Pilates for Sophie and Marc, Thursday's 14:30 swim with Marc,
@@ -84,8 +92,9 @@ export async function seed(sql: Sql): Promise<void> {
   for (const p of people) {
     const user = { id: p.id, name: p.name, role: p.role === "clinician" ? "staff" : "member" };
     await sql`insert into app_user ${sql(user)} on conflict (id) do update set name = excluded.name, role = excluded.role`;
-    await sql`insert into member (id, role, code) values (${p.id}, ${p.role}, ${p.code})
-      on conflict (id) do update set role = excluded.role, code = excluded.code`;
+    const joinedAt = "joinedAt" in p ? p.joinedAt : null;
+    await sql`insert into member (id, role, code, joined_at) values (${p.id}, ${p.role}, ${p.code}, ${joinedAt})
+      on conflict (id) do update set role = excluded.role, code = excluded.code, joined_at = excluded.joined_at`;
   }
   for (const f of friendships) {
     await sql`insert into friendship ${sql(f)} on conflict do nothing`;
@@ -119,11 +128,13 @@ export async function seed(sql: Sql): Promise<void> {
     await sql`insert into club ${sql(club)} on conflict (id) do update set name = excluded.name, area = excluded.area,
       price_eur = excluded.price_eur, notes = excluded.notes, checkin_code = excluded.checkin_code`;
     for (const s of sessions) {
-      const pattern = { id: s.id, club_id: c.id, weekday: s.weekday, start: s.start, duration_min: s.duration_min, spots_left: s.spots_left };
+      const pattern = { id: s.id, club_id: c.id, weekday: s.weekday, start: s.start, duration_min: s.duration_min, spots_left: s.spots_left,
+        added_at: s.added_at ?? null, beginner: s.beginner ?? false };
       await sql`insert into session_pattern ${sql(pattern)} on conflict (id) do update set
-        weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left`;
-      // The demo week and the week after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December).
-      for (const week of [demoWeek, nextWeek]) {
+        weekday = excluded.weekday, start = excluded.start, duration_min = excluded.duration_min, spots_left = excluded.spots_left,
+        added_at = excluded.added_at, beginner = excluded.beginner`;
+      // The demo week and the two after (steps 4 and 5 of companion.md, section 8, happen on 8 and 9 December).
+      for (const week of [demoWeek, nextWeek, thirdWeek]) {
       const date = week[weekdays.indexOf(s.weekday)];
       if (!date) continue;
       const instance = {
@@ -149,9 +160,18 @@ export async function seed(sql: Sql): Promise<void> {
       ${sql.json(plan.activityTypes as never)}, ${sql.json(plan.restDays)}, ${plan.approvedBy}, ${plan.approvedAt})
     on conflict (id) do nothing`;
 
+  // The demo's bookings, scripted (companion.md, section 8): Marc at Wednesday's Pilates, Thursday's swim, Léa back on
+  // Friday, her Saturday walk, Marc at the next Wednesday's. Sophie's own Thursday swim is an app row, since the
+  // companion may free it (unbook frees app rows only); the demo reset puts it back from the same file.
+  const bookings = JSON.parse(await readFile(join(here, "fixtures/demo-bookings.json"), "utf8")) as ScriptedBooking[];
+  for (const b of bookings)
+    await sql`insert into booking (id, member_id, session_id, created_at, source)
+      values (${`bk-${b.memberId}-${b.sessionId}`}, ${b.memberId}, ${b.sessionId}, ${b.createdAt}, ${b.source})
+      on conflict (member_id, session_id) do nothing`;
+
   // Her calendar, in the private store. History, so the demo reset keeps it.
   for (const b of busyWeek)
-    for (const week of [demoWeek, nextWeek])
+    for (const week of [demoWeek, nextWeek, thirdWeek])
       for (const d of b.days) {
         const date = week[weekdays.indexOf(d)]!;
         const row = {

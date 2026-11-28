@@ -6,8 +6,8 @@ import { connect } from "@base/db";
 import * as S from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import { topicsIn } from "../src/server/companion-context.ts";
-import { storeWearableContext } from "../src/server/move-together-private.ts";
-import { say } from "../src/server/move-together-words.ts";
+import { slowStartPick, storeWearableContext } from "../src/server/move-together-private.ts";
+import { momentLine, say } from "../src/server/move-together-words.ts";
 
 describe("topicsIn", () => {
   it("names the topics her words ask about, and none for anything else", () => {
@@ -99,5 +99,32 @@ describe.skipIf(!url)("POST say: her wearable questions", () => {
     expect(await card()).toBeNull();
     await store(entry.slow_week);
     expect(await card()).toBe("mo-sophie-1");
+  });
+
+  // Demo step 1 from her data: plain code picks the friend and the session the card proposes.
+  it("the slow_start card proposes a session a friend booked, names only a friend who shares, and a yes books it", async () => {
+    const moment = async () => {
+      const res = await (await import("../app/api/members/[id]/moment/route.ts")).GET(new Request("http://t/x"), id("sophie"));
+      return S.CurrentMoment.parse(await res.json()).moment;
+    };
+    setNow("2026-12-02T12:25:00");
+    const m = await moment();
+    expect([m?.id, m?.friendName, m?.session?.id, m?.text]).toEqual(["mo-sophie-1", "Marc", "c08-s2@2026-12-02",
+      momentLine("slow_start", { friend: "Marc", activity: "Pilates", start: "12:30" })]);
+
+    await sql`update member set incognito = true where id = 'marc'`;
+    expect(await moment()).toBeNull();
+    await sql`update member set incognito = false, sharing = false where id = 'marc'`;
+    expect(await moment()).toBeNull();
+    await sql`update member set sharing = true where id = 'marc'`;
+
+    const { POST } = await import("../app/api/members/[id]/answers/route.ts");
+    await POST(post({ momentId: "mo-sophie-1", choice: "yes" }), id("sophie"));
+    // Her Thursday swim is scripted in the seed (fixtures/demo-bookings.json); the yes adds the Pilates.
+    expect((await sql`select session_id from booking where member_id = 'sophie' order by session_id`).map((b) => b.session_id))
+      .toEqual(["c06-s1@2026-12-03", "c08-s2@2026-12-02"]);
+
+    await sql`delete from booking`;
+    expect(await slowStartPick(sql, "sophie", "2026-12-02T12:25:00")).toBeNull();
   });
 });

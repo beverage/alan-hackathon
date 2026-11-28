@@ -24,6 +24,8 @@ create table if not exists member (
 );
 alter table member add column if not exists nudge_friends boolean not null default false;
 alter table member add column if not exists incognito boolean not null default false;
+-- When a newcomer joined (the feed, companion.md section 7). Null: a member from before the demo.
+alter table member add column if not exists joined_at text;
 alter table member drop column if exists source, drop column if exists gender, drop column if exists age_band,
   drop column if exists device, drop column if exists cluster, drop column if exists usual_steps,
   drop column if exists resting_hr, drop column if exists effort_low, drop column if exists effort_high;
@@ -69,6 +71,9 @@ create table if not exists session_pattern (
   duration_min integer not null,
   spots_left integer not null
 );
+-- A session time or a beginner session the club added (the feed, companion.md section 7). Null: the usual timetable.
+alter table session_pattern add column if not exists added_at text;
+alter table session_pattern add column if not exists beginner boolean not null default false;
 
 -- One dated session. id is "<pattern id>@<date>".
 create table if not exists session_instance (
@@ -274,6 +279,9 @@ create table if not exists private_action (
   undo_until text,
   source text not null default 'app' check (source in ('app', 'history'))
 );
+-- The order lines were written in: act() writes several in the same second (booked, then told Marc), and the log
+-- lists them newest first in that order, every time.
+alter table private_action add column if not exists seq bigserial;
 
 -- Her answers, kept as she gave them, with the model's reading of them.
 create table if not exists private_answer (
