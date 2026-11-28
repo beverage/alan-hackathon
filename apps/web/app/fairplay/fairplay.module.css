@@ -1,0 +1,78 @@
+/* Fair play. Every colour, font, radius and shadow is a variable here, named by role: switching looks = changing this block. */
+.root {
+  --bg: #1e1d5c;
+  --surface: #ffffff;
+  --primary: #4b4ded;
+  --text: #ffffff;
+  --text-soft: #c9c8ee;
+  --text-on-surface: #1b1a3a;
+  --text-on-surface-soft: #5f5e80;
+  --line-on-surface: #e7e6f5;
+  --track: #f1f0fa;
+  --bar-steps: #a9a8c4;
+  --bar-ours: var(--primary);
+  --win: #1f7a4f;
+  --early-bg: #fff3c9;
+  --early-text: #4a3600;
+  --font-display: "Plus Jakarta Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-card: 28px;
+  --radius-bar: 10px;
+  --radius-tag: 999px;
+  --shadow-card: 0 24px 48px rgba(0, 0, 0, 0.22);
+
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  background: var(--bg);
+  font-family: var(--font-body);
+  color: var(--text);
+}
+.viewport { position: absolute; inset: 0; overflow: hidden; }
+.scaler { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; }
+.stage {
+  width: 1440px; height: 810px; box-sizing: border-box; padding: 30px 64px 20px;
+  display: grid; grid-template-rows: auto 1fr auto auto; gap: 14px; text-align: left;
+}
+.wait { color: var(--text-soft); font-size: 24px; }
+.h1, .h2, .group { font-family: var(--font-display); margin: 0; }
+.header { display: grid; gap: 8px; }
+.eyebrow { margin: 0; color: var(--text-soft); font-size: 18px; font-weight: 600; letter-spacing: 0.02em; }
+.h1 { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.01em; max-width: 1180px; text-wrap: balance; }
+.card { background: var(--surface); color: var(--text-on-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.h2 { font-size: 24px; font-weight: 800; }
+.ours { color: var(--primary); }
+.sub { margin: 4px 0 0; font-size: 15px; color: var(--text-on-surface-soft); }
+
+.chart { padding: 18px 36px 8px; display: grid; align-content: start; }
+.rowHead, .row { display: grid; grid-template-columns: 390px 1fr 1fr; gap: 36px; align-items: center; }
+.rowHead { padding-bottom: 10px; border-bottom: 1px solid var(--line-on-surface); }
+.row { padding: 11px 0; }
+.row + .row { border-top: 1px solid var(--line-on-surface); }
+.group { font-size: 23px; font-weight: 700; }
+.caption { margin: 2px 0 0; font-size: 14px; white-space: nowrap; color: var(--text-on-surface-soft); }
+.caption b { color: var(--text-on-surface); font-weight: 600; }
+.track { display: flex; align-items: center; gap: 12px; height: 38px; }
+.bar { height: 100%; border-radius: var(--radius-bar); min-width: 4px; }
+.barSteps { background: var(--bar-steps); }
+.barOurs { background: var(--bar-ours); }
+.value { font-family: var(--font-display); font-size: 28px; font-weight: 800; width: 80px; }
+
+.bottom { display: grid; grid-template-columns: 1.45fr 1fr; gap: 20px; }
+.example, .early { padding: 14px 28px 16px; }
+.cardHead { display: flex; align-items: baseline; gap: 14px; }
+.tag { font-size: 13px; font-weight: 600; color: var(--text-on-surface-soft); border: 1px solid var(--line-on-surface); border-radius: var(--radius-tag); padding: 2px 10px; }
+.table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 16px; }
+.table th, .table td { text-align: left; padding: 3px 10px 3px 0; white-space: nowrap; }
+.table thead th { font-size: 13px; font-weight: 600; color: var(--text-on-surface-soft); }
+.table tbody th { font-family: var(--font-display); font-weight: 700; }
+.table b { font-weight: 700; }
+.win { color: var(--win); font-weight: 700; }
+.note { margin: 6px 0 0; font-size: 15px; line-height: 1.4; color: var(--text-on-surface-soft); }
+.early { background: var(--early-bg); color: var(--early-text); }
+.early .note { color: var(--early-text); opacity: 0.85; }
+.earlyText { margin: 6px 0 0; font-size: 18px; line-height: 1.4; }
+.earlyText b { font-family: var(--font-display); font-size: 26px; font-weight: 800; }
+
+.footer { display: flex; justify-content: space-between; gap: 24px; font-size: 14px; color: var(--text-soft); }
