@@ -46,6 +46,14 @@ describe.skipIf(!url)("member speech service", () => {
     await sql.end();
     await db().end();
   });
+  it("keeps weekly attendance separate from bookings in the morning agenda", async () => {
+    await sql`insert into booking (id, member_id, session_id, created_at) values
+      ('agenda', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T09:00:00')`;
+    expect((await ask("Good morning")).message).toMatch(/weekly target is 3.*checked in to 0.*12:30.*Pilates/s);
+    expect((await ask("What's my goal?")).actions).toEqual([]);
+    await sql`update plan set status = 'draft' where member_id = 'sophie'`;
+    expect((await ask("What's my goal?")).message).toContain("don’t have an approved");
+  });
   it("reports her own schedule and visible friend options, and only books an unambiguous request", async () => {
     expect((await ask("What have I booked this week?"))?.message).toContain("no matching upcoming booking");
     const question = await ask("When is Pilates on Friday?");
