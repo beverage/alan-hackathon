@@ -8,6 +8,7 @@ import {
   AnswerResult,
   ApprovePlan,
   BookingCreated,
+  Invitation,
   CheckInResult,
   ClinicianView,
   CreateBooking,
@@ -77,6 +78,8 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
 
     // Move Together (packages/shared/src/move-together.ts)
     memberHome: (id: string) => call(MemberHome, `/api/members/${enc(id)}/home`),
+    declineInvitation: (memberId: string, invitationId: string) =>
+      call(Invitation, `/api/members/${enc(memberId)}/invitations/${enc(invitationId)}/decline`, json("POST", {})),
     sessions: (id: string, date?: string) =>
       call(SessionList, `/api/members/${enc(id)}/sessions${date ? `?date=${enc(date)}` : ""}`),
     profile: (id: string) => call(Profile, `/api/members/${enc(id)}/profile`),

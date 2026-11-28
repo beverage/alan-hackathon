@@ -295,6 +295,7 @@ describe("move-together fixed sentences (check 6 of companion.md)", () => {
   it("say nothing about health in what a friend or the club screen reads", () => {
     const shared = [
       say("invitation", { friend: "Marc", activity: "Pilates", start: "12:30" }),
+      say("invitationOn", { friend: "Marc", activity: "Pilates", day: "Friday", start: "17:00" }),
       say("nudgeFriend", { member: "Sophie", activity: "Pilates", start: "12:30" }),
       say("friendsWillSee", { friends: "Marc" }),
       say("paused"),

@@ -5,6 +5,7 @@ import type { CareLevel, MomentKind, ReadFeedbackOutput } from "@base/shared";
 
 export const say = sentences({
   invitation: "{friend} is going to {activity} today at {start}. Join if you're up for it",
+  invitationOn: "{friend} is going to {activity} on {day} at {start}. Join if you're up for it",
   nudgeMember: "A slow start to the week. {friend} is going to {activity} at {start}.",
   nudgeFriend: "Keep your streak with {member} going: ask them along to {activity} at {start}?",
   rankFallback: "Sorted by spots left, then friends going",
