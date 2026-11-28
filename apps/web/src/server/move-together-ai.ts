@@ -13,11 +13,11 @@ import {
   type NudgeOutput,
   type SessionInstance,
 } from "@base/shared";
-import draftPlanFixture from "@packs/move-together/fixtures/draft-plan.json" with { type: "json" };
-import rankFixture from "@packs/move-together/fixtures/rank-sessions.json" with { type: "json" };
-import feedbackFixture from "@packs/move-together/fixtures/read-feedback.json" with { type: "json" };
-import nudgeFixture from "@packs/move-together/fixtures/nudge.json" with { type: "json" };
-import intentFixture from "@packs/move-together/fixtures/read-intent.json" with { type: "json" };
+import draftPlanFixture from "../../../../packs/move-together/fixtures/draft-plan.json" with { type: "json" };
+import rankFixture from "../../../../packs/move-together/fixtures/rank-sessions.json" with { type: "json" };
+import feedbackFixture from "../../../../packs/move-together/fixtures/read-feedback.json" with { type: "json" };
+import nudgeFixture from "../../../../packs/move-together/fixtures/nudge.json" with { type: "json" };
+import intentFixture from "../../../../packs/move-together/fixtures/read-intent.json" with { type: "json" };
 import { hasCompanionNever, hasHealthWord, momentLine, say } from "./move-together-words.ts";
 
 addStubAnswers({
@@ -149,6 +149,7 @@ export async function wordTemplate(
   });
   const text = answer.value.trim();
   if (answer.source === "fallback" || !text) return null;
+  if (input.kind === "dose_reached" && !text.includes("{dose}")) return null;
   if (blanksIn(text).some((b) => !allowed.includes(b)) || hasCompanionNever(text)) return null;
   if (/^\W*(?:(?:hey|hi|hello|dear)\W+)?\{friend\}\s*[,!:]/i.test(text)) return null; // greets the friend, not her
   if (meaning.includes("?") && !text.includes("?")) return null; // her answer buttons need the question kept

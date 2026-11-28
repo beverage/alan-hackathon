@@ -1,0 +1,145 @@
+import { setNow } from "@base/core";
+import { connect, db } from "@base/db";
+import { SayResult } from "@base/shared";
+import { POST } from "../app/api/members/[id]/say/route.ts";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { migrate, seed } from "../../../db/run.ts";
+import { bookingCommand } from "../src/server/move-together-speech.ts";
+import { listActions, recall, setMandate } from "../src/server/move-together-private.ts";
+
+const activities = [{ id: "pilates", label: "Pilates" }, { id: "yoga", label: "Yoga" }];
+describe("booking consent", () => {
+  it.each(["When is Pilates?", "I don't want Pilates", "Do I have Pilates?", "Book Pilates if Marc goes",
+    "Book Pilates or yoga", "Book Pilates for Marc", "Book Pilates next year", "Book Pilates; actually don't",
+    "Can I book Pilates?", "Don't book Pilates", "Could you explain how to book Pilates?"])("keeps %s read only", words => {
+    expect(bookingCommand(words, activities)).toBeNull();
+  });
+  it("accepts an explicit booking command with supported constraints", () => {
+    expect(bookingCommand("Can you book me yoga on Friday at 9:30?", activities)).toEqual({
+      activity: activities[1], day: "friday", start: "09:30",
+    });
+  });
+});
+const url = process.env.TEST_DATABASE_URL;
+describe.skipIf(!url)("member speech service", () => {
+  const schema = `t_speech_${process.pid}`;
+  const sql = url ? connect(url, schema) : undefined!;
+  const at = "2026-12-02T12:25:00";
+  const ask = async (text: string) => {
+    const req = new Request("http://test/say", { method: "POST", body: JSON.stringify({ text }) });
+    return SayResult.parse(await (await POST(req, { params: Promise.resolve({ id: "sophie" }) })).json());
+  };
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url;
+    process.env.DB_SCHEMA = schema;
+  });
+  beforeEach(async () => {
+    await sql.unsafe(`drop schema if exists "${schema}" cascade`);
+    await migrate(sql, schema);
+    await seed(sql);
+    setNow(at);
+    await sql`delete from booking where member_id = 'sophie'`;
+  });
+  afterAll(async () => {
+    setNow(null);
+    await sql.unsafe(`drop schema if exists "${schema}" cascade`);
+    await sql.end();
+    await db().end();
+  });
+  it("keeps weekly attendance separate from bookings in the morning agenda", async () => {
+    await sql`insert into booking (id, member_id, session_id, created_at) values
+      ('agenda', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T09:00:00')`;
+    expect((await ask("Good morning")).message).toMatch(/weekly target is 3.*checked in to 0.*12:30.*Pilates/s);
+    expect((await ask("What's my goal?")).actions).toEqual([]);
+    await sql`update plan set status = 'draft' where member_id = 'sophie'`;
+    expect((await ask("What's my goal?")).message).toContain("don’t have an approved");
+  });
+  it("reports her own schedule and visible friend options, and only books an unambiguous request", async () => {
+    expect((await ask("What have I booked this week?"))?.message).toContain("no matching upcoming booking");
+    const question = await ask("When is Pilates on Friday?");
+    expect(question?.message).toMatch(/17:00/);
+    expect((await ask("I don't want Pilates"))?.actions).toEqual([]);
+    const choose = await ask("Can you book me Pilates on Friday?");
+    expect(choose?.message).toContain("Which session");
+    expect(await listActions(sql, "sophie", at)).toEqual([]);
+    const booked = await ask("Book Pilates on Friday at 17:00");
+    expect(booked?.actions).toMatchObject([{ action: "book", outcome: "done", sessionId: "c08-s3@2026-12-04" }]);
+    expect((await ask("Do I have Pilates Friday?"))?.message).toContain("17:00");
+    await sql`update member set sharing = false where id = 'marc'`;
+    expect((await ask("When could I go with Marc?"))?.message).toContain("couldn’t find");
+  });
+  it("offers only available sessions, and resolves simultaneous sessions by venue", async () => {
+    await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
+      values ('same-time', 'pilates', '2026-12-04', '17:00', 'North Hall', 'North', 2, 0, 30),
+             ('clash', 'pilates', '2026-12-04', '14:30', 'During work', 'West', 2, 0, 30),
+             ('full', 'pilates', '2026-12-04', '19:00', 'Full Hall', 'West', 0, 0, 30)`;
+    const options = await ask("Book Pilates on Friday");
+    expect(options.actions).toEqual([]);
+    expect(options.message).not.toMatch(/During work|Full Hall/);
+    const choice = options.message.split("\n").find(line => line.includes('"North Hall"'));
+    expect(choice).toBe('Book Pilates on 2026-12-04 at 17:00 at "North Hall"');
+    expect((await ask(choice!)).actions).toMatchObject([{ sessionId: "same-time", outcome: "done" }]);
+    await sql`update plan set weekly_dose = 1 where member_id = 'sophie'`;
+    expect((await ask("Book Pilates on Friday")).message).toContain("couldn’t find");
+  });
+
+  it("keeps same-day and next-day lookups inside the requested day and excludes sessions already started", async () => {
+    setNow("2026-12-04T12:31:00");
+    const today = await ask("When is Pilates today?");
+    expect(today.message).toContain("2026-12-04 at 17:00");
+    expect(today.message).not.toContain("12:30");
+    expect((await ask("When is Pilates tomorrow?")).message).not.toContain("2026-12-04");
+    const next = await ask("When is Pilates next Friday?");
+    expect(next.message).toContain("2026-12-11");
+  });
+
+  it("applies ease-off to a spoken search and ambiguous booking options", async () => {
+    expect((await ask("I'm sore, when is swimming today?")).message).toContain("couldn’t find");
+    await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
+      values ('slow-swim', 'swimming', '2026-12-02', '19:00', 'South Pool', 'South', 2, 0, 30)`;
+    const { saveAnswer } = await import("../src/server/move-together-private.ts");
+    await saveAnswer(sql, { id: 'ease', memberId: 'sophie', momentId: 'mo-sophie-2', kind: 'afterwards',
+      choice: 'fine', feeling: null, words: 'sore', at }, 'ease_off');
+    const options = await ask("Book swimming today");
+    expect(options.message).toContain("couldn’t find");
+    expect(options.actions).toEqual([]);
+  });
+
+  it("learns the time correction separately from the activity, and offers quiet controls", async () => {
+    const before = await recall(sql, "sophie", at);
+    await ask("I like Pilates. It's the 12:30 slot that doesn't work");
+    const after = await recall(sql, "sophie", at);
+    expect(after.weights.activity).toEqual(before.weights.activity);
+    expect(after.weights.hour["12:30"]).toBeLessThan(before.weights.hour["12:30"] ?? 0);
+    expect((await ask("quiet this week"))?.message).toContain("Incognito");
+  });
+  it("pauses the current week only on an explicit request and honours her mandate", async () => {
+    const paused = () => sql`select week from pause where member_id = 'sophie' order by week`;
+    for (const words of ["stop", "Can I pause my week?", "Don't pause this week", "Pause this week if Marc does"]) {
+      expect((await ask(words)).actions).toEqual([]);
+    }
+    expect(await paused()).toEqual([]);
+    await setMandate(sql, "sophie", "pause_week", "never", null);
+    expect((await ask("Pause my week")).actions).toMatchObject([{ action: "pause_week", origin: "said", outcome: "refused" }]);
+    expect(await paused()).toEqual([]);
+    await setMandate(sql, "sophie", "pause_week", "ask", null);
+    expect((await ask("Please pause this week")).actions).toMatchObject([{ action: "pause_week", origin: "said", outcome: "done" }]);
+    expect(await paused()).toMatchObject([{ week: "2026-11-30" }]);
+  });
+
+  it("keeps a spoken red flag in effect on a later explicit booking", async () => {
+    expect((await ask("My leg is numb")).level).toBe("see_doctor");
+    setNow("2026-12-02T12:26:00");
+    const booking = await ask("Book Pilates on Friday at 12:30");
+    expect(booking.actions).toMatchObject([{ action: "book", outcome: "refused", reason: "see_doctor" }]);
+    for (const question of ["When is Pilates on Friday?", "Do I have any evening options?", "I'd like company", "Can you suggest a class?"]) {
+      const suggestion = await ask(question);
+      expect(suggestion.level).toBe("see_doctor");
+      expect(suggestion.message).toMatch(/doctor/i);
+      expect(suggestion.help).toHaveLength(2);
+      expect(suggestion.actions).toEqual([]);
+    }
+    expect((await ask("What have I booked this week?")).message).toContain("no matching upcoming booking");
+    expect((await ask("How was my sleep?")).message).not.toMatch(/doctor/i);
+  });
+});

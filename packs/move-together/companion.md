@@ -4,12 +4,12 @@ Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45
 
 ## Where it stands
 
-Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 ticks again at 483583a (after #68), 28 Nov at 15:45. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
+The checks below include the merged wording, model-input privacy and backoff changes (#79, #74, #56). Phone acceptance is tracked separately.
 
 **Checks of section 10**
 
-- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). Her moments come from the private store and stop once answered (#52), but they are scripted in the seed: the triggers in section 4's table aren't plain code yet.
-- [ ] 2. Stepping the clock gives the cards in order: this passes on the stubs (`move-together.test.ts`). It's left unticked because `due(A, B)` writes only standing bookings so far, not moments.
+- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). Her moments come from the private store and stop once answered (#52).
+- [x] 2. The clock writes the cards from attendance, feedback, bookings and approvals. The PostgreSQL demo walk checks their order, resets, then walks the same steps again (`move-together-demo-walk.test.ts`).
 - [x] 3. A red flag gives the doctor line and no proposal (`move-together.test.ts`, `move-together-act.test.ts` step 7)
 - [x] 4. No friend, club or clinician route reaches the private store (`move-together.test.ts`)
 - [x] 5. Beyond the dose, or an answer reporting pain, changes no Berries but the flat 2 (`move-together-game.test.ts`, `move-together-memory.test.ts`)
@@ -19,8 +19,8 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [x] 9. Outside the plan or beyond the dose is refused and logged (`move-together-act.test.ts`). Step 6 on the phone isn't run yet.
 - [x] 10. Undo restores the state before it (`move-together-act.test.ts`)
 - [x] 11. The agent's booking and a manual one write the same row (`move-together-act.test.ts`)
-- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). Live: `moments()` asks `backOff()` before each card (#56, `move-together-companion.test.ts`), so "not this one", "not now", not feeling well and two ignored proposals hold the cards back (cards that came in incognito never count); two declines raise the `two_declines` card once, through `raiseWhy()` after her answer; "two undone automatic actions" is live through `act()`. Still unticked: "says stop" isn't built.
-- [ ] 13. The clock surviving a restart, and the reset, pass (`demo-clock.test.ts`). Still to prove: stepping to the same time twice writes nothing new.
+- [x] 12. Declines and ignored proposals reduce nudges, two declines raise a single question, and an explicit “stop” offers incognito controls (`move-together-companion.test.ts`, `move-together-speech.test.ts`).
+- [x] 13. The clock survives restart, resets, and processes overlapping requests for the same time once (`demo-clock.test.ts`).
 
 **Order of work of section 12**
 
@@ -32,8 +32,9 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [x] (6) The mandate with one standing booking, and its page (#43, phone `mandate`)
 - Nice to have:
   - [x] Editing memory lines (#38)
-  - [ ] `readIntent` for free speech: the function exists, but `say` still matches the activity by its words
-  - [ ] `move_booking`, `pause_week` by the companion, `invite_friend`, `spend_berries`
+  - [x] Speech distinguishes questions, preferences and explicit bookings. `readIntent` can suggest a clarification from allowed action words (`move-together-speech.test.ts`).
+  - [x] Members can request a week pause in their own words or from a Friday card. Both paths check their mandate.
+  - [ ] `move_booking`, `invite_friend`, `spend_berries`
 
 **Order of work of section 13**
 
@@ -57,10 +58,12 @@ Checked against `main` at 0d80d63 (after #51), 28 Nov at 14:00; the section 13 t
 - [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`
 - [ ] Section 6: a session alone or together, the dose cap and the flat 2 for answering are built (#16, #28). Still to build: the plan completed, a new club, welcome back, a newcomer, and spending.
 - [x] Section 7: the feed (#48, #50)
-- [ ] Section 8: steps 1, 2, 4, 5, 6 and 7 have route tests. Steps 3 and 8 have none, and no step has been run on the phones.
+- [ ] Section 8. The PostgreSQL demo walk covers all eight steps, including reset and replay. Real-phone acceptance is pending.
 - [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
 - [ ] Section 14: not started
 
+
+A member can ask “Good morning” for the next booking and weekly progress, or “What’s my goal?” for the approved target and actual attendance. The agenda is on demand. An automatic morning digest and a member-selected reminder time remain product proposals.
 
 ## 1. What changed
 
@@ -108,7 +111,7 @@ Plain code decides that there is a moment and which one. The model words it (`wo
 | `week_at_risk` | Friday, with no session together yet | Offers one last session together, or a pause |
 | `welcome_back` | A friend returns after a paused week | Suggests a session together |
 
-- **Budget:** one unprompted message a day, none at night, none in incognito.
+- **Budget:** one unprompted message a day, none at night, none in incognito. A booking offer expires at session start, including any “not now” repeat. A swap expires when either session starts. A paused week holds shared offers and automatic standing bookings while existing bookings remain available.
 - **Memory:** accepting, declining, attending and not showing up move simple weights per activity, hour and friend. Her answers are kept as she gave them. One screen lists what the companion remembers, and she can edit and delete each line.
 - **`readFeedback`** (through `extract`) turns her answer into: liked or not, pain up or down, tired, time conflict. Plain code checks the result and acts on it. Her words are used, never her tone of voice.
 
@@ -194,7 +197,7 @@ There is no background job: moving the clock is the whole simulation. The phones
 - **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
 - **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
 - **The demo's bookings are scripted** in `fixtures/demo-bookings.json`: Marc at Wednesday's 12:30 Pilates and Thursday's swim, Léa at Friday's 17:00 Pilates and her Saturday walk, Marc at the next Wednesday's Pilates (history rows). Sophie's own Thursday swim is an app row, because the swap frees it and `unbook()` frees app rows only. The demo reset puts it back, and turns her incognito and sharing back to the seed's.
-- **The demo's moments are scripted for now:** the seed puts the cards of `fixtures/moments.json` into `private_moment` as history rows, until the triggers and the step's `due()` write them. Answered or not is read from `private_answer` up to `now()`, so stepping back reopens a card and the reset keeps the scripted ones.
+- A clock step creates the after-session, gentler swap, weekly completion, friend, standing, welcome-back, tomorrow, and Friday week-at-risk cards from database events. Replaying a step preserves the first card for each event. Slow start comes from each member’s latest assigned snapshot and a suitable shared session, at most once a week. Sophie’s seeded opener preserves the snapshot-free rehearsal. For the standing-offer rehearsal, `fixtures/history.json` supplies two invented past yeses. A skipped session has no after-session card.
 
 ## 9. The toy
 

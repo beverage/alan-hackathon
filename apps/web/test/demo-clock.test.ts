@@ -39,6 +39,20 @@ describe.skipIf(!url)("demo clock and reset (check 7 of companion.md)", () => {
     expect(now()).toBe("2026-12-04T09:00:00");
   });
 
+  it("overlapping requests for the same time produce the same card and count as a single step", async () => {
+    const { POST } = await import("../app/api/demo/clock/route.ts");
+    const step = (wall: string) => POST(post({ now: wall }));
+    await step("2026-12-02T17:59:59");
+    const target = "2026-12-02T18:00:00";
+    const results = await Promise.all([step(target), step(target)]);
+    expect(await Promise.all(results.map((r) => r.json()))).toEqual([{ now: target }, { now: target }]);
+    const cards = () => admin`select id from private_moment where kind = 'tomorrow' and member_id = 'sophie' and at = ${target}`;
+    const first = await cards();
+    expect(first).toHaveLength(1);
+    await step(target);
+    expect(await cards()).toEqual(first);
+  });
+
   it("reset deletes what the app wrote, keeps the history and puts the clock back", async () => {
     const [m, m2] = await admin<{ id: string }[]>`select id from member order by id limit 2`;
     const [s] = await admin<{ id: string }[]>`select id from session_instance order by id limit 1`;
