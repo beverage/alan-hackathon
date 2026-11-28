@@ -310,6 +310,16 @@ export type CreateCheckIn = z.infer<typeof CreateCheckIn>;
 export const CreatePause = z.object({ memberId: Id, week: Day });
 export type CreatePause = z.infer<typeof CreatePause>;
 
+/** Why she paused a week, if she says (spec 4, "Pause reasons": the ones a member sets). Null is "No reason", the
+ *  default. Private store: no route a friend, a club or the club screen reaches returns it. */
+export const PauseReason = z.enum(["pain", "unwell", "away", "busy", "alone", "club_closed", "full", "no_time", "weather"]);
+export type PauseReason = z.infer<typeof PauseReason>;
+/** `week` is any day of the paused week. */
+export const SetPauseReason = z.object({ week: Day, reason: PauseReason.nullable() });
+export type SetPauseReason = z.infer<typeof SetPauseReason>;
+export const PauseReasonSet = z.object({ memberId: Id, week: Day, reason: PauseReason.nullable() });
+export type PauseReasonSet = z.infer<typeof PauseReasonSet>;
+
 /** By member id, or by the 6 digits she reads off her friend's profile (spec 3, check 7). */
 export const CreateFriendship = z.union([
   z.object({ a: Id, b: Id }),

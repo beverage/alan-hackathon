@@ -36,6 +36,8 @@ import {
   UpdateMemoryLine,
   UpdatePlan,
   UpdateSharing,
+  SetPauseReason,
+  PauseReasonSet,
 } from "./move-together.ts";
 
 export class ApiCallError extends Error {
@@ -104,6 +106,8 @@ export function createClient(baseUrl: string, fetchFn: typeof fetch = fetch) {
     createBooking: (input: CreateBooking) => call(BookingCreated, "/api/bookings", json("POST", CreateBooking.parse(input))),
     checkIn: (input: CreateCheckIn) => call(CheckInResult, "/api/check-ins", json("POST", CreateCheckIn.parse(input))),
     createPause: (input: CreatePause) => call(Pause, "/api/pauses", json("POST", CreatePause.parse(input))),
+    setPauseReason: (id: string, input: SetPauseReason) =>
+      call(PauseReasonSet, `/api/members/${enc(id)}/pause-reason`, json("POST", SetPauseReason.parse(input))),
     createFriendship: (input: CreateFriendship) =>
       call(Friendship, "/api/friendships", json("POST", CreateFriendship.parse(input))),
     clinicianView: (memberId: string) => call(ClinicianView, `/api/clinician/members/${enc(memberId)}`),

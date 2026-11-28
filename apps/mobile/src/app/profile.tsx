@@ -4,12 +4,12 @@
 // friend scans, and as six digits a friend types under "Add a friend" (spec 3, check 7).
 import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { Switch, Text, View } from "react-native";
-import { ApiCallError, type UpdateSharing } from "@base/shared";
+import { Pressable, Switch, Text, View } from "react-native";
+import { ApiCallError, type PauseReason, type UpdateSharing } from "@base/shared";
 import { usePoll } from "@base/shared/poll";
 import { api, apiUrl } from "../lib/api.ts";
 import { addFriendByCode } from "../lib/friends.ts";
-import { NOTICE, friendLink } from "../lib/move-together.ts";
+import { NOTICE, PAUSE_REASONS, friendLink } from "../lib/move-together.ts";
 import { Qr } from "../lib/qr.tsx";
 import { useUser } from "../lib/session.ts";
 import {
@@ -26,6 +26,7 @@ import {
   Muted,
   Notice,
   PauseIcon,
+  Pill,
   Problem,
   Row,
   Screen,
@@ -216,6 +217,8 @@ function PauseWeek({ memberId }: { memberId: string }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  const [paused, setPaused] = useState<string | null>(null); // the day sent, once the week is paused
+  const [reason, setReason] = useState<PauseReason | null | undefined>(undefined);
 
   async function pause() {
     setAsking(false);
@@ -225,6 +228,8 @@ function PauseWeek({ memberId }: { memberId: string }) {
       const { now } = await api().demoClock();
       await api().createPause({ memberId, week: now.slice(0, 10) });
       setSaid("This week is paused. Nothing is lost.");
+      setPaused(now.slice(0, 10));
+      setReason(undefined);
     } catch (e) {
       // 409 carries the server's fixed sentence (the week is already over).
       const status = e instanceof ApiCallError ? e.status : 0;
@@ -247,8 +252,47 @@ function PauseWeek({ memberId }: { memberId: string }) {
           <Button title={busy ? "Pausing…" : "Pause this week"} variant="secondary" disabled={busy} onPress={() => setAsking(true)} />
         )}
         {said && <Muted>{said}</Muted>}
+        {paused && <PauseReasonPicker memberId={memberId} week={paused} reason={reason} onKept={setReason} />}
       </Card>
     </Section>
+  );
+}
+
+/** After a pause: why, if she wants to say. "No reason" is first and is the default. */
+function PauseReasonPicker({ memberId, week, reason, onKept }: {
+  memberId: string; week: string; reason: PauseReason | null | undefined; onKept: (r: PauseReason | null) => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function pick(r: PauseReason | null) {
+    setProblem(null);
+    try {
+      await api().setPauseReason(memberId, { week, reason: r });
+      onKept(r);
+    } catch (e) {
+      setProblem(`That didn't go through. Try again in a moment. (${(e as Error).message})`);
+    }
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      <Body>Want to say why? You don&apos;t have to.</Body>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {PAUSE_REASONS.map(([r, label]) => (
+          <Pressable
+            key={label}
+            onPress={() => void pick(r)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: reason === r }}
+            hitSlop={4}
+          >
+            <Pill big tone={reason === r ? "primary" : "neutral"}>{label}</Pill>
+          </Pressable>
+        ))}
+      </View>
+      {reason !== undefined && <Muted>{reason === null ? "No reason. Nobody has to explain a paused week." : "Kept. Friends never see it."}</Muted>}
+      {problem && <Muted>{problem}</Muted>}
+    </View>
   );
 }
 
