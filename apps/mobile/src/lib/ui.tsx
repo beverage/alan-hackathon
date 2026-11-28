@@ -2,7 +2,7 @@
 // Screens never write a literal colour, size of radius or shadow: they take them from `theme` or use a component
 // below. Changing the look is a change to `theme` only. Current values: the original Move Together design
 // (indigo on soft lilac), see ~/alan-hack/design/design-digest.md. The system font is used on purpose (no font files).
-import { portraitFor } from "./social-art.ts";
+import { artFor, portraitFor } from "./social-art.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -465,6 +465,21 @@ export function Toggle({ value, onValueChange, accessibilityLabel }: { value: bo
     >
       <View style={{ width: 21, height: 21, borderRadius: 11, backgroundColor: value ? c.onPrimary : c.lineStrong }} />
     </Pressable>
+  );
+}
+
+/** The illustration for a type of activity, marked as one. Nothing when there is none for it. */
+export function ActivityArt({ activity }: { activity?: string }) {
+  const art = artFor(activity);
+  if (!art) return null;
+  return (
+    <View style={{ width: "100%", aspectRatio: 16 / 9 }}>
+      <Image source={art} resizeMode="cover" accessibilityLabel="Simulated group activity illustration"
+        style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} />
+      <View style={{ position: "absolute", left: 12, bottom: 12, backgroundColor: c.surface, borderRadius: theme.radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+        <Text style={{ fontFamily: f.family, fontSize: f.size.tiny, fontWeight: f.weight.bold, color: c.text }}>Illustration</Text>
+      </View>
+    </View>
   );
 }
 

@@ -39,17 +39,17 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
   const session = sql`join session_instance si on si.id = x.session_id join activity_type t on t.id = si.activity`;
 
   const [booked, checkedIn, together, paused, ledger, invited, spoken, added, joined] = await Promise.all([
-    sql<{ id: string; at: string; friend: string; activity_id: string; club: string; activity: string; area: string; date: string; start: string }[]>`
-      select x.id, x.created_at as at, fr.name as friend, si.activity as activity_id, si.name as club, t.label as activity, si.area, si.date, si.start
+    sql<{ id: string; session_id: string; at: string; friend: string; activity_id: string; club: string; activity: string; area: string; date: string; start: string }[]>`
+      select x.id, x.session_id, x.created_at as at, fr.name as friend, si.activity as activity_id, si.name as club, t.label as activity, si.area, si.date, si.start
       from booking x join (${friends}) fr on fr.id = x.member_id ${session} where x.created_at <= ${now}`,
     // A friend's check-in to a session she wasn't checked in to herself: those are "together" lines.
-    sql<{ id: string; at: string; friend: string; activity_id: string; club: string; activity: string; area: string }[]>`
-      select x.id, x.at, fr.name as friend, si.activity as activity_id, si.name as club, t.label as activity, si.area
+    sql<{ id: string; session_id: string; at: string; friend: string; activity_id: string; club: string; activity: string; area: string }[]>`
+      select x.id, x.session_id, x.at, fr.name as friend, si.activity as activity_id, si.name as club, t.label as activity, si.area
       from check_in x join (${friends}) fr on fr.id = x.member_id ${session}
       where x.shared and x.at <= ${now}
         and not exists (select 1 from check_in mine where mine.member_id = ${me} and mine.session_id = x.session_id)`,
-    sql<{ id: string; at: string; friend: string; activity_id: string; club: string; activity: string }[]>`
-      select x.id, greatest(x.at, theirs.at) as at, fr.name as friend, si.activity as activity_id, si.name as club, t.label as activity
+    sql<{ id: string; session_id: string; at: string; friend: string; activity_id: string; club: string; activity: string }[]>`
+      select x.id, x.session_id, greatest(x.at, theirs.at) as at, fr.name as friend, si.activity as activity_id, si.name as club, t.label as activity
       from check_in x join check_in theirs on theirs.session_id = x.session_id
       join (${friends}) fr on fr.id = theirs.member_id ${session}
       where x.member_id = ${me} and x.shared and theirs.shared and greatest(x.at, theirs.at) <= ${now}`,
@@ -62,8 +62,8 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
       left join (${friends}) fr on fr.id = p.member_id
       where (p.member_id = ${me} or fr.id is not null) and p.week || 'T00:00:00' <= ${now}`,
     sql<Ledger[]>`select id, at, kind, multiplier, amount from ledger_entry where member_id = ${me} and at <= ${now}`,
-    sql<{ id: string; at: string; text: string }[]>`
-      select id, at, text from invitation where for_member = ${me} and at <> '' and at <= ${now}`,
+    sql<{ id: string; session_id: string; at: string; text: string }[]>`
+      select id, session_id, at, text from invitation where for_member = ${me} and at <> '' and at <= ${now}`,
     spokenUntil(sql, me, now),
     // shortcut: members have no location, so everyone counts as near every club; add a home area to narrow it.
     sql<{ id: string; at: string; club: string; activity_id: string; activity: string; weekday: string; start: string; beginner: boolean }[]>`
@@ -79,17 +79,17 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
   const items: FeedItem[] = [
     ...booked.map((r): FeedItem => ({
       id: `fd-bk-${r.id}`, at: r.at, kind: "booked", audience: "friends",
-      actorName: r.friend, activityId: r.activity_id, clubName: r.club,
+      actorName: r.friend, activityId: r.activity_id, clubName: r.club, sessionId: r.session_id,
       text: say("feedBooked", { friend: r.friend, activity: r.activity, area: r.area, day: dayName(r.date), start: r.start }),
     })),
     ...checkedIn.map((r): FeedItem => ({
       id: `fd-ci-${r.id}`, at: r.at, kind: "checked_in", audience: "friends",
-      actorName: r.friend, activityId: r.activity_id, clubName: r.club,
+      actorName: r.friend, activityId: r.activity_id, clubName: r.club, sessionId: r.session_id,
       text: say("feedCheckedIn", { friend: r.friend, activity: r.activity, area: r.area }),
     })),
     ...together.map((r): FeedItem => ({
       id: `fd-tg-${r.id}-${r.friend}`, at: r.at, kind: "together", audience: "pair",
-      actorName: r.friend, activityId: r.activity_id, clubName: r.club,
+      actorName: r.friend, activityId: r.activity_id, clubName: r.club, sessionId: r.session_id,
       text: say("feedTogether", { friend: r.friend, activity: r.activity }),
     })),
     ...paused.map((r): FeedItem =>
@@ -105,7 +105,7 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
           : { id: `fd-rs-${r.member_id}-${r.next}`, at: `${r.next}T00:00:00`, kind: "streak_resumed", audience: "pair", text: say("feedResumed", { friend: r.friend! }) },
       ),
     ...ledger.map(berries).filter((i): i is FeedItem => i !== null),
-    ...invited.map((r): FeedItem => ({ id: `fd-in-${r.id}`, at: r.at, kind: "invitation", audience: "involved", text: r.text })),
+    ...invited.map((r): FeedItem => ({ id: `fd-in-${r.id}`, at: r.at, kind: "invitation", audience: "involved", sessionId: r.session_id, text: r.text })),
     ...spoken.map((r): FeedItem => ({ id: `fd-co-${r.id}`, at: r.at, kind: "companion", audience: "member", text: r.text })),
     ...added.map((r): FeedItem => ({
       id: `fd-cl-${r.id}`, at: r.at, kind: "club_session", audience: "nearby",

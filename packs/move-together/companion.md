@@ -58,6 +58,7 @@ The checks below include the merged wording, model-input privacy and backoff cha
 - [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`
 - [ ] Section 6: a session alone or together, the dose cap and the flat 2 for answering are built (#16, #28). Still to build: the plan completed, a new club, welcome back, a newcomer, and spending.
 - [x] Section 7: the feed (#48, #50)
+- [x] Section 7: a feed post about a session opens that session's page: before booking, booked, after the check-in (`session-detail.test.ts`). Built after the 15:30 lock on Alex's call; the phone page is checked on the simulator, not on the three phones.
 - [ ] Section 8. The PostgreSQL demo walk covers all eight steps, including reset and replay. Real-phone acceptance is pending.
 - [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
 - [ ] Section 14: the page `/impact` and `GET /api/metrics` are in, on a fixture (`impact.test.ts`). Grey lines are the pool's weeks without the app, blue lines are worked out from them by `simulate()` under the assumptions the page states, and the tiles and the funnel are a simulated cohort. Still to do: run `packs/move-together/impact-baseline.ts` on the raw files, since the baseline weeks are placeholders until then and the page says so; the five headline measures from the tables; the private store's aggregate; the event log.

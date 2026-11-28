@@ -276,6 +276,8 @@ export const FeedItem = z.object({
   actorName: z.string().optional(),
   activityId: Id.optional(),
   clubName: z.string().optional(),
+  /** The dated session a post is about, when there is one: the phone opens its details page. */
+  sessionId: Id.optional(),
   id: Id,
   at: WallTime,
   kind: z.enum([
@@ -414,6 +416,22 @@ export const BookingCreated = z.object({
   friendsWillSee: z.string(),
 });
 export type BookingCreated = z.infer<typeof BookingCreated>;
+
+/** One session as its member sees it, at any point of its life: before she books, once booked, after the check-in.
+ *  `blocked` is the fixed sentence for why she can't book it (started, outside her plan, her care level), else null.
+ *  `expected` is what a check-in would pay, `earned` what hers paid. `together` is the friends she checked in with. */
+export const SessionDetail = BookingCreated.omit({ booking: true }).extend({
+  now: WallTime,
+  session: SessionInstance,
+  activity: z.string(),
+  privateReason: z.string().nullable(),
+  blocked: z.string().nullable(),
+  booked: z.boolean(),
+  checkedInAt: WallTime.nullable(),
+  together: z.array(z.string()),
+  earned: z.number().int().nullable(),
+});
+export type SessionDetail = z.infer<typeof SessionDetail>;
 
 export const CheckInResult = z.object({
   checkIn: CheckIn,

@@ -64,6 +64,17 @@ export async function createBooking(sql: Sql, input: CreateBooking): Promise<Boo
   // shortcut: only a booking made here invites friends; the companion tells them through act()'s tell_friend instead,
   // so one booking never sends two cards. Move this into book() if the companion should invite too.
   if (made.created) await inviteFriends(sql, memberId, sessionId);
+  return { created: made.created, result: { booking: made.booking, ...(await confirmation(sql, memberId, sessionId))! } };
+}
+
+/** What she reads beside a session, booked or not: which friends are going (only those who share), the Berries a
+ *  check-in would pay, the price and who will see it. Null when she or the session doesn't exist. */
+export async function confirmation(sql: Sql, memberId: string, sessionId: string): Promise<Omit<BookingCreated, "booking"> | null> {
+  const [me] = await sql<{ sharing: boolean; incognito: boolean }[]>`select sharing, incognito from member where id = ${memberId}`;
+  const [s] = await sql<{ date: string; price_eur: string; booked: boolean }[]>`
+    select date, price_eur, exists (select 1 from booking where member_id = ${memberId} and session_id = ${sessionId}) as booked
+    from session_instance where id = ${sessionId}`;
+  if (!me || !s) return null;
 
   // Her friends: who's booked on this session (only those who share), and their pair multiplier with her.
   const friends = await sql<{ name: string; going: boolean; shares: boolean; multiplier: string | null }[]>`
@@ -85,18 +96,15 @@ export async function createBooking(sql: Sql, input: CreateBooking): Promise<Boo
   const [week] = await sql<{ n: number }[]>`
     select count(*)::int as n from booking b join session_instance si on si.id = b.session_id
     where b.member_id = ${memberId} and si.date between ${monday} and ${sunday}`;
-  const beyondDose = !!plan && week!.n > plan.weekly_dose;
+  // Before she books, this session would count towards the week's dose too.
+  const beyondDose = !!plan && week!.n + (s.booked ? 0 : 1) > plan.weekly_dose;
 
   const price = Number(s.price_eur);
   const seen = me.sharing && !me.incognito && friends.length > 0;
   return {
-    created: made.created,
-    result: {
-      booking: made.booking,
-      friendsGoing: going.map((f) => f.name),
-      expected: quote(going.map((f) => ({ name: f.name, multiplier: Number(f.multiplier ?? 1) })), beyondDose),
-      price: price === 0 ? say("free") : say("pricePaidAtClub", { price }),
-      friendsWillSee: seen ? say("friendsWillSee", { friends: names(friends.map((f) => f.name)) }) : say("nobodySees"),
-    },
+    friendsGoing: going.map((f) => f.name),
+    expected: quote(going.map((f) => ({ name: f.name, multiplier: Number(f.multiplier ?? 1) })), beyondDose),
+    price: price === 0 ? say("free") : say("pricePaidAtClub", { price }),
+    friendsWillSee: seen ? say("friendsWillSee", { friends: names(friends.map((f) => f.name)) }) : say("nobodySees"),
   };
 }
