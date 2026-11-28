@@ -84,6 +84,24 @@ describe.skipIf(!url)("Claude-led member speech route", () => {
     expect(calls[1]!.prompt).toContain("F1");
   });
 
+  it("persists a member-scoped summary and redacts device replies before summarization", async () => {
+    await sql`insert into private_chat_turn(member_id, at, question, reply, local_readings)
+      select 'sophie', ${at}, 'Earlier turn ' || i, 'private-device-value', true from generate_series(1,28) as i`;
+    await sql`insert into private_chat_turn(member_id, at, question, reply) values
+      ('marc', ${at}, 'other-member-secret', 'hi'),
+      ('sophie', '2027-01-01T09:00:00', 'future-secret', 'hi')`;
+    const calls = recording(req => {
+      if (req.task === "mo.chat.summarize") return {summary: "Earlier greetings."};
+      return req.task === "mo.chat.plan" ? {tools: []} : {reply: "Hello."};
+    });
+    await ask("Hello Mo");
+    await ask("Hello again Mo");
+    expect(calls.filter(c => c.task === "mo.chat.summarize")).toHaveLength(1);
+    expect(calls.at(-1)!.prompt).toContain("Earlier greetings.");
+    for (const c of calls) expect(c.prompt).not.toMatch(/private-device-value|other-member-secret|future-secret/);
+    expect(await sql`select member_id from private_chat_turn where conversation_summary is not null`).toEqual([{member_id: "sophie"}]);
+  });
+
   it("shares a supported activity category only for requested personalization, and includes current preferences on ordinary turns", async () => {
     recording(() => ({ reply: "{F1}" }));
     await ask("I like Pilates");
@@ -210,8 +228,9 @@ it("sends the entire transcript past the old character cap and compacts only on 
     question: i === 1 ? "My favourite class is called lantern." : "ordinary ".repeat(80),
     reply: "We can look at your schedule. " + i,
   }));
-  const inputs: {history: typeof history; omittedOlderTurns: number; olderSummary?: unknown[]}[] = [];
+  const inputs: {history: typeof history; omittedOlderTurns: number; olderSummary?: string; relevantExchanges?: typeof history}[] = [];
   const model: Provider = {name: "test", async generate(req) {
+    if (req.task === "mo.chat.summarize") return JSON.stringify({summary: "The member called their favourite class lantern."});
     inputs.push(JSON.parse(req.prompt));
     if (req.task === "mo.chat.plan") return '{"tools":[]}';
     if (inputs.length === 2) throw Error("400 prompt is too long: input exceeds maximum");
@@ -219,9 +238,35 @@ it("sends the entire transcript past the old character cap and compacts only on 
   }};
   expect(await runMoChat(model, {message:"What did I call lantern?", history}, async () => null)).toBe("Lantern.");
   expect(inputs[0]!.history).toEqual(history);
+  expect(inputs[0]!.relevantExchanges).toContainEqual(history[1]);
+  expect(inputs[0]!.olderSummary).toContain("lantern");
   expect(inputs[1]!.history).toEqual(history);
   expect(inputs[2]!.omittedOlderTurns).toBeGreaterThan(0);
   expect(inputs[2]!.history).toContainEqual(history[1]);
   expect(inputs[2]!.history.at(-1)).toEqual(history.at(-1));
   expect(inputs[2]!.olderSummary?.length).toBeGreaterThan(0);
+});
+
+it("reuses verified summaries, extends them, and ignores stale checkpoints after a transcript edit", async () => {
+  const {runMoChat} = await import("../src/server/mo-chat.ts");
+  const turns = Array.from({length: 52}, (_, i) => ({question: "turn " + i, reply: "ok"}));
+  const summaries: {previous: string; exchanges: typeof turns}[] = [];
+  const stored = new Map<number, {fingerprint: string; summary: string}>();
+  const cache = {get: (i: number) => stored.get(i) ?? null, async save(i: number, value: {fingerprint: string; summary: string}) { stored.set(i, value); }};
+  const model: Provider = {name: "test", async generate(req) {
+    if (req.task === "mo.chat.summarize") {
+      summaries.push(JSON.parse(req.prompt));
+      return '{"summary":"Earlier discussion"}';
+    }
+    return req.task === "mo.chat.plan" ? '{"tools":[]}' : '{"reply":"Hello."}';
+  }};
+  async function ask(n: number) { await runMoChat(model, {message: "hello", history: turns.slice(0, n)}, async () => null, cache); }
+  await ask(28);
+  await ask(29);
+  await ask(52);
+  expect(summaries.map(s => s.exchanges.length)).toEqual([24, 24]);
+  expect(summaries[1]!.previous).toBe("Earlier discussion");
+  turns[0]!.question = "corrected";
+  await ask(52);
+  expect(summaries[2]).toEqual({previous: "", exchanges: turns.slice(0, 48)});
 });

@@ -173,12 +173,17 @@ async function momentRows(
   return kept.map((r) => ({ ...toMoment(r), answered: r.answered, friendId: r.friend_id, weeklyDose: r.weekly_dose, socialPaused: blocked.has(r.id) }));
 }
 
-export type ChatTurn = { question: string; reply: string; local_readings: boolean; offered_ids: string[] | null };
+export type ChatTurn = { id: string; summary_key: string | null; conversation_summary: string | null; question: string; reply: string; local_readings: boolean; offered_ids: string[] | null };
 
 export async function chatHistory(sql: Sql, member: string, at: string): Promise<ChatTurn[]> {
   return sql<ChatTurn[]>`
-    select question, reply, local_readings, offered_ids from private_chat_turn
+    select id, summary_key, conversation_summary, question, reply, local_readings, offered_ids from private_chat_turn
     where member_id = ${member} and at <= ${at} order by at, id`;
+}
+
+export async function saveConversationSummary(sql: Sql, member: string, id: string, fingerprint: string, summary: string) {
+  await sql`update private_chat_turn set summary_key = ${fingerprint}, conversation_summary = ${summary}
+    where member_id = ${member} and id = ${id}`;
 }
 
 export async function saveChatTurn(sql: Sql, member: string, at: string, question: string, reply: string, offers: string[] | null, localReadings = false) {

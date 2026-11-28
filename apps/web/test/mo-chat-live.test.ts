@@ -98,3 +98,15 @@ it.skipIf(process.env.MO_LIVE_EVAL !== "1")("evaluates real Claude with a fictio
     }
   }
 }, 120_000);
+
+it.skipIf(process.env.MO_LIVE_EVAL !== "1")("summarizes a correction and recalls the member’s exact words through Claude", async () => {
+  const { runMoChat } = await import("../src/server/mo-chat.ts");
+  const history = Array.from({length: 32}, (_, i) => ({question: "Hello again " + i, reply: "Welcome back."}));
+  history[1] = {question: "I call my Friday break my lantern hour.", reply: "That's a lovely name."};
+  history[17] = {question: "New name for my Friday break: copper comet. Please use that from now on.", reply: "Got it."};
+  let summary = "";
+  const reply = await runMoChat(provider(), {history, message: "What did I rename my end-of-week pause?"},
+    async () => null, {get: () => null, async save(_, checkpoint) { summary = checkpoint.summary; }});
+  assert.match(summary, /copper comet/i);
+  assert.match(reply ?? "", /copper comet/i);
+}, 90_000);

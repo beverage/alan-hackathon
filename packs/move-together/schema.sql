@@ -221,6 +221,8 @@ create table if not exists private_chat_turn (
   local_readings boolean not null default false,
   offered_ids text[]
 );
+alter table private_chat_turn add column if not exists summary_key text;
+alter table private_chat_turn add column if not exists conversation_summary text;
 create index if not exists private_chat_by_member on private_chat_turn(member_id, at, id);
 
 create table if not exists private_conversation_topic (
