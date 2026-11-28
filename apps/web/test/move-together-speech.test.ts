@@ -148,6 +148,14 @@ describe.skipIf(!url)("member speech service", () => {
     expect((await ask("Help me move more")).message).not.toContain("available to book");
   });
 
+  it("answers preference questions using this member’s current memory", async () => {
+    await ask("I like Pilates");
+    const read = await ask("What preferences have you remembered?");
+    expect(read.message).toContain("You like Pilates");
+    expect(read.actions).toEqual([]);
+    expect((await ask("Tell me your preference")).message).toContain("you enjoy");
+  });
+
   it("offers only available sessions, and resolves simultaneous sessions by venue", async () => {
     await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
       values ('same-time', 'pilates', '2026-12-04', '17:00', 'North Hall', 'North', 2, 0, 30),
