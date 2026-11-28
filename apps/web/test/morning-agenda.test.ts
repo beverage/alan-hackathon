@@ -129,6 +129,37 @@ describe.skipIf(!url)("opt-in morning agenda on the existing member routes", () 
     }
   });
 
+  it("refreshes an open agenda when an offered session starts, fills up or becomes her booking", async () => {
+    const before = "2026-12-02T08:29:59", at = "2026-12-02T08:30:00";
+    setNow(before);
+    await say("Turn on my morning agenda at 08:30");
+    try {
+      await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min) values
+        ('agenda-early', 'pilates', '2026-12-02', '08:45', 'Garden Hall', 'test-early', 29, 0, 10),
+        ('agenda-later', 'pilates', '2026-12-02', '19:15', 'Park Hall', 'test-later', 28, 0, 10)`;
+      // Make these two slots preferred over the other seeded sessions.
+      await remember(sql, "sophie", { kind: "loved_it", activity: "pilates" }, before, "pilates-option");
+      setNow(at);
+      await dueEvents(sql, before, at);
+      const initial = await read();
+      expect(initial?.text).toContain("test-early");
+      setNow("2026-12-02T08:46:00");
+      expect((await read())?.text).not.toContain("test-early");
+      expect((await read())?.text).toContain("test-later");
+      await sql`update session_instance set spots_left=0 where id='agenda-later'`;
+      expect((await read())?.text).not.toContain("test-later");
+      await sql`update session_instance set spots_left=8 where id='agenda-later'`;
+      await sql`insert into booking (id, member_id, session_id, created_at)
+        values ('booked-agenda-option','sophie','agenda-later','2026-12-02T08:46:00')`;
+      const booked = await read();
+      expect(booked?.text).toContain("test-later");
+      expect(booked?.text).not.toContain("available to book");
+      expect(booked?.id).toBe(initial!.id);
+    } finally {
+      await sql`delete from session_instance where id in ('agenda-early', 'agenda-later')`;
+    }
+  });
+
   it("gives the existing friend proposal priority, skips pauses and incognito, and honors a spoken opt-out", async () => {
     await say("Turn on my morning agenda");
     setNow("2026-12-03T09:00:00");
