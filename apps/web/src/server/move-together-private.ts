@@ -61,19 +61,20 @@ export async function markUndone(sql: Sql, actionId: string, text: string): Prom
   await sql`update private_action set outcome = 'undone', text = ${text}, undo_until = null where id = ${actionId}`;
 }
 
-/** Her answer to a moment, kept as she gave it. Answering the same moment again keeps the latest answer. */
+/** Her answer to a moment, kept as she gave it (companion.md, section 4): every answer is its own row, so a second
+ *  answer to the same moment does not replace the first. */
 export async function saveAnswer(sql: Sql, a: Answer, level: CareLevel): Promise<void> {
   await sql`insert into private_answer (id, member_id, moment_id, kind, choice, feeling, words, level, at)
-    values (${a.id}, ${a.memberId}, ${a.momentId}, ${a.kind}, ${a.choice}, ${a.feeling}, ${a.words}, ${level}, ${a.at})
-    on conflict (id) do update set choice = excluded.choice, feeling = excluded.feeling, words = excluded.words,
-      level = excluded.level, at = excluded.at`;
+    values (${a.id}, ${a.memberId}, ${a.momentId}, ${a.kind}, ${a.choice}, ${a.feeling}, ${a.words}, ${level}, ${a.at})`;
 }
 
-/** The ids of the moments she has answered by `until`: moments() stops showing them. */
-export async function answeredMoments(sql: Sql, memberId: string, until: string): Promise<string[]> {
-  const rows = await sql<{ moment_id: string }[]>`
-    select distinct moment_id from private_answer where member_id = ${memberId} and at <= ${until}`;
-  return rows.map((r) => r.moment_id);
+/** Every answer she gave by `until`, oldest first: moments() backs off from them. */
+export async function herAnswers(
+  sql: Sql, memberId: string, until: string,
+): Promise<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]> {
+  return sql<Pick<Answer, "momentId" | "choice" | "feeling" | "at">[]>`
+    select moment_id as "momentId", choice, feeling, at from private_answer
+    where member_id = ${memberId} and at <= ${until} order by at, id`;
 }
 
 /** For the demo reset only: deletes what the app wrote to the private store and keeps the seeded history. */

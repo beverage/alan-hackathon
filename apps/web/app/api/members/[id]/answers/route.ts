@@ -3,6 +3,7 @@
 // booking and the friend's card through the same functions the manual routes use, then her private log).
 // The answer is kept in the private store when there is a database. STUB still: the moment comes from
 // fixtures/moments.json, the memory weights aren't stored, and the gentler swap only logs (stubAct). shortcut: replace stubAct with act() once release_spot is built (section 12, step 3).
+import { randomUUID } from "node:crypto";
 import { now } from "@base/core";
 import { db, isConfigured } from "@base/db";
 import { Answer, AnswerMoment, AnswerResult, type AgentAction, type Booking, type DelegateAction } from "@base/shared";
@@ -82,9 +83,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     : care === "ease_off" ? say("easeOff")
     : say("noted");
   const answer = Answer.parse({
-    id: `an-${moment.id}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at,
+    id: `an-${moment.id}-${randomUUID().slice(0, 8)}`, memberId: id, momentId: moment.id, kind: moment.kind, choice: input.choice, feeling: input.feeling ?? null, words, at,
   });
-  // Kept as she gave it, so moments() stops showing the moment she answered.
+  // Kept as she gave it, one row per answer, so moments() stops showing the moment and backs off (section 12).
   if (isConfigured()) await saveAnswer(db(), answer, care);
   return fixture(
     AnswerResult,

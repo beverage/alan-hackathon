@@ -1,19 +1,26 @@
-// moments(member, now) with a moved clock: companion.md check 1, the daily budget and answered moments; the memory
-// weights. Pure, no database, no model. Then the routes with Postgres.
+// moments(member, now) with a moved clock: companion.md check 1, the daily budget, answered moments and backing off
+// (section 12); the memory weights. Pure, no database, no model. Then the routes with Postgres.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setNow } from "@base/core";
 import { connect } from "@base/db";
-import { CurrentMoment, Moment, type MomentKind } from "@base/shared";
+import { CurrentMoment, Moment, type DelegateAction, type MomentKind } from "@base/shared";
 import { migrate, seed } from "../../../db/run.ts";
 import {
-  choiceEvent, isNight, moments, NO_WEIGHTS, preference, weigh, weightsFrom, type CompanionMember, type MemoryEvent,
+  addHours, choiceEvent, isNight, moments, NO_WEIGHTS, preference, weigh, weightsFrom,
+  type CompanionMember, type HerAnswer, type MemoryEvent,
 } from "../src/server/move-together-companion.ts";
 import fixture from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 const due = fixture.map((f) => Moment.parse(f.moment));
-const sophie = (incognito = false, answered: string[] = []): CompanionMember => ({ id: "sophie", incognito, due, answered });
+const ans = (momentId: string, choice: string, at: string, feeling: number | null = null): HerAnswer => ({ momentId, choice, feeling, at });
+const sophie = (incognito = false, answers: HerAnswer[] = []): CompanionMember => ({ id: "sophie", incognito, due, answers });
 const at = (wall: string) => moments(sophie(), wall);
-const card = (id: string, kind: MomentKind, wall: string): Moment => ({ ...due[0]!, id, kind, at: wall });
+/** A made-up moment of hers. A follow-up acts on nothing; anything else is a proposal whose yes books. */
+const card = (id: string, kind: MomentKind, wall: string): Moment => {
+  const action: DelegateAction | null = kind === "afterwards" ? null : "book";
+  return { ...due[0]!, id, kind, at: wall, action };
+};
+const her = (day: Moment[], answers: HerAnswer[] | null = []): CompanionMember => ({ id: "sophie", incognito: false, due: day, answers });
 
 describe("moments(member, now): check 1 of companion.md", () => {
   it("gives one moment in the day: the slow start at 12:25 on the demo Wednesday", () => {
@@ -34,7 +41,7 @@ describe("moments(member, now): check 1 of companion.md", () => {
 
   it("gives none at night, from 21:00 until 08:00", () => {
     for (const t of ["2026-12-02T21:00:00", "2026-12-02T23:30:00", "2026-12-03T00:00:00", "2026-12-03T07:59:59"]) {
-      expect(moments({ id: "sophie", incognito: false, due: [{ ...due[0]!, at: t }], answered: [] }, t)).toBeNull();
+      expect(moments(her([{ ...due[0]!, at: t }]), t)).toBeNull();
     }
     expect(isNight("2026-12-02T20:59:59")).toBe(false);
     expect(isNight("2026-12-03T08:00:00")).toBe(false);
@@ -45,7 +52,7 @@ describe("moments(member, now): check 1 of companion.md", () => {
   });
 
   it("never gives another member's moment", () => {
-    expect(moments({ id: "marc", incognito: false, due, answered: [] }, "2026-12-02T12:25:00")).toBeNull();
+    expect(moments({ id: "marc", incognito: false, due, answers: [] }, "2026-12-02T12:25:00")).toBeNull();
   });
 });
 
@@ -56,29 +63,90 @@ describe("moments(member, now): one unprompted a day, none once answered", () =>
     card("f1", "afterwards", "2026-12-02T17:00:00"),
     card("u3", "friend_going", "2026-12-03T10:00:00"),
   ];
-  const her = (answered: string[] = []): CompanionMember => ({ id: "sophie", incognito: false, due: day, answered });
 
   it("lets only the first unprompted moment of the day through", () => {
-    expect(moments(her(), "2026-12-02T16:30:00")?.id).toBe("u1");
+    expect(moments(her(day), "2026-12-02T16:30:00")?.id).toBe("u1");
   });
 
   it("still lets a follow-up through after the budget is spent", () => {
-    expect(moments(her(), "2026-12-02T17:00:00")?.id).toBe("f1");
+    expect(moments(her(day), "2026-12-02T17:00:00")?.id).toBe("f1");
   });
 
   it("gives none once she has answered, and the held-back one does not take its place", () => {
-    expect(moments(her(["u1"]), "2026-12-02T10:05:00")).toBeNull();
-    expect(moments(her(["u1"]), "2026-12-02T16:30:00")).toBeNull();
+    const yes = [ans("u1", "yes", "2026-12-02T10:05:00")];
+    expect(moments(her(day, yes), "2026-12-02T10:05:00")).toBeNull();
+    expect(moments(her(day, yes), "2026-12-02T16:30:00")).toBeNull();
   });
 
   it("gives a new budget the next day", () => {
-    expect(moments(her(["u1", "f1"]), "2026-12-03T10:00:00")?.id).toBe("u3");
+    const answered = [ans("u1", "yes", "2026-12-02T10:05:00"), ans("f1", "loved_it", "2026-12-02T17:05:00")];
+    expect(moments(her(day, answered), "2026-12-03T10:00:00")?.id).toBe("u3");
   });
 
   it("keeps the demo's Wednesday: the slow start spends the budget, the follow-ups still come", () => {
     const kinds = ["12:25", "13:45", "13:50"].map((t) => at(`2026-12-02T${t}:00`)?.kind);
     expect(kinds).toEqual(["slow_start", "afterwards", "ease_off"]);
-    expect(moments(sophie(false, ["mo-sophie-2"]), "2026-12-02T13:46:00")).toBeNull();
+    expect(moments(sophie(false, [ans("mo-sophie-2", "loved_it", "2026-12-02T13:45:30")]), "2026-12-02T13:46:00")).toBeNull();
+  });
+});
+
+describe("moments(member, now): backing off, companion.md section 12", () => {
+  const day = [
+    card("u1", "slow_start", "2026-12-02T10:00:00"),
+    card("f1", "afterwards", "2026-12-02T11:00:00"),
+    card("u3", "friend_going", "2026-12-03T10:00:00"),
+    card("u4", "friend_going", "2026-12-04T11:00:00"),
+  ];
+
+  it("after one 'not this one', nothing new before the next day", () => {
+    const no = [ans("u1", "not_this_one", "2026-12-02T10:05:00")];
+    expect(moments(her(day, no), "2026-12-02T11:00:00")).toBeNull();
+    expect(moments(her(day, no), "2026-12-03T10:00:00")?.id).toBe("u3");
+  });
+
+  it("after 'not now', the same moment comes back once, not before three hours", () => {
+    const later = [ans("u1", "not_now", "2026-12-02T09:05:00")];
+    const early = [card("u1", "slow_start", "2026-12-02T09:00:00")];
+    expect(moments(her(early, later), "2026-12-02T12:04:59")).toBeNull();
+    expect(moments(her(early, later), "2026-12-02T12:05:00")?.id).toBe("u1");
+    const twice = [...later, ans("u1", "not_now", "2026-12-02T12:10:00")];
+    expect(moments(her(early, twice), "2026-12-02T16:00:00")).toBeNull();
+  });
+
+  it("after 'not feeling well', only follow-ups for two days", () => {
+    const unwell = [ans("u1", "not_feeling_well", "2026-12-02T10:05:00")];
+    expect(moments(her(day, unwell), "2026-12-02T11:00:00")?.id).toBe("f1");
+    expect(moments(her(day, unwell), "2026-12-03T10:00:00")).toBeNull();
+    expect(moments(her(day, unwell), "2026-12-04T11:00:00")?.id).toBe("u4");
+  });
+
+  it("a feeling of 4 or lower eases off the same way, and 5 does not", () => {
+    expect(moments(her(day, [ans("u1", "fine", "2026-12-02T10:05:00", 4)]), "2026-12-03T10:00:00")).toBeNull();
+    expect(moments(her(day, [ans("u1", "fine", "2026-12-02T10:05:00", 5)]), "2026-12-03T10:00:00")?.id).toBe("u3");
+  });
+
+  const week = [
+    card("p1", "slow_start", "2026-12-02T10:00:00"),
+    card("p2", "friend_going", "2026-12-03T10:00:00"),
+    card("p3", "friend_going", "2026-12-04T10:00:00"),
+    card("p4", "friend_going", "2026-12-10T10:00:00"),
+    card("p5", "friend_going", "2026-12-11T10:00:00"),
+  ];
+
+  it("after two ignored proposals in a row, silent for seven days", () => {
+    expect(moments(her(week), "2026-12-03T10:00:00")?.id).toBe("p2");
+    expect(moments(her(week), "2026-12-04T10:00:00")).toBeNull();
+    expect(moments(her(week), "2026-12-10T10:00:00")).toBeNull();
+    expect(moments(her(week), "2026-12-11T10:00:00")?.id).toBe("p5");
+  });
+
+  it("an answer in between breaks the run, and a stub run without her history never counts ignores", () => {
+    expect(moments(her(week, [ans("p1", "yes", "2026-12-02T10:05:00")]), "2026-12-04T10:00:00")?.id).toBe("p3");
+    expect(moments(her(week, null), "2026-12-04T10:00:00")?.id).toBe("p3");
+  });
+
+  it("adds hours on the wall clock, across midnight", () => {
+    expect(addHours("2026-12-02T22:30:00", 3)).toBe("2026-12-03T01:30:00");
   });
 });
 
@@ -162,16 +230,18 @@ describe.skipIf(!url)("GET members/[id]/moment with a database", () => {
     await admin`update member set incognito = false where id = 'sophie'`;
   });
 
-  it("stops showing a moment once she answers it, and the next one still comes", async () => {
+  it("after 'not this one', stops showing it and says nothing new before the next day", async () => {
     expect((await answer("2026-12-02T12:27:00", { momentId: "mo-sophie-1", choice: "not_this_one" })).status).toBe(201);
     expect(await admin`select moment_id, choice from private_answer where member_id = 'sophie'`)
       .toEqual([{ moment_id: "mo-sophie-1", choice: "not_this_one" }]);
     expect((await get("2026-12-02T12:30:00")).moment).toBeNull();
-    expect((await get("2026-12-02T13:45:00")).moment?.kind).toBe("afterwards");
+    expect((await get("2026-12-02T13:45:00")).moment).toBeNull();
+    expect((await get("2026-12-03T09:00:00")).moment?.kind).toBe("friend_going");
   });
 
-  it("keeps one answer per moment when she answers again", async () => {
+  it("keeps every answer as she gave it, one row each", async () => {
     await answer("2026-12-02T12:40:00", { momentId: "mo-sophie-1", choice: "not_now" });
-    expect(await admin`select choice from private_answer where moment_id = 'mo-sophie-1'`).toEqual([{ choice: "not_now" }]);
+    expect(await admin`select choice from private_answer where moment_id = 'mo-sophie-1' order by at`)
+      .toEqual([{ choice: "not_this_one" }, { choice: "not_now" }]);
   });
 });
