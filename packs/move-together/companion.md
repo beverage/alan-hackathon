@@ -2,6 +2,67 @@
 
 Decided by the team on Saturday 28 November at 11:40, confirmed by Alex at 11:45. Where this file disagrees with `thryve-plan.md`, `specs.md` or the README's list, this file wins. Everything marked *proposed* is not agreed yet. This file holds no user id.
 
+## Where it stands
+
+Checked against `main` at 331293f, 28 Nov at 13:35. A tick means merged with a test that proves it. Open pull requests don't count, and nothing has been run on the phones yet. Tick an item in the pull request that finishes it. Where a "passes now" note further down disagrees with this list, this list wins.
+
+**Checks of section 10**
+
+- [x] 1. `moments()` gives one moment at most, none at night or in incognito (`move-together-companion.test.ts`). The triggers in section 4's table aren't plain code yet: the due moments still come from `fixtures/moments.json`.
+- [ ] 2. Stepping the clock gives the cards in order: this passes on the stubs (`move-together.test.ts`). It's left unticked because `due(A, B)` writes only standing bookings so far, not moments.
+- [x] 3. A red flag gives the doctor line and no proposal (`move-together.test.ts`, `move-together-act.test.ts` step 7)
+- [x] 4. No friend, club or clinician route reaches the private store (`move-together.test.ts`)
+- [x] 5. Beyond the dose, or an answer reporting pain, changes no Berries but the flat 2 (`move-together-game.test.ts`, `move-together-memory.test.ts`)
+- [x] 6. Nothing a friend receives holds a reason or a health word (`move-together.test.ts`, `feed.test.ts`, `invitations.test.ts`)
+- [x] 7. `ask` never runs without her yes, and `never` never runs (`move-together-act.test.ts`, `move-together.test.ts`)
+- [x] 8. `PATCH mandate` can't raise `spend_berries`, `share_with_clinician` or `contact_doctor` (`move-together.test.ts`)
+- [x] 9. Outside the plan or beyond the dose is refused and logged (`move-together-act.test.ts`). Step 6 on the phone isn't run yet.
+- [x] 10. Undo restores the state before it (`move-together-act.test.ts`)
+- [x] 11. The agent's booking and a manual one write the same row (`move-together-act.test.ts`)
+- [ ] 12. `backOff()` has a unit test for every row except "says stop", and the standing booking passes (`move-together-standing.test.ts`). It's left unticked because no route calls `backOff()` yet. Only the "two undone automatic actions" row is live, through `act()`.
+- [ ] 13. The clock surviving a restart, and the reset, pass (`demo-clock.test.ts`). Still to prove: stepping to the same time twice writes nothing new.
+
+**Order of work of section 12**
+
+- [x] (1) `act()` with `book` and `tell_friend` behind the card's answers (#20)
+- [x] (2) The log page with undo for `book` (#21, phone `actions`)
+- [x] (3) `release_spot` and `swap_gentler` after an "afterwards" answer at ease off (#22)
+- [ ] (4) Backing off: the plain code and tests are in (#30), but nothing calls it yet
+- [x] (5) The refusals: outside the plan, and the doctor line (#33)
+- [x] (6) The mandate with one standing booking, and its page (#43, phone `mandate`)
+- Nice to have:
+  - [x] Editing memory lines (#38)
+  - [ ] `readIntent` for free speech: the function exists, but `say` still matches the activity by its words
+  - [ ] `move_booking`, `pause_week` by the companion, `invite_friend`, `spend_berries`
+
+**Order of work of section 13**
+
+- [ ] (1) The busy blocks are in the seed, and `act()` refuses a clash (#31). Still to do: the sessions route is a stub, so the list doesn't drop clashes.
+- [ ] (2) `remember` runs on a yes, a decline and a check-in (#38). Still to do: `memoryAllows()` isn't called before ranking.
+- [x] (3) `GET memory` from the store, and delete (#38)
+- [x] (4) The "bad time" and "not for me" answers move the weights (`move-together-memory.test.ts`). The weights only reach proposals with (2).
+- [ ] (5) The Thryve days and `slow_week` from the store (open: #44, #51)
+
+**Checks of section 13**
+
+- [ ] 1. A clash is never booked (`move-together-busy.test.ts`). It's left unticked because nothing proposes sessions yet.
+- [ ] 2. "Bad time" keeps that hour out: this passes on the filter only, which nothing calls yet
+- [x] 3. Each row of the remembering table moves only its weights (`move-together-memory.test.ts`)
+- [ ] 4. No friend name, answer line or id reaches the model: no test yet
+- [x] 5. A deleted line stays deleted and reads as 0 (`move-together-memory.test.ts`)
+- [x] 6. `clashes()` and `isFree()` are tested, and the import test covers `private_busy` (`move-together-busy.test.ts`, `move-together.test.ts`)
+
+**The other sections**
+
+- [x] Section 3: the incognito switch on Profile, honoured by bookings, the feed, invitations and `moments()`
+- [ ] Section 6: a session alone or together, the dose cap and the flat 2 for answering are built (#16, #28). Still to build: the plan completed, a new club, welcome back, a newcomer, and spending.
+- [x] Section 7: the feed (#48, #50)
+- [ ] Section 8: steps 1, 2, 4, 5, 6 and 7 have route tests. Steps 3 and 8 have none, and no step has been run on the phones.
+- [x] Section 9: the toy, a light pass (#45). No voice line plays yet (open question 2).
+- [ ] Section 14: not started
+
+Not merged yet: pause reasons (#49), and Mo's wearable context (#44, #51).
+
 ## 1. What changed
 
 - **Challenges 1 and 2.** Challenge 1 is a companion that remembers you, acts for you and speaks first at the right moment. Challenge 2 is the game. Challenge 3 (the wearable data as a challenge) is dropped, and nothing is sent to a practitioner automatically.
