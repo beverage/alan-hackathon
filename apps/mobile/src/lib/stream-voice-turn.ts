@@ -35,6 +35,7 @@ export async function streamVoiceTurn(stream: AudioStream, token: string, signal
       let endSent = 0;
       let text = "";
       let inactiveSteps = 0;
+      let lastCaption = 0;
       const opened = Date.now();
       const send = (message: object) => ws.send(JSON.stringify(message));
       const fail = (message: string) => reject(new Error(message));
@@ -66,6 +67,8 @@ export async function streamVoiceTurn(stream: AudioStream, token: string, signal
               const word = message.text.trim();
               text += (text && !/^[,.!?;:’']/.test(word) ? " " : "") + word;
               if (text.length > 500) { fail("Try a shorter request."); break; }
+              lastCaption = Date.now();
+              inactiveSteps = 0;
               events.onCaption(text);
               break;
             }
@@ -118,10 +121,11 @@ export async function streamVoiceTurn(stream: AudioStream, token: string, signal
         }
         if (now - lastFrame > 3000) return fail("The microphone stopped delivering audio. Check your input and retry.");
         if (!lastSpeech && !text && now - firstFrame > 12000) return fail("The microphone is silent. Check the input or unmute it, then retry.");
-        const quiet = lastSpeech ? now - lastSpeech : 0;
-        // Use acoustic silence to guard against finishing mid-word on a single semantic VAD prediction.
-        if (events.finishRequested() || (text && inactiveSteps >= 3 && quiet > 450) ||
-            quiet > 1800 || now - firstFrame > 30000) finish();
+        // Gradium emits a prediction every 80 ms. Room noise can keep the microphone
+        // above the energy threshold even after a speaker has finished.
+        const speechEnded = text && (inactiveSteps >= 13 || now - Math.max(lastSpeech, lastCaption) >= 1200);
+        const untranscribedSoundEnded = !text && lastSpeech && now - lastSpeech > 1800;
+        if (events.finishRequested() || speechEnded || untranscribedSoundEnded || now - firstFrame > 30000) finish();
       }, 100);
     });
   } finally {

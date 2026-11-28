@@ -59,6 +59,44 @@ it("sends PCM live, shows incremental words, and submits the complete transcript
   expect(ws.close).toHaveBeenCalledOnce();
 });
 
+it("automatically finishes after sustained provider inactivity even with background noise", async () => {
+  const { ws, events, frame, turn } = await start();
+  ws.receive({ type: "ready" });
+  const noisyFrame = new Int16Array([800, -800]).buffer;
+  frame(noisyFrame);
+  ws.receive({ type: "text", text: "What" });
+  const quietStep = { type: "step", vad: [{ inactivity_prob: 0.95 }] };
+  for (let i = 0; i < 9; i++) {
+    frame(noisyFrame);
+    ws.receive(quietStep);
+    await vi.advanceTimersByTimeAsync(80);
+  }
+  expect(events.onFinishing).not.toHaveBeenCalled();
+  ws.receive({ type: "step", vad: [{ inactivity_prob: 0.1 }] });
+  ws.receive({ type: "text", text: "next?" });
+  for (let i = 0; i < 14; i++) {
+    frame(noisyFrame);
+    ws.receive(quietStep);
+    await vi.advanceTimersByTimeAsync(80);
+  }
+  expect(events.onFinishing).toHaveBeenCalledOnce();
+  ws.receive({ type: "end_of_stream" });
+  expect(await turn).toBe("What next?");
+});
+
+it("auto-sends a quiet speaker's transcript even when no frame crosses the energy threshold", async () => {
+  const { ws, events, frame, turn } = await start();
+  ws.receive({ type: "ready" });
+  frame(new Int16Array([50]).buffer);
+  ws.receive({ type: "text", text: "Hello" });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(events.onFinishing).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(events.onFinishing).toHaveBeenCalledOnce();
+  ws.receive({ type: "end_of_stream" });
+  expect(await turn).toBe("Hello");
+});
+
 it("ending voice closes the socket and microphone without submitting partial words", async () => {
   const { ws, owner, frame, turn, stream } = await start();
   ws.receive({ type: "ready" });
