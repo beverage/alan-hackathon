@@ -186,6 +186,7 @@ export const RefusalReason = z.enum([
   "beyond_dose",
   "see_doctor",
   "not_gentler",
+  "busy",
   "incognito",
   "sharing_off",
   "mandate_never",
@@ -309,7 +310,11 @@ export type CreateCheckIn = z.infer<typeof CreateCheckIn>;
 export const CreatePause = z.object({ memberId: Id, week: Day });
 export type CreatePause = z.infer<typeof CreatePause>;
 
-export const CreateFriendship = z.object({ a: Id, b: Id });
+/** By member id, or by the 6 digits she reads off her friend's profile (spec 3, check 7). */
+export const CreateFriendship = z.union([
+  z.object({ a: Id, b: Id }),
+  z.object({ a: Id, code: z.string().regex(/^\d{6}$/) }),
+]);
 export type CreateFriendship = z.infer<typeof CreateFriendship>;
 
 export const UpdateSharing = z.object({
@@ -482,8 +487,6 @@ export type ProjectorCurrent = z.infer<typeof ProjectorCurrent>;
 export const DemoClock = z.object({ now: WallTime });
 export type DemoClock = z.infer<typeof DemoClock>;
 
-export const MemberSignals = z.object({ now: WallTime, signals: z.array(Signal) });
-export type MemberSignals = z.infer<typeof MemberSignals>;
 
 const BackTest = z.object({ weeks: z.number().int(), lowRate: z.number(), flagRate: z.number(), caught: z.number(), right: z.number() });
 

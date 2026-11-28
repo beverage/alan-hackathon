@@ -118,6 +118,22 @@ The stubs already give these cards and log lines in this order (`fixtures/moment
 
 Step 2 uses Thursday's swim and Friday's Pilates, not a Nordic walk and tai chi: those are not in Sophie's approved plan, so plain code would refuse them. Steps 3 to 5 need made-up history after the demo Wednesday, marked as simulated, and the sessions of the week of 7 December in the seed. Step 1 follows the data, as `data/move-together/cast.md` describes.
 
+### How a step works
+
+There is no background job: moving the clock is the whole simulation. The phones and the screens poll every 2 seconds, so a step shows within 2 seconds. Time changes three kinds of thing:
+
+| Kind | Examples | How it happens |
+| --- | --- | --- |
+| Worked out on read | A session goes from upcoming to open for check-in (15 minutes before) to over; past sessions leave the list; a week becomes paused; a signal's `known_from`; wearable days | A filter on `now()` in the query. Nothing runs |
+| Scripted | Marc's booking for the 12:30 Pilates, Léa back on Friday, the simulated Saturday walk | Seeded rows with `source = 'history'` and a time in the future (`created_at`, `at`, `known_from`). Every read filters on `<= now()`, so a row appears when the clock reaches it |
+| Written by the companion | A moment and its wording (`wordMoment`), a booking made on a yes, an invitation | Never on read: a model call can take 8 seconds, and polls come every 2. When `POST /api/demo/clock` moves the clock from A to B, it runs `due(A, B)`: for each demo member, `moments(member, B)` in plain code, then the model's wording, stored with `source = 'app'`. Unique keys make a second run write nothing. Polls read the stored rows |
+
+- **The clock is one row in Postgres,** so a redeploy or a restart mid-rehearsal keeps it. Every step writes the row, and the server reads it back when it starts (`apps/web/instrumentation.ts`). With no row, `now()` falls back to `DEMO_NOW`. The route's shape stays `{ now }`. One container only, since the clock is held in memory between steps.
+- **The clock can go back.** Every row carries the clock time it was written at, and reads filter on it, so going back hides it again. `POST /api/demo/reset` is for a clean run: it deletes the `source = 'app'` rows, the private store included, and removes the clock row. Scripted rows stay and hide on their own.
+- **`invitation` needs `at` and `source` columns,** like the other tables, so it can be scripted, put in order, hidden until its time and cleared by the reset.
+- **`/desk` holds the controls:** one button per step of the table above, "+15 min", and Reset. A step waits for the wording, at most 8 seconds with the fallback, members in parallel.
+- **No clock that runs on its own at speed:** a step repeats exactly, a running clock doesn't.
+
 ## 9. The toy
 
 A small creature in a corner of the app, with a dot when it has something to say. A tap opens the card and plays the voice line. It never pops up on its own. It is our own creature, not Alan's mascot. The phone already has `expo-audio` and `expo-speech-recognition`, so a voice line from a URL and hold-to-talk need no new native module.
@@ -136,6 +152,7 @@ A small creature in a corner of the app, with a dot when it has something to say
 10. Every action has a log line, and undo restores the state before it. *Proven by:* a route test that books, undoes and compares (the stub checks only the undo window today).
 11. The agent's booking and a manual booking produce the same rows. *Proven by:* a test that runs both.
 12. Each row of the backing-off table, and a standing booking made at 24 hours before and dropped back to ask after a missed check-in. *Proven by:* unit tests with a moved clock.
+13. The clock survives a restart, and a reset removes every `source = 'app'` row, keeps the history and puts the clock back at `DEMO_NOW`. *Proven by:* `apps/web/test/demo-clock.test.ts` against Postgres (passes now). Still to prove once `due()` and the reads exist: stepping to the same time twice writes nothing new, and a scripted row stays hidden until its time.
 
 ## 11. Open
 
@@ -147,6 +164,8 @@ A small creature in a corner of the app, with a dot when it has something to say
 6. Spending Berries has no route yet. It is an API shape, so it must land before 17:00 or wait.
 7. Does voice go through `/api/audio` to text and then `readIntent`, or are the buttons and the text box enough for today?
 8. May the companion free a spot on its own when she reports a red flag, or only stop proposing? Today it only stops.
+9. Does free speech get a real tool loop (the model choosing to read the calendar, the health data or memory), or does plain code call every tool, as section 13 proposes?
+10. Who agrees the memory weights in section 13 before they are built?
 
 ## 12. The companion as a delegate
 
@@ -189,3 +208,75 @@ For each kind of action she says "just do it and tell me" (`auto`), "ask me firs
 
 **Order of work.** Must have, in this order: (1) `act()` with `book` and `tell_friend` behind the card's answers (step 1); (2) the log page with undo for `book`; (3) `release_spot` and `swap_gentler` after an "afterwards" answer at ease off (step 2); (4) backing off for one decline and for two ignored proposals (step 3); (5) the refusals: outside the plan, and the doctor line (steps 6 and 7); (6) the mandate with one standing booking, and its page (steps 4 and 5). Nice to have: `readIntent` for free speech beyond the buttons, `move_booking` with a slot both friends can make, `pause_week` by the companion, editing memory lines, `invite_friend`, `spend_berries`.
 
+
+## 13. Tools and memory
+
+From the team's conversation at 12:30: the companion needs the calendar, the health data, booking, and a memory it adds to and reads from. Everything marked *proposed* is not agreed yet.
+
+**The model calls no tool itself** (*proposed*). AGENTS.md rule 4 still holds: plain code calls each function below, and hands the model only what it needs to word or rank, one moment at a time, with no name and no id. If free speech later needs a real tool loop, the model gets the read-only tools only (calendar, health, recall). Anything that changes something goes through `act()`, so `decide()` runs first, every time.
+
+| Tool | What it gives | Today | Still to do | Owner |
+| --- | --- | --- | --- | --- |
+| **Calendar** | Whether she is free at a time | `private_busy`, seeded with made-up blocks for Sophie, Marc and Léa over the demo week and the week of 7 December, leaving every demo session free. `clashes()` and `isFree()` in the private module. `act()` refuses to book a session that clashes (`busy`, with a fixed sentence) | The sessions route drops clashes before ranking (the route is still a stub, ai lane); `moments()` checks it once built. Nothing is read from a real calendar (decided on 27 Nov) | data |
+| **Health** | Her usual steps, resting heart rate, effort range, sleep, and the `slow_week` signal | The `private_profile`, `private_wearable_day` and `private_signal` tables. The Thryve days are in `data/move-together/` | Load her days from the Thryve data in the seed (T1, T2); `slow_week` in plain code or seeded with `known_from` (T3); `GET signals` reads the store (still a stub). **No HealthKit today:** it needs a native module, so Alex and three phones, and no phone change after 17:00 | data |
+| **Booking** | Book, free a spot, swap for something gentler, tell the friend | Real: `book()` and `unbook()` in `move-together-bookings.ts`, shared with `POST /api/bookings`; `act()` and `swap()` in `move-together-act.ts`, with the log and undo. A yes on a card already goes through it | `POST say` through `act()` (still a stub after `careLevel()` and `decide()`); `move_booking`, `pause_week` and standing bookings (section 12, order of work) | Alex's lane |
+| **Remember** | Writes what she showed and told the companion | Real: `remember()` and `rememberWords()` in the private module, one row per event, once per moment or action. The answers route calls them for every answer, and `undo()` after an undone booking. The steps are plain code in `move-together-memory.ts` | Seeded history for the data lane, so step 8 has older lines too | ai |
+| **Recall** | What the companion knows about her, at `now()` | Real: `recall()` adds the rows and her check-ins up to `now()` (`fold()`), `GET memory`, and `PATCH` and `DELETE memory/[lineId]`. `memoryAllows()` is the filter before ranking | The sessions route and `moments()` call `recall()` and `memoryAllows()` once they're built (both still stubs) | ai |
+
+**How remembering works** (built in `move-together-memory.ts`, plain code, the numbers to tune at a sync):
+
+| What happens | What moves |
+| --- | --- |
+| A yes to a proposal | The activity, the hour and the friend each +0.2 |
+| "Not this one" | The activity −0.2 |
+| Two declines, and she answers "bad time" | That hour −0.5, with the line "14:30 on a weekday is a bad time" |
+| Two declines, and she answers "not for me" | That activity −0.5 |
+| After a session, "loved it" | That activity +0.2 |
+| After a session, "not for me" | That activity −0.5 |
+| Two declines, and she answers "not feeling well" | Nothing in memory: ease off instead (section 12, backing off) |
+| She checked in | The activity +0.1, the friend +0.1 |
+| Booked and did not check in | Nothing in memory: no reproach. A standing booking drops back to ask (section 12) |
+| She undoes an action | The activity and hour of that session −0.2 |
+| An answer after a session | Kept word for word as a line of kind `answer`, weight 0 |
+
+Weights stay between −1 and 1. Each line carries `at`, so stepping the clock back hides it again (section 8, "How a step works"), and the demo reset deletes the `source = 'app'` lines.
+
+**How recalling works** (*proposed*):
+
+- **Before ranking:** an hour or activity at −0.5 or lower is not proposed, and a session that clashes with her calendar is dropped. The rest goes to `rankSessions` in the fixed order, with friends she likes going with first. The ranker never sees the weights.
+- **In `moments()`:** `friend_going` only for a friend at 0 or above and an hour above −0.5.
+- **To the model:** `wordMoment` may get one activity line ("You like Pilates"). Never a friend line, never an answer line, never a name.
+- **On the memory screen:** every line, newest first. She can delete any line: her rows for it are deleted, its weight goes back to 0, and an older check-in doesn't bring it back. Editing puts her words in place of the fixed sentence, and the weight doesn't move.
+
+**Checks.**
+
+1. A session that clashes with a busy block is never proposed or booked by the companion. *Proven by:* a unit test on the sessions filter with a seeded busy block.
+2. After she answers "bad time" for an hour, no proposal at that hour comes back that week. *Proven by:* a unit test with a moved clock.
+3. Each row of the remembering table moves the weights it names, and only those. *Proven by:* unit tests on `remember`.
+4. What reaches the model holds no friend name, no answer line and no id. *Proven by:* a test on the `wordMoment` and `rankSessions` inputs, with the stub provider recording what it got.
+5. A deleted line stays deleted, and its weight reads as 0. *Proven by:* a route test: delete, then `GET memory` and the sessions filter.
+6. A friend's busy blocks reach her routes as free or busy only, never with their label, and no friend, club or clinician route reads `private_busy`. *Proven by:* a unit test on `isFree`, and the import test as for the rest of the private store.
+
+**Order of work.** (1) The busy blocks in the seed and the filter, since the ranker needs them; (2) `remember` on yes, decline and check-in, and `recall` before ranking; (3) `GET memory` from the store, and delete; (4) the "bad time" and "not for me" answers; (5) the Thryve days and `slow_week` from the store. Nice to have: memory lines she edits, a tool loop for free speech, writing bookings to her real calendar.
+
+## 14. Stretch goal: measuring the effect
+
+Alex's lane, after the demo works. The question for the pitch: does taking part change how much members move, and how they feel? The headline measures and the list stay those of `specs.md`, "Engagement signals to collect"; this section says how to build them on what exists now, and what the pivot changed.
+
+**The rules stay.** Health-linked numbers only in aggregate. Friends, clubs and the club screen never receive any of it. In production it needs the member's consent and a legal basis.
+
+**Where the numbers come from:**
+
+| Measure | From |
+| --- | --- |
+| The five headline measures (weekly active, dose met, together rate, booked to attended, completion at 12 weeks) | `booking`, `check_in`, `pair_streak`, `pause`, `plan`, as the specs say. "Weekly active" now counts a check-in or an answer to the companion, since the check-up is gone |
+| What the companion did, and how members took it | The private log: actions done, asked and refused (by reason), undone; proposals accepted, declined, "not now" and ignored; backing off triggered; standing bookings made and dropped |
+| Movement, the closest thing to a health effect | `private_wearable_day` against bookings and check-ins: steps in weeks with a session together against weeks without, and against the member's own baseline before she joined. Totals only, as `fairplay` already does for the dataset |
+| How members feel | The 1 to 10 feeling scores and the care levels from `careLevel()`, in aggregate; how often the doctor line is shown |
+| What is stored nowhere yet | A shortlist shown with each session's rank, an invitation shown, a button used: one append-only `event` table (member, kind, subject, time) and a one-line `track` call where they happen |
+
+**Changed by the pivot:** the specs' "Check-ups and safety" rows now read the companion's answers, the care levels and the doctor line; "flags" and their review are gone.
+
+**Shape.** One route, `GET /api/metrics`, outside `/api/members/[id]`, returning totals and rates only, never a member id. It may not import the private module (the private-store test checks), so the private store gets one sanctioned way out: an aggregate function in `move-together-private.ts` that returns counts over all members and nothing per member, with a test that its output holds no id. A page for the pitch can read the route; nothing a friend or a club sees may.
+
+**The data caveat.** The demo's history is made up and marked simulated, so any effect it shows is illustrative. Say so on the page, beside the line "A hackathon prototype with made-up data. Not a product, not medical advice."

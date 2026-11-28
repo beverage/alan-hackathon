@@ -35,6 +35,8 @@ create table if not exists friendship (
   primary key (a, b),
   check (a < b) -- one row per pair, in id order
 );
+-- A pair added in the app is 'app', so the demo reset removes it. Default 'history': rows from before this column are seeded.
+alter table friendship add column if not exists source text not null default 'history' check (source in ('app', 'history'));
 
 create table if not exists activity_type (
   id text primary key,
@@ -160,8 +162,13 @@ create table if not exists invitation (
   about_member text not null references member(id) on delete cascade,
   session_id text not null references session_instance(id) on delete cascade,
   state text not null default 'shown' check (state in ('shown', 'joined', 'declined')),
-  text text not null
+  text text not null,
+  at text not null, -- not shown before now() reaches it
+  source text not null default 'app' check (source in ('app', 'history'))
 );
+-- For databases made before `at` and `source` (companion.md section 8, "How a step works")
+alter table invitation add column if not exists at text not null default '';
+alter table invitation add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- ── The private store ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -272,6 +279,22 @@ create table if not exists private_memory (
   at text not null,
   source text not null default 'app' check (source in ('app', 'history'))
 );
+-- One row per event (companion.md, section 13): a weight that moves, her edited text, or `forgets` when she deleted the
+-- line. recall() adds them up to now(), so stepping the clock back hides newer memory. A check-in is read from check_in.
+alter table private_memory add column if not exists forgets boolean not null default false;
+create index if not exists private_memory_member on private_memory (member_id, at);
+
+-- Her calendar (companion.md, section 13): made-up busy blocks, nothing read from a real calendar. Wall clock, no zone.
+-- Only she sees a label; a friend's blocks are read as free or busy, never with their label.
+create table if not exists private_busy (
+  id text primary key,
+  member_id text not null references member(id) on delete cascade,
+  starts_at text not null,
+  ends_at text not null check (ends_at > starts_at),
+  label text not null,
+  source text not null default 'history' check (source in ('app', 'history'))
+);
+create index if not exists private_busy_member on private_busy (member_id, starts_at);
 
 -- ── Server data again ────────────────────────────────────────────────────────────────────────────────────────────
 

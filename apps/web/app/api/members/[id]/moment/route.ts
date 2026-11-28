@@ -9,8 +9,8 @@ import { CurrentMoment, Moment, type CareLevel } from "@base/shared";
 import { fixture, ok } from "@/server/http.ts";
 import { moments, type CompanionMember } from "@/server/move-together-companion.ts";
 import { readCompanion } from "@/server/move-together-private.ts";
-import { stubMember } from "@/server/move-together-stub.ts";
 import fixtures from "@packs/move-together/fixtures/moments.json" with { type: "json" };
+import stubMember from "@packs/move-together/fixtures/sharing.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
 

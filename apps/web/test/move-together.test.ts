@@ -10,6 +10,7 @@ import { z } from "zod";
 import { setNow, stubProvider } from "@base/core";
 import * as S from "@base/shared";
 import { draftPlan, rankSessions, readFeedback, readIntent, wordMoment, writeNudge, type Candidate } from "../src/server/move-together-ai.ts";
+import { backOff, dropsToAsk, type Proposal } from "../src/server/move-together-backoff.ts";
 import { canSet, decide, type DecideInput } from "../src/server/move-together-delegate.ts";
 import { careLevel, hasHealthWord, momentLine, say } from "../src/server/move-together-words.ts";
 
@@ -24,14 +25,14 @@ const schemaOf: Record<string, z.ZodType> = {
   booking: S.BookingCreated,
   "check-in": S.CheckInResult,
   pause: S.Pause,
-  friendship: S.Friendship,
   sharing: S.Member,
   profile: S.Profile,
   plan: S.Plan,
   clinician: S.ClinicianView,
   projector: S.ProjectorCurrent,
   "demo-clock": S.DemoClock,
-  signals: S.MemberSignals,
+  // No route serves it: moments() reads her signal from the private store.
+  signals: z.object({ now: S.WallTime, signals: z.array(S.Signal) }),
   fairplay: S.FairPlay,
   moments: z.array(z.object({ level: S.CareLevel, moment: S.Moment })),
   memory: S.MemoryList,
@@ -76,26 +77,17 @@ describe("move-together stub routes", () => {
 
   it("answer with a body their schema accepts", async () => {
     setNow("2026-12-02T13:45:00");
-    const line = (lineId: string) => ({ params: Promise.resolve({ id: "sophie", lineId }) });
     const r = {
       home: await (await import("../app/api/members/[id]/home/route.ts")).GET(get(), id("marc")),
       sessions: await (await import("../app/api/members/[id]/sessions/route.ts")).GET(get(), id("sophie")),
       profile: await (await import("../app/api/members/[id]/profile/route.ts")).GET(get(), id("sophie")),
       sharing: await (await import("../app/api/members/[id]/sharing/route.ts")).PATCH(post({ incognito: true }, "PATCH"), id("sophie")),
-      signals: await (await import("../app/api/members/[id]/signals/route.ts")).GET(get(), id("sophie")),
       moment: await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id("sophie")),
-      answer: await (await import("../app/api/members/[id]/answers/route.ts")).POST(post({ momentId: "mo-sophie-2", choice: "loved_it" }), id("sophie")),
-      memory: await (await import("../app/api/members/[id]/memory/route.ts")).GET(get(), id("sophie")),
-      edit: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).PATCH(post({ text: "Pilates, yes" }, "PATCH"), line("mem-2")),
-      forget: await (await import("../app/api/members/[id]/memory/[lineId]/route.ts")).DELETE(get(), line("mem-4")),
       feed: await (await import("../app/api/members/[id]/feed/route.ts")).GET(get(), id("sophie")),
       say: await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text: "hello" }), id("sophie")),
-      actions: await (await import("../app/api/members/[id]/actions/route.ts")).GET(get(), id("sophie")),
       mandate: await (await import("../app/api/members/[id]/mandate/route.ts")).GET(get(), id("sophie")),
-      booking: await (await import("../app/api/bookings/route.ts")).POST(post({ memberId: "sophie", sessionId: "c08-s2@2026-12-02" })),
       checkIn: await (await import("../app/api/check-ins/route.ts")).POST(post({ memberId: "sophie", method: "code", code: "731904" })),
       pause: await (await import("../app/api/pauses/route.ts")).POST(post({ memberId: "sophie", week: "2026-11-30" })),
-      friendship: await (await import("../app/api/friendships/route.ts")).POST(post({ a: "sophie", b: "marc" })),
       clinician: await (await import("../app/api/clinician/members/[id]/route.ts")).GET(get(), id("sophie")),
       plan: await (await import("../app/api/plans/[id]/route.ts")).PATCH(post({ weeklyDose: 2 }, "PATCH"), id("plan-sophie")),
       approve: await (await import("../app/api/plans/[id]/approve/route.ts")).POST(post({ clinicianId: "claire" }), id("plan-sophie")),
@@ -107,10 +99,7 @@ describe("move-together stub routes", () => {
     for (const [name, res] of Object.entries(r)) expect([name, res.status < 300]).toEqual([name, true]);
     expect(S.MemberHome.parse(await r.home.json()).member.id).toBe("marc");
     expect(S.Member.parse(await r.sharing.json())).toMatchObject({ sharing: true, incognito: true });
-    expect(S.MemoryList.parse(await r.edit.json()).lines.find((l) => l.id === "mem-2")?.text).toBe("Pilates, yes");
-    expect(S.MemoryList.parse(await r.forget.json()).lines.map((l) => l.id)).not.toContain("mem-4");
     expect(S.Feed.parse(await r.feed.json()).items.every((i) => i.at <= "2026-12-02T13:45:00")).toBe(true);
-    expect(S.Friendship.parse(await r.friendship.json())).toMatchObject({ a: "marc", b: "sophie" });
     expect(S.Plan.parse(await r.plan.json()).weeklyDose).toBe(2);
     expect(S.DemoClock.parse(await r.clock.json()).now).toBe("2026-12-02T12:25:00");
   });
@@ -129,11 +118,6 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     const res = await (await import("../app/api/members/[id]/moment/route.ts")).GET(get(), id(member));
     return S.CurrentMoment.parse(await res.json());
   };
-  const answer = async (member: string, body: S.AnswerMoment) => {
-    const res = await (await import("../app/api/members/[id]/answers/route.ts")).POST(post(body), id(member));
-    return S.AnswerResult.parse(await res.json());
-  };
-
   it("stepping the clock gives Sophie's cards in the demo's order, and one moment at most", async () => {
     const steps = [
       ["2026-12-02T12:25:00", "slow_start"],
@@ -146,67 +130,7 @@ describe("move-together companion (checks 1, 2, 3 and 5 of companion.md, on the 
     expect((await momentAt("sophie", "2026-12-02T08:00:00")).moment).toBeNull();
   });
 
-  it("step 1: a yes books the session and tells Marc, two log lines", async () => {
-    setNow("2026-12-02T12:25:00");
-    const yes = await answer("sophie", { momentId: "mo-sophie-1", choice: "yes" });
-    expect(yes.booking?.sessionId).toBe("c08-s2@2026-12-02");
-    expect(yes.actions.map((a) => [a.action, a.outcome])).toEqual([["book", "done"], ["tell_friend", "done"]]);
-    const notThis = await answer("sophie", { momentId: "mo-sophie-1", choice: "not_this_one" });
-    expect([notThis.booking, notThis.actions]).toEqual([null, []]);
-  });
-
-  it("step 2: liked it but stiff moves to ease off; the swap frees Thursday, tells Marc, books Friday, tells Léa", async () => {
-    setNow("2026-12-02T13:45:00");
-    const after = await answer("sophie", { momentId: "mo-sophie-2", choice: "loved_it", words: "Loved it, my back is a bit stiff" });
-    expect([after.level, after.message]).toEqual(["ease_off", say("easeOff")]);
-    setNow("2026-12-02T13:50:00");
-    const swap = await answer("sophie", { momentId: "mo-sophie-3", choice: "yes" });
-    expect(swap.actions.map((a) => [a.action, a.outcome, a.sessionId])).toEqual([
-      ["release_spot", "done", "c06-s1@2026-12-03"],
-      ["tell_friend", "done", "c06-s1@2026-12-03"],
-      ["book", "done", "c08-s3@2026-12-04"],
-      ["tell_friend", "done", "c08-s3@2026-12-04"],
-    ]);
-    for (const a of swap.actions.filter((a) => a.action === "tell_friend")) expect(hasHealthWord(a.text)).toBe(false);
-  });
-
-  it("a red-flag sentence gets the fixed doctor line, nothing booked, and the same Berries as any answer", async () => {
-    setNow("2026-12-02T13:45:00");
-    const fine = await answer("sophie", { momentId: "mo-sophie-2", choice: "loved_it" });
-    const red = await answer("sophie", { momentId: "mo-sophie-2", choice: "fine", words: "My left leg went numb on the way home" });
-    expect([red.level, red.message, red.booking]).toEqual(["see_doctor", say("seeDoctor"), null]);
-    expect(red.help).toEqual([say("doctorToday"), say("emergency")]);
-    expect(red.berries).toBe(fine.berries);
-    setNow("2026-12-02T12:25:00");
-    const yesButNumb = await answer("sophie", { momentId: "mo-sophie-1", choice: "yes", words: "yes but my leg is numb" });
-    expect(yesButNumb.booking).toBeNull();
-    expect(yesButNumb.actions.map((a) => [a.action, a.outcome, a.reason])).toEqual([["book", "refused", "see_doctor"]]);
-  });
-
-  it("steps 6 and 7: an activity outside the plan is refused and logged; a red flag books nothing", async () => {
-    const sayIt = async (text: string) => {
-      const res = await (await import("../app/api/members/[id]/say/route.ts")).POST(post({ text }), id("sophie"));
-      return S.SayResult.parse(await res.json());
-    };
-    const run = await sayIt("Book me the interval run on Saturday");
-    expect(run.actions.map((a) => [a.action, a.outcome, a.reason])).toEqual([["book", "refused", "outside_plan"]]);
-    const numb = await sayIt("My leg has gone numb");
-    expect([numb.level, numb.message, numb.actions[0]?.reason]).toEqual(["see_doctor", say("seeDoctor"), "see_doctor"]);
-    expect(numb.actions.some((a) => a.outcome === "done")).toBe(false);
-  });
-
-  it("undo works inside its window only, and never on a message already sent", async () => {
-    const undo = async (actionId: string) =>
-      (await import("../app/api/members/[id]/actions/[actionId]/undo/route.ts")).POST(get(), {
-        params: Promise.resolve({ id: "sophie", actionId }),
-      });
-    setNow("2026-12-03T10:00:00");
-    const ok = await undo("ac-5");
-    expect(S.ActionLog.parse(await ok.json()).items.find((i) => i.id === "ac-5")?.outcome).toBe("undone");
-    expect((await undo("ac-2")).status).toBe(409);
-    setNow("2026-12-03T13:00:00");
-    expect((await undo("ac-3")).status).toBe(409);
-  });
+  // The answers and memory routes write to the private store now: their checks are in move-together-memory.test.ts.
 
   it("the mandate route refuses to raise what can't be raised, and to change contact_doctor (check 2)", async () => {
     const patch = async (data: unknown) =>
@@ -249,6 +173,15 @@ describe("move-together delegate: decide() (checks 1 and 3 of companion.md, sect
     expect(decide({ ...yes, care: "ease_off", gentler: false }).reason).toBe("not_gentler");
     expect(decide({ ...yes, care: "ease_off", gentler: true }).outcome).toBe("done");
   });
+  it("refuses a session that clashes with her calendar, after the plan and the doctor boundary (section 13)", () => {
+    const yes = { ...base, herYes: true, level: "auto" as const };
+    expect(decide({ ...yes, free: false })).toEqual({ outcome: "refused", reason: "busy" });
+    expect(decide({ ...yes, free: false, origin: "standing" }).reason).toBe("busy");
+    expect(decide({ ...yes, free: false, inPlan: false }).reason).toBe("outside_plan");
+    expect(decide({ ...yes, free: false, care: "see_doctor" }).reason).toBe("see_doctor");
+    expect(decide({ ...yes, free: true }).outcome).toBe("done");
+    expect(decide({ ...yes, action: "release_spot", free: false }).reason).toBe(null);
+  });
   it("tells no friend in incognito or with sharing off, and does nothing on its own in incognito", () => {
     const tell = { ...base, action: "tell_friend" as const, level: "auto" as const };
     expect(decide(tell).outcome).toBe("done");
@@ -258,6 +191,62 @@ describe("move-together delegate: decide() (checks 1 and 3 of companion.md, sect
   });
   it("canSet: only actions that may be raised go to auto", () => {
     expect([canSet("book", "auto"), canSet("pause_week", "auto"), canSet("spend_berries", "auto"), canSet("contact_doctor", "ask")]).toEqual([true, true, false, false]);
+  });
+});
+
+describe("move-together backing off (check 12 of companion.md, one test per row of section 12's table)", () => {
+  let n = 0;
+  const p = (at: string, over: Partial<Proposal> = {}): Proposal => ({
+    id: `p${++n}`, kind: "friend_going", at, activity: "pilates", start: "12:30", status: "accepted", choice: "yes",
+    feeling: null, answeredAt: at, ...over,
+  });
+  const no = (at: string, over: Partial<Proposal> = {}) => p(at, { status: "declined", choice: "not_this_one", ...over });
+
+  it("nothing in her history holds anything back", () => {
+    expect(backOff([p("2026-12-01T09:00:00")], "2026-12-02T09:00:00")).toEqual({ quietUntil: null, silent: false, lessOf: [], askWhy: null, again: null });
+  });
+
+  it("one \"not this one\": no question, that activity drops, nothing new before the next day", () => {
+    const b = backOff([no("2026-12-03T09:00:00", { activity: "walking" })], "2026-12-03T15:00:00");
+    expect([b.quietUntil, b.lessOf, b.askWhy]).toEqual(["2026-12-04T00:00:00", ["walking"], null]);
+    expect(backOff([no("2026-12-03T09:00:00")], "2026-12-04T00:00:00").quietUntil).toBeNull();
+  });
+
+  it("\"not now\": the same proposal may come back once, not before three hours", () => {
+    const later = p("2026-12-02T12:25:00", { id: "mo-1", status: "later", choice: "not_now" });
+    expect(backOff([later], "2026-12-02T13:00:00").again).toEqual({ id: "mo-1", from: "2026-12-02T15:25:00" });
+    expect(backOff([later, p("2026-12-02T15:30:00", { repeatOf: "mo-1", status: "later", choice: "not_now" })], "2026-12-02T16:00:00").again).toBeNull();
+  });
+
+  it("two declines of the same activity or the same hour: ask why once", () => {
+    const two = [no("2026-12-01T09:00:00", { start: "09:00" }), no("2026-12-03T09:00:00", { start: "18:00" })];
+    expect(backOff(two, "2026-12-05T09:00:00").askWhy).toEqual({ activity: "pilates", start: null });
+    const hours = [no("2026-12-01T09:00:00", { activity: "walking" }), no("2026-12-03T09:00:00", { activity: "swimming" })];
+    expect(backOff(hours, "2026-12-05T09:00:00").askWhy).toEqual({ activity: null, start: "12:30" });
+    const asked = [...two, p("2026-12-04T09:00:00", { kind: "two_declines", choice: "bad_time" })];
+    expect(backOff(asked, "2026-12-05T09:00:00").askWhy).toBeNull();
+  });
+
+  it("\"not feeling well\", or a feeling of 4 or lower: quiet for two days", () => {
+    const unwell = p("2026-12-02T13:45:00", { kind: "two_declines", choice: "not_feeling_well" });
+    expect(backOff([unwell], "2026-12-03T09:00:00").quietUntil).toBe("2026-12-04T13:45:00");
+    expect(backOff([p("2026-12-02T13:45:00", { kind: "afterwards", choice: "fine", feeling: 4 })], "2026-12-03T09:00:00").quietUntil).toBe("2026-12-04T13:45:00");
+    expect(backOff([p("2026-12-02T13:45:00", { kind: "afterwards", choice: "fine", feeling: 5 })], "2026-12-03T09:00:00").quietUntil).toBeNull();
+  });
+
+  it("two ignored proposals in a row: silent for seven days, and an answer in between resets it", () => {
+    const ignored = (at: string) => p(at, { status: "ignored", choice: null, answeredAt: null });
+    const b = backOff([ignored("2026-12-03T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00");
+    expect([b.silent, b.quietUntil]).toEqual([true, "2026-12-12T09:00:00"]);
+    expect(backOff([ignored("2026-12-03T09:00:00"), p("2026-12-04T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-06T09:00:00").silent).toBe(false);
+    expect(backOff([ignored("2026-12-03T09:00:00"), ignored("2026-12-05T09:00:00")], "2026-12-12T09:00:00").silent).toBe(false);
+  });
+
+  it("two undone automatic actions of the same kind drop that action back to ask first", () => {
+    const undone = { action: "book" as const, origin: "standing" as const, outcome: "undone" as const };
+    expect(dropsToAsk([undone])).toEqual([]);
+    expect(dropsToAsk([undone, { ...undone, origin: "proposal" }])).toEqual([]);
+    expect(dropsToAsk([undone, undone, { ...undone, action: "move_booking" }])).toEqual(["book"]);
   });
 });
 

@@ -1,19 +1,21 @@
-// STUB: answers a moment from fixtures/moments.json — owner: ai (reading the answer, the care level, the memory) and
-// Alex's lane (act(): the booking, the messages, the log). The checks are already the real plain code: careLevel()
-// puts the red-flag phrases first, and decide() checks the plan, the doctor boundary, incognito and sharing, then the
-// mandate, before each action. The real route then does each action through the same functions the manual routes use,
-// and writes the answer, the memory weights and one row per line of the private log to the private store.
+// Answers a moment. Owners: ai (reading the answer, the care level, the memory) and Alex's lane (act()).
+// Real: careLevel() puts the red-flag phrases first, and a yes to a booking goes through act() (decide(), then the
+// booking and the friend's card through the same functions the manual routes use, then her private log).
+// The gentler swap goes through swap(), one act() per step.
+// Memory is real: each answer moves the weights through eventFor() and remember(), and her words are kept as a line.
+// STUB still: the moment comes from fixtures/moments.json, and the answer itself isn't stored.
 import { now } from "@base/core";
-import { AnswerMoment, AnswerResult, type AgentAction, type Booking, type DelegateAction } from "@base/shared";
+import { db } from "@base/db";
+import { AnswerMoment, AnswerResult, type AgentAction, type Booking } from "@base/shared";
 import { body, fail, fixture } from "@/server/http.ts";
-import { decide } from "@/server/move-together-delegate.ts";
-import { dayName, levelOf, planHasLabel, refusalText, stubMember, undoUntil } from "@/server/move-together-stub.ts";
+import { act, friendIdByName, swap } from "@/server/move-together-act.ts";
+import { eventFor } from "@/server/move-together-memory.ts";
+import { remember, rememberWords, sessionFacts } from "@/server/move-together-private.ts";
+import { dayName } from "@/server/move-together-stub.ts";
 import { careLevel, say } from "@/server/move-together-words.ts";
 import moments from "@packs/move-together/fixtures/moments.json" with { type: "json" };
 
 export const dynamic = "force-dynamic";
-
-type Session = { id: string; activity: string; date: string; start: string };
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const input = await body(req, AnswerMoment);
@@ -24,45 +26,45 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const words = input.words ?? "";
   const care = careLevel({ words, feelings: input.feeling ? [input.feeling] : [], read: null });
   const at = now();
+  const sql = db();
   const lines: AgentAction[] = [];
   const last: { booking: Booking | null; start: string } = { booking: null, start: "" };
-
-  /** One action through decide(), logged whatever the outcome. */
-  const act = (action: DelegateAction, text: string, s: Session | null, gentler?: boolean): boolean => {
-    const d = decide({
-      action, origin: "proposal", herYes: true, level: levelOf(action), care,
-      incognito: stubMember.incognito, sharing: stubMember.sharing,
-      inPlan: s ? planHasLabel(s.activity) : undefined, doseLeft: 3, gentler,
-    });
-    const done = d.outcome === "done";
-    lines.push({
-      id: `ac-${moment.id}-${lines.length + 1}`, memberId: id, action, origin: "proposal", outcome: d.outcome, reason: d.reason,
-      text: d.reason ? refusalText(d.reason, s?.activity ?? "That") : text, sessionId: s?.id ?? null, at,
-      undoUntil: done && s && action !== "tell_friend" ? undoUntil(at, s.date, s.start) : null,
-    });
-    if (done && action === "book" && s) {
-      last.booking = { id: `bk-${id}-${s.id}`, memberId: id, sessionId: s.id, createdAt: at, source: "app" };
-      last.start = s.start;
-    }
-    return done;
-  };
-  const vars = (s: Session) => ({ member: "Sophie", activity: s.activity, day: dayName(s.date), start: s.start });
-  const tell = (friend: string | null, message: string, s: Session) =>
-    friend && act("tell_friend", say("logTold", { friend, message }), s);
 
   const s = moment.session;
   const standing = moment.kind === "standing_offer";
   if (input.choice === "yes" && s && !standing && moment.action === "book") {
-    if (act("book", say("logBooked", vars(s)), s)) tell(moment.friendName, say("tellFriendJoining", vars(s)), s);
+    const made = await act(sql, { memberId: id, action: "book", sessionId: s.id, origin: "proposal", herYes: true, care });
+    if (!made) return fail(404, `no member ${id} or session ${s.id}`);
+    lines.push(made.line);
+    last.booking = made.booking;
+    last.start = s.start;
+    const friendId = made.booking && moment.friendName ? await friendIdByName(sql, id, moment.friendName) : null;
+    const told = friendId ? await act(sql, { memberId: id, action: "tell_friend", friendId, sessionId: s.id, origin: "proposal", herYes: true, care }) : null;
+    if (told) lines.push(told.line);
   }
   if (input.choice === "yes" && s && moment.action === "swap_gentler" && moment.replaces) {
     const r = moment.replaces;
-    const gate = decide({ action: "swap_gentler", origin: "proposal", herYes: true, level: levelOf("swap_gentler"), care, incognito: stubMember.incognito, sharing: stubMember.sharing, inPlan: planHasLabel(s.activity), gentler: true });
-    if (gate.outcome === "done" && act("release_spot", say("logReleased", vars(r)), r)) {
-      tell(r.friendName, say("tellFriendCantMake", vars(r)), r);
-      if (act("book", say("logBooked", vars(s)), s, true)) tell(moment.friendName, say("tellFriendJoining", vars(s)), s);
+    const friendOf = async (name: string | null) => (name ? friendIdByName(sql, id, name) : null);
+    const done = await swap(sql, {
+      memberId: id, from: r.id, fromFriendId: await friendOf(r.friendName), to: s.id, toFriendId: await friendOf(moment.friendName), care,
+    });
+    if (!done) return fail(404, `no member ${id} or session ${s.id}`);
+    lines.push(...done.lines);
+    if (done.booking) {
+      last.booking = done.booking;
+      last.start = s.start;
     }
   }
+
+  // What she showed the companion. Whatever act() decided: a refused yes still says she'd like it.
+  const facts = s ? await sessionFacts(sql, s.id) : null;
+  const friendId = moment.friendName ? await friendIdByName(sql, id, moment.friendName) : null;
+  const event = eventFor({ kind: moment.kind, action: moment.action }, input.choice, facts, friendId);
+  if (event) await remember(sql, id, event, at, moment.id);
+  if (words)
+    await rememberWords(sql, id, moment.id, facts && moment.kind === "afterwards"
+      ? say("memoryAnswer", { words, day: dayName(facts.date), activity: facts.label })
+      : say("memoryAnswerPlain", { words, day: dayName(at.slice(0, 10)) }), at);
 
   const message =
     care === "see_doctor" ? say("seeDoctor")
