@@ -32,15 +32,6 @@ export function names(list: string[]): string {
 /** 0 → "Free", 12 → "12 €". */
 export const price = (eur: number) => (eur === 0 ? "Free" : `${eur} €`);
 
-/** A club sticker's QR carries a link ending in /c/<pattern id>. Returns the pattern id, or null for any other code. */
-export function stickerPattern(scanned: string): string | null {
-  const m = /(?:^|\/)c\/([A-Za-z0-9_-]+)\/?(?:[?#].*)?$/.exec(scanned.trim());
-  return m ? m[1]! : null;
-}
-
-/** The dated session a pattern gives on the day of `now` (the seed names them `<pattern>@<YYYY-MM-DD>`). */
-export const sessionIdFor = (pattern: string, now: string) => `${pattern}@${now.slice(0, 10)}`;
-
 /** The link a member's QR carries: <web address>/f/<their 6-digit code>. */
 export const friendLink = (base: string, code: string) => `${base.replace(/\/+$/, "")}/f/${code}`;
 
