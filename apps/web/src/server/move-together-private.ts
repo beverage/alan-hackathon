@@ -8,7 +8,7 @@ import { z } from "zod";
 import type postgres from "postgres";
 import { SlowWeek, WearableEntry, WearableMetrics, WearableTopic } from "../../../../packages/shared/src/wearable-context.ts";
 import { randomUUID } from "node:crypto";
-import type { Sql } from "@base/db";
+import type { QuerySql, Sql } from "@base/db";
 import type { AgentAction, Answer, CareLevel, DelegateAction, MandateEntry, MandateLevel, MemoryLine, Moment, PauseReason } from "@base/shared";
 import { sharingFriends } from "./move-together-friends.ts";
 import { weekOf } from "./move-together-game.ts";
@@ -34,7 +34,7 @@ export const PRIVATE_TABLES = [
 
 /** Her level for an action: her row in the mandate, else the default. A standing booking makes `book` auto for its
  *  session pattern only: any other session is still "ask first". */
-export async function mandateLevel(sql: Sql, memberId: string, action: DelegateAction, patternId?: string | null): Promise<MandateLevel> {
+export async function mandateLevel(sql: QuerySql, memberId: string, action: DelegateAction, patternId?: string | null): Promise<MandateLevel> {
   const [row] = await sql<{ level: MandateLevel; standing: string | null }[]>`
     select level, standing_pattern_id as standing from private_mandate where member_id = ${memberId} and action = ${action}`;
   if (row?.level === "auto" && row.standing && row.standing !== patternId) return "ask";
@@ -352,7 +352,7 @@ const toAction = (r: ActionRow): LoggedAction => ({
   sessionId: r.session_id, at: r.at, undoUntil: r.undo_until, params: r.params,
 });
 
-export async function logAction(sql: Sql, a: LoggedAction): Promise<void> {
+export async function logAction(sql: QuerySql, a: LoggedAction): Promise<void> {
   await sql`insert into private_action (id, member_id, action, params, origin, outcome, reason, text, session_id, at, undo_until)
     values (${a.id}, ${a.memberId}, ${a.action}, ${sql.json(a.params)}, ${a.origin}, ${a.outcome}, ${a.reason}, ${a.text},
       ${a.sessionId}, ${a.at}, ${a.undoUntil})`;
@@ -364,7 +364,7 @@ export async function findAction(sql: Sql, memberId: string, actionId: string): 
 }
 
 /** Her log up to `until`, newest first. */
-export async function listActions(sql: Sql, memberId: string, until: string): Promise<LoggedAction[]> {
+export async function listActions(sql: QuerySql, memberId: string, until: string): Promise<LoggedAction[]> {
   const rows = await sql<ActionRow[]>`
     select * from private_action where member_id = ${memberId} and at <= ${until} order by at desc, seq desc`;
   return rows.map(toAction);
@@ -376,7 +376,7 @@ export async function markUndone(sql: Sql, actionId: string, text: string): Prom
 
 /** The sessions among `sessionIds` that clash with one of her busy blocks. Plain code, before the ranker sees any
  *  candidate (companion.md, section 13). Unknown session ids are left out. */
-export async function clashes(sql: Sql, memberId: string, sessionIds: string[]): Promise<Set<string>> {
+export async function clashes(sql: QuerySql, memberId: string, sessionIds: string[]): Promise<Set<string>> {
   if (sessionIds.length === 0) return new Set();
   const rows = await sql<{ id: string }[]>`
     with s as (select si.id, (si.date || 'T' || si.start || ':00') as starts_at,
@@ -388,7 +388,7 @@ export async function clashes(sql: Sql, memberId: string, sessionIds: string[]):
 }
 
 /** Free or busy for one session, and nothing else: the only way a friend's calendar is read, so no label leaves. */
-export async function isFree(sql: Sql, memberId: string, sessionId: string): Promise<boolean> {
+export async function isFree(sql: QuerySql, memberId: string, sessionId: string): Promise<boolean> {
   return !(await clashes(sql, memberId, [sessionId])).has(sessionId);
 }
 

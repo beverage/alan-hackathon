@@ -93,6 +93,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     : standing && input.choice === "yes" && s ? say("standingSet", { activity: `${dayName(s.date)} ${s.activity}`, friend: moment.friendName ?? "a friend" })
     : lines[0]?.action === "pause_week" ? lines[0].text
     : last.booking ? say("booked", { start: last.start })
+    : moment.action === "swap_gentler" && lines[0]?.outcome === "refused" ? lines[0].text
     : care === "ease_off" ? say("easeOff")
     : say("noted");
   return fixture(
