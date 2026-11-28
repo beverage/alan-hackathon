@@ -6,13 +6,15 @@ import { randomUUID } from "node:crypto";
 import { now } from "@base/core";
 import type { QuerySql, Sql } from "@base/db";
 import type { AgentAction, Booking, CareLevel } from "@base/shared";
+import { undoMove } from "./move-together-reschedule.ts";
 import { pauseWeek } from "./move-together-pauses.ts";
 import { book, findBooking, unbook } from "./move-together-bookings.ts";
+import { inviteFriends } from "./move-together-invitations.ts";
 import { sharingFriends } from "./move-together-friends.ts";
 import { decide, type Decision } from "./move-together-delegate.ts";
 import { dropsToAsk } from "./move-together-backoff.ts";
 import {
-  findAction, isFree, listActions, logAction, mandateLevel, markUndone, remember, sessionFacts, type LoggedAction,
+  findAction, isFree, latestCare, listActions, logAction, mandateLevel, markUndone, remember, sessionFacts, type LoggedAction,
 } from "./move-together-private.ts";
 import { dayName, refusalText, undoUntil } from "./move-together-stub.ts";
 import { say } from "./move-together-words.ts";
@@ -20,7 +22,7 @@ import { say } from "./move-together-words.ts";
 export type ActInput = {
   memberId: string;
   /** swap_gentler is only the gate of swap(): logged when refused or asked, never when it lets the swap through. */
-  action: "book" | "tell_friend" | "release_spot" | "swap_gentler";
+  action: "book" | "invite_friend" | "tell_friend" | "release_spot" | "swap_gentler";
   sessionId: string;
   /** tell_friend: who hears it. */
   friendId?: string;
@@ -122,7 +124,7 @@ export async function act(sql: QuerySql, input: ActInput): Promise<ActResult | n
   const friend = input.friendId
     ? (await sql<{ name: string }[]>`select name from (${sharingFriends(sql, input.memberId)}) f where id = ${input.friendId}`)[0]?.name
     : undefined;
-  if (input.action === "tell_friend" && !friend) return null;
+  if ((input.action === "tell_friend" || input.action === "invite_friend") && !friend) return null;
   if (input.action === "release_spot") {
     const [held] = await sql`select 1 from booking where member_id = ${input.memberId} and session_id = ${input.sessionId} and source = 'app'`;
     if (!held) return null; // nothing to free, nothing to log
@@ -136,7 +138,7 @@ export async function act(sql: QuerySql, input: ActInput): Promise<ActResult | n
     incognito: f.incognito, sharing: f.sharing, inPlan: f.in_plan, doseLeft: f.dose_left,
     gentler: input.care === "ease_off" ? f.intensity === "low" : undefined,
     // Only what puts her in a session reads her calendar; freeing a spot never needs it.
-    free: input.action === "book" || input.action === "swap_gentler" ? await isFree(sql, input.memberId, input.sessionId) : undefined,
+    free: input.action === "book" || input.action === "invite_friend" || input.action === "swap_gentler" ? await isFree(sql, input.memberId, input.sessionId) : undefined,
   });
   const at = now();
   const vars = { member: f.name, activity: f.label, day: dayName(f.date), start: f.start };
@@ -157,13 +159,22 @@ export async function act(sql: QuerySql, input: ActInput): Promise<ActResult | n
       booking = made?.booking ?? null;
       created = made?.created ?? false;
     }
+  } else if (input.action === "invite_friend") {
+    text = say("logInvited", { friend: friend!, activity: f.label });
+    if (d.outcome === "done") {
+      const held = await sql`select id from booking where member_id = ${input.memberId} and session_id = ${input.sessionId}
+        and created_at <= ${at} for share`;
+      if (!held.length || f.date + "T" + f.start <= at.slice(0, 16) || input.care !== "carry_on"
+        || await latestCare(sql, input.friendId!, at) !== "carry_on"
+        || !(await inviteFriends(sql, input.memberId, input.sessionId, input.friendId)).length) return null;
+    }
   } else {
     const message = say(input.message === "cant_make" ? "tellFriendCantMake" : "tellFriendJoining", vars);
     text = say("logTold", { friend: friend!, message });
     // An in-app card, the only way a friend hears anything. Fixed words, no reason (check 6).
     if (d.outcome === "done")
-      await sql`insert into invitation (id, for_member, about_member, session_id, text, at)
-        values (${`inv-${randomUUID()}`}, ${input.friendId!}, ${input.memberId}, ${input.sessionId}, ${message}, ${at})`;
+      await sql`insert into invitation (id, for_member, about_member, session_id, text, at, requires_booking)
+        values (${`inv-${randomUUID()}`}, ${input.friendId!}, ${input.memberId}, ${input.sessionId}, ${message}, ${at}, ${input.message !== "cant_make"})`;
   }
 
   const line: LoggedAction = {
@@ -239,6 +250,7 @@ export async function undo(sql: Sql, memberId: string, actionId: string): Promis
   const a = await findAction(sql, memberId, actionId);
   if (!a) return "not_found";
   if (a.outcome !== "done" || !a.undoUntil || now() > a.undoUntil) return "too_late";
+  if (a.action === "move_booking") return undoMove(sql, a);
   // shortcut: undoing a booking doesn't tell the friend she won't come; add tell_friend "cant_make" with release_spot.
   if (a.action === "book" && a.params.sessionId) await unbook(sql, memberId, a.params.sessionId);
   // shortcut: a freed spot comes back even if the session filled up meanwhile; check spots_left once booking counts them.

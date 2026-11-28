@@ -7,6 +7,8 @@ import { migrate, seed } from "../../../db/run.ts";
 import { bookingCommand } from "../src/server/move-together-speech.ts";
 import { listActions, recall, setMandate } from "../src/server/move-together-private.ts";
 
+import { openInvitations } from "../src/server/move-together-invitations.ts";
+
 const activities = [{ id: "pilates", label: "Pilates" }, { id: "yoga", label: "Yoga" }];
 describe("booking consent", () => {
   it.each(["When is Pilates?", "I don't want Pilates", "Do I have Pilates?", "Book Pilates if Marc goes",
@@ -46,6 +48,31 @@ describe.skipIf(!url)("member speech service", () => {
     await sql.end();
     await db().end();
   });
+  it("sends one private session invitation on an explicit request, respecting the recipient and the mandate", async () => {
+    const request = "Invite Léa to my Pilates today at 12:30";
+    await sql`delete from invitation`;
+    await sql`delete from booking where member_id = 'lea'`;
+    expect((await ask(request)).message).toContain("Which of your upcoming bookings");
+    await sql`insert into booking (id, member_id, session_id, created_at)
+      values ('invite-booked', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T09:00:00')`;
+    expect((await ask(request)).message).toContain("couldn’t send");
+    await sql`update member set nudge_friends = true where id = 'lea'`;
+    for (const text of ["Don't invite Léa to Pilates", request + " if Marc goes", "When should I invite Léa?"]) {
+      expect((await ask(text)).actions).toEqual([]);
+    }
+    await setMandate(sql, "sophie", "invite_friend", "never", null);
+    expect((await ask(request)).actions).toMatchObject([{ outcome: "refused", reason: "mandate_never" }]);
+    expect(await sql`select id from invitation`).toEqual([]);
+    await setMandate(sql, "sophie", "invite_friend", "ask", null);
+    const replies = await Promise.all([ask(request), ask(request)]);
+    expect(replies.flatMap(r => r.actions)).toMatchObject([{ action: "invite_friend", outcome: "done" }]);
+    expect(await sql`select for_member from invitation`).toEqual([{ for_member: "lea" }]);
+    expect(await openInvitations(sql, "lea")).toMatchObject([{ text: "Sophie is going to Pilates today at 12:30. Join if you're up for it" }]);
+    expect(await sql`select id from booking where member_id = 'lea'`).toEqual([]);
+    await sql`update member set nudge_friends = false where id = 'lea'`;
+    expect(await openInvitations(sql, "lea")).toEqual([]);
+  });
+
   it("keeps weekly attendance separate from bookings in the morning agenda", async () => {
     await sql`insert into booking (id, member_id, session_id, created_at) values
       ('agenda', 'sophie', 'c08-s2@2026-12-02', '2026-12-02T09:00:00')`;
@@ -68,6 +95,48 @@ describe.skipIf(!url)("member speech service", () => {
     await sql`update member set sharing = false where id = 'marc'`;
     expect((await ask("When could I go with Marc?"))?.message).toContain("couldn’t find");
   });
+  it("moves an exact booking inside a full weekly dose, preserves it on failure, and undoes the move once", async () => {
+    const { undo } = await import("../src/server/move-together-act.ts");
+    await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
+      values ('new-sat', 'pilates', '2026-12-05', '10:00', 'Garden Hall', 'North', 2, 0, 30)`;
+    const { createBooking } = await import("../src/server/move-together-bookings.ts");
+    const { feed } = await import("../src/server/move-together-feed.ts");
+    const original = { sessionId: "c08-s3@2026-12-04" };
+    await sql`delete from invitation`;
+    await sql`delete from booking where member_id = 'lea'`;
+    await createBooking(sql, { memberId: "sophie", sessionId: original.sessionId });
+    const invitations = async () => (await feed(sql, "lea", at))!.items.filter(i => i.kind === "invitation");
+    expect(await invitations()).toHaveLength(1);
+    expect(await openInvitations(sql, "lea")).toMatchObject([{ sessionId: original.sessionId }]);
+    await sql`update plan set weekly_dose = 1 where member_id = 'sophie'`;
+    const request = "Move my Pilates from Friday at 17:00 to Saturday at 10:00";
+    expect((await ask(request + " if it rains")).actions).toEqual([]);
+    expect((await ask(request.replace("Saturday", "2026-02-31"))).actions).toEqual([]);
+    expect((await ask(request + " with Marc")).actions).toEqual([]);
+    await setMandate(sql, "sophie", "move_booking", "never", null);
+    expect((await ask(request)).actions[0]?.reason).toBe("mandate_never");
+    await setMandate(sql, "sophie", "move_booking", "ask", null);
+    const move = (await ask(request)).actions[0]!;
+    expect(move).toMatchObject({ action: "move_booking", outcome: "done", sessionId: "new-sat" });
+    expect((await ask(request)).actions).toEqual([]);
+    expect(await openInvitations(sql, "lea")).toEqual([]);
+    expect(await invitations()).toEqual([]);
+    await sql`update plan set status = 'draft' where member_id = 'sophie'`;
+    expect(await undo(sql, "sophie", move.id)).toBe("too_late");
+    expect(await sql`select session_id from booking where member_id='sophie' and source='app'`).toMatchObject([{ session_id: "new-sat" }]);
+    await sql`update plan set status = 'approved' where member_id = 'sophie'`;
+    expect(await undo(sql, "sophie", move.id)).toBe("done");
+    expect(await invitations()).toHaveLength(1);
+    expect(await openInvitations(sql, "lea")).toMatchObject([{ sessionId: original.sessionId }]);
+    expect(await undo(sql, "sophie", move.id)).toBe("too_late");
+    expect(await sql`select session_id from booking where member_id='sophie' and source='app'`).toMatchObject([{ session_id: original.sessionId }]);
+    await sql`update session_instance set spots_left = 0 where id='new-sat'`;
+    expect((await ask(request)).actions).toEqual([]);
+    const next = await ask("Move my Pilates from Friday at 17:00 to the next available slot");
+    expect(next.actions).toMatchObject([{ action: "move_booking", outcome: "done" }]);
+    expect(next.actions[0]!.sessionId).not.toBe("new-sat");
+  });
+
   it("offers only available sessions, and resolves simultaneous sessions by venue", async () => {
     await sql`insert into session_instance (id, activity, date, start, name, area, spots_left, price_eur, duration_min)
       values ('same-time', 'pilates', '2026-12-04', '17:00', 'North Hall', 'North', 2, 0, 30),

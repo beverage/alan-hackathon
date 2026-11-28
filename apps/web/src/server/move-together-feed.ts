@@ -4,6 +4,7 @@
 // hers alone. Only the member's own feed route may import this: it reads the private store. Owner: game.
 import type { Sql } from "@base/db";
 import type { Feed, FeedItem } from "@base/shared";
+import { invitationVisible } from "./move-together-invitations.ts";
 import { spokenUntil } from "./move-together-private.ts";
 import { dayName } from "./move-together-stub.ts";
 import { say } from "./move-together-words.ts";
@@ -63,7 +64,8 @@ export async function feed(sql: Sql, me: string, now: string): Promise<Feed | nu
       where (p.member_id = ${me} or fr.id is not null) and p.week || 'T00:00:00' <= ${now}`,
     sql<Ledger[]>`select id, at, kind, multiplier, amount from ledger_entry where member_id = ${me} and at <= ${now}`,
     sql<{ id: string; session_id: string; at: string; text: string }[]>`
-      select id, session_id, at, text from invitation where for_member = ${me} and at <> '' and at <= ${now}`,
+      select i.id, i.session_id, i.at, i.text from invitation i where i.for_member = ${me} and i.at <> '' and i.at <= ${now}
+        and ${invitationVisible(sql, now)}`,
     spokenUntil(sql, me, now),
     // shortcut: members have no location, so everyone counts as near every club; add a home area to narrow it.
     sql<{ id: string; at: string; club: string; activity_id: string; activity: string; weekday: string; start: string; beginner: boolean }[]>`

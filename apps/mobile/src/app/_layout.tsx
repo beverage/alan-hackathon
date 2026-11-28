@@ -28,7 +28,7 @@ export default function RootLayout() {
           ),
         }}
       >
-        <Stack.Screen name="index" options={{ title: "Who is this phone?" }} />
+        <Stack.Screen name="index" options={{ title: "Choose a profile" }} />
         <Stack.Screen name="notes/index" options={{ title: "Notes" }} />
         <Stack.Screen name="notes/[id]" options={{ title: "Note" }} />
         <Stack.Screen name="scan" options={{ title: "Scan" }} />

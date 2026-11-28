@@ -186,7 +186,13 @@ create table if not exists invitation (
   source text not null default 'app' check (source in ('app', 'history'))
 );
 -- For databases made before `at` and `source` (companion.md section 8, "How a step works")
+alter table invitation add column if not exists member_requested boolean not null default false;
 alter table invitation add column if not exists at text not null default '';
+-- Booking invitations and joining notices remain current only while their sender holds the spot.
+alter table invitation add column if not exists requires_booking boolean not null default false;
+update invitation set requires_booking = true where not requires_booking and
+  (member_requested or id = 'inv-' || about_member || '-' || for_member || '-' || session_id or
+   text like '% is joining you at %');
 alter table invitation add column if not exists source text not null default 'app' check (source in ('app', 'history'));
 
 -- ── The private store ────────────────────────────────────────────────────────────────────────────────────────────
@@ -203,6 +209,13 @@ create table if not exists private_profile (
   resting_hr integer,
   effort_low integer,
   effort_high integer
+);
+
+-- Present only while the member has explicitly opted into a recurring morning agenda.
+create table if not exists private_morning_agenda (
+  member_id text primary key references member(id) on delete cascade,
+  send_at text not null check (send_at ~ '^(0[89]|1[01]):[0-5][0-9]$'),
+  enabled_at text not null
 );
 
 -- Wearable days. Dates already shifted by 364 days; rows after the demo clock exist, so filter by now().
