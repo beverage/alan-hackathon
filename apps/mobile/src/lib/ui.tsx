@@ -55,7 +55,7 @@ const color = {
     streak: "#FFF3E5", // orange50: a pair's streak ("Going together")
     streakLine: "#FFE1C5", // orange100
     onStreak: "#282830",
-    berries: "#FFE14D", // the Berries capsule: the action yellow
+    berries: "#FFFFFF", // the Berries capsule: white, so yellow stays the action's
     onBerries: "#2E2440",
     berry: "#7A4FD0", // the berry drawing
     berryLight: "#A98BEA", // teal300
@@ -86,8 +86,8 @@ const color = {
 export const theme = {
   color,
   font: {
-    /** undefined = the system font (San Francisco on iPhone). */
-    family: undefined as string | undefined,
+    /** The system's rounded face (SF Rounded on iPhone): no font file. undefined = the plain system font. */
+    family: "ui-rounded" as string | undefined,
     size: { display: 30, hero: 26, title: 24, lead: 17, heading: 18, body: 16, small: 14, meta: 13, tiny: 12, big: 22, number: 44 },
     weight: { regular: "400", medium: "500", semibold: "600", bold: "700", heavy: "800" } as const,
   },
@@ -338,12 +338,15 @@ export const MoreIcon = ({ color = c.text }: { color?: string }) => (
 );
 
 /** Paused: two bars, never a broken flame. */
-export const PauseIcon = ({ color = c.textSecondary }: { color?: string }) => (
-  <View style={{ flexDirection: "row", gap: 3 }}>
-    <View style={{ width: 3, height: 11, borderRadius: 1.5, backgroundColor: color }} />
-    <View style={{ width: 3, height: 11, borderRadius: 1.5, backgroundColor: color }} />
-  </View>
-);
+export const PauseIcon = ({ color = c.textSecondary, big = false }: { color?: string; big?: boolean }) => {
+  const bar = { width: big ? 6 : 3, height: big ? 22 : 11, borderRadius: 3, backgroundColor: color };
+  return (
+    <View style={{ flexDirection: "row", gap: big ? 5 : 3 }}>
+      <View style={bar} />
+      <View style={bar} />
+    </View>
+  );
+};
 
 /** The colour of a person's field: the ground of their portrait, or one picked by name. */
 export function fieldFor(name: string): string {
@@ -511,6 +514,7 @@ const s = StyleSheet.create({
     borderRadius: theme.radius.input,
     paddingHorizontal: 16,
     paddingVertical: 14,
+    fontFamily: f.family,
     fontSize: f.size.body,
     color: c.text,
     // Beside a button in a Row, the input is as tall as the button.

@@ -63,6 +63,7 @@ export default function MandateScreen() {
                     >
                       <Text
                         style={{
+                          fontFamily: theme.font.family,
                           fontSize: theme.font.size.meta,
                           fontWeight: on ? theme.font.weight.heavy : theme.font.weight.semibold,
                           color: on ? c.onPrimary : c.textSecondary,

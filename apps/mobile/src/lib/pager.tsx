@@ -2,7 +2,7 @@
 // so no native module and no rebuild. The labels in the header can be tapped too: for VoiceOver, and for anyone who
 // doesn't think to swipe. Owner: screens.
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { Stack } from "expo-router";
+import { Link, Stack } from "expo-router";
 import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
 import { useReduceMotion } from "./toy.tsx";
 import { theme } from "./ui.tsx";
@@ -27,7 +27,17 @@ export function Pager({ pages, start = 0 }: { pages: Page[]; start?: number }) {
     <GoTo.Provider value={go}>
       {/* No back to the picker (Settings has "Stop acting as"), and no edge swipe fighting the pages. */}
       <Stack.Screen
-        options={{ headerTitle: () => <Labels pages={pages} page={page} onPick={go} />, headerBackVisible: false, gestureEnabled: false }}
+        options={{
+          headerTitle: () => <Labels pages={pages} page={page} onPick={go} />,
+          headerBackVisible: false,
+          gestureEnabled: false,
+          // Quiet, so it doesn't read as a fourth page.
+          headerRight: () => (
+            <Link href="/settings">
+              <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.meta, color: theme.color.textTertiary }}>Settings</Text>
+            </Link>
+          ),
+        }}
       />
       <View style={{ flex: 1 }} onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
         {size && (
@@ -70,6 +80,7 @@ function Labels({ pages, page, onPick }: { pages: Page[]; page: number; onPick: 
           >
             <Text
               style={{
+                fontFamily: theme.font.family,
                 fontSize: theme.font.size.lead,
                 fontWeight: on ? theme.font.weight.heavy : theme.font.weight.semibold,
                 color: on ? c.text : c.textTertiary,

@@ -8,7 +8,7 @@ import { NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Mascot } from "../lib/mascot.tsx";
 import { artFor, legacyPostDetails } from "../lib/social-art.ts";
-import { Avatar, AvatarStack, BerryIcon, Body, Card, Heading, Muted, Notice, PauseIcon, Problem, Row, fieldFor, theme } from "../lib/ui.tsx";
+import { Avatar, AvatarStack, BerryIcon, Body, Card, Label, Muted, Notice, PauseIcon, Problem, Row, fieldFor, theme } from "../lib/ui.tsx";
 
 const audience = { member: "Only you", pair: "You two", friends: "Friends", involved: "Those involved", nearby: "Nearby" };
 const title: Record<FeedItem["kind"], string> = {
@@ -48,7 +48,7 @@ function Post({ item, myName }: { item: FeedItem; myName: string }) {
           <Image source={art} resizeMode="cover" accessibilityLabel="Simulated group activity illustration"
             style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} />
           <View style={{ position: "absolute", left: 12, bottom: 12, backgroundColor: c.surface, borderRadius: theme.radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
-            <Text style={{ fontSize: theme.font.size.tiny, fontWeight: theme.font.weight.bold, color: c.text }}>Illustration</Text>
+            <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.tiny, fontWeight: theme.font.weight.bold, color: c.text }}>Illustration</Text>
           </View>
         </View>
       )}
@@ -81,7 +81,7 @@ export default function FeedScreen() {
     </View>}
     ListEmptyComponent={data ? <Card><Body>{groups ? "No group activity updates yet." : "Nothing here yet."}</Body></Card> : undefined}
     renderItem={({ item, index }) => <View style={{ gap: theme.space.gap }}>
-      {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Heading>{longDate(item.at.slice(0, 10))}</Heading>}
+      {items[index - 1]?.at.slice(0, 10) !== item.at.slice(0, 10) && <Label>{longDate(item.at.slice(0, 10))}</Label>}
       <Post item={item} myName={me?.name ?? "You"} />
     </View>}
     ListFooterComponent={<Notice>{NOTICE}</Notice>} />;

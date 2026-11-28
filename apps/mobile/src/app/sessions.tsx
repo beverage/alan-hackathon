@@ -33,7 +33,7 @@ export default function Sessions() {
         >
           <Row style={{ gap: 14, alignItems: "flex-start" }}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>{s.start}</Text>
+              <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>{s.start}</Text>
               <Body style={{ fontWeight: theme.font.weight.bold }}>{s.name}</Body>
               <Muted>
                 {s.area} · {s.durationMin} min · {price(s.priceEur)}
@@ -43,7 +43,7 @@ export default function Sessions() {
               {friendsGoing > 0 ? (
                 <>
                   {friendNames.length > 0 && <AvatarStack names={friendNames} />}
-                  <Text style={{ fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: c.primary }}>
+                  <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: c.primary }}>
                     {friendsGoing === 1 ? "1 friend" : `${friendsGoing} friends`}
                   </Text>
                 </>

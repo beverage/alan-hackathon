@@ -6,7 +6,7 @@ import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { usePoll } from "@base/shared/poll";
 import type { MemberHome } from "@base/shared";
 import { api } from "../lib/api.ts";
-import { NOTICE, longDate } from "../lib/move-together.ts";
+import { NOTICE, blend, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Pager, usePager } from "../lib/pager.tsx";
 import { Mascot } from "../lib/mascot.tsx";
@@ -20,7 +20,6 @@ import {
   Card,
   ChevronIcon,
   ChoiceRow,
-  Divider,
   fieldFor,
   formatMultiplier,
   Heading,
@@ -28,7 +27,6 @@ import {
   Muted,
   Notice,
   PauseIcon,
-  PlanDots,
   Problem,
   Row,
   Screen,
@@ -77,7 +75,7 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
           onPress={() => router.push("/check-in")}
           style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, paddingLeft: 26, paddingRight: 8 }}
         >
-          <Text style={{ fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.onAction }}>Check in together</Text>
+          <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.onAction }}>Check in together</Text>
           <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.text, alignItems: "center", justifyContent: "center" }}>
             <ChevronIcon color={c.action} />
           </View>
@@ -89,8 +87,8 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
         <>
           <Row style={{ gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <Muted>{longDate(home.now)}</Muted>
               <Title>Hi {home.member.name}</Title>
+              <Muted>{longDate(home.now)}</Muted>
             </View>
             <Berries amount={home.berries} />
             <Mascot hasSomething={hasSomething} onPress={openCompanion} size={48} />
@@ -124,13 +122,13 @@ function HomePage({ hasSomething }: { hasSomething: boolean }) {
             <Row key={f.id} style={{ gap: 14, backgroundColor: fieldFor(f.name), borderRadius: theme.radius.pill, padding: 10, paddingRight: 22 }}>
               <Avatar name={f.name} size={56} ring />
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>{f.name}</Text>
+                <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>{f.name}</Text>
                 <Muted>{f.paused ? "Paused, it's safe" : f.streakWeeks === 0 ? "No streak yet" : `Week ${f.streakWeeks} together`}</Muted>
               </View>
               {f.paused ? (
-                <PauseIcon color={c.text} />
+                <PauseIcon color={c.text} big />
               ) : (
-                <Text style={{ fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>×{formatMultiplier(f.multiplier)}</Text>
+                <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.big, fontWeight: theme.font.weight.heavy, color: c.text }}>×{formatMultiplier(f.multiplier)}</Text>
               )}
             </Row>
           ))}
@@ -163,10 +161,13 @@ function Together({ me, friend }: { me: string; friend: MemberHome["friends"][nu
       accessibilityLabel={`${big} ${small}`}
       style={{ height: d + drop, marginHorizontal: -theme.space.screen, overflow: "hidden" }}
     >
-      <View style={{ position: "absolute", left: -d * 0.22, top: 0, width: d, height: d, borderRadius: d / 2, backgroundColor: fieldFor(me) }} />
-      <View
-        style={{ position: "absolute", right: -d * 0.22, top: drop, width: d, height: d, borderRadius: d / 2, backgroundColor: fieldFor(friend.name), opacity: 0.86 }}
-      />
+      <View style={{ position: "absolute", left: width - d * 0.78, top: drop, width: d, height: d, borderRadius: d / 2, backgroundColor: fieldFor(friend.name) }} />
+      {/* Her field on top, clipped round; inside it, the friend's disc again in the colour the two make together. */}
+      <View style={{ position: "absolute", left: -d * 0.22, top: 0, width: d, height: d, borderRadius: d / 2, backgroundColor: fieldFor(me), overflow: "hidden" }}>
+        <View
+          style={{ position: "absolute", left: width - d * 0.56, top: drop, width: d, height: d, borderRadius: d / 2, backgroundColor: blend(fieldFor(me), fieldFor(friend.name)) }}
+        />
+      </View>
       <View style={[portrait, { left: 22, top: 20 }]}>
         <Avatar name={me} size={96} />
       </View>
@@ -177,15 +178,15 @@ function Together({ me, friend }: { me: string; friend: MemberHome["friends"][nu
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit
-          style={{ fontSize: 84, lineHeight: 88, fontWeight: theme.font.weight.heavy, letterSpacing: -3.5, color: c.text }}
+          style={{ fontFamily: theme.font.family, fontSize: 84, lineHeight: 88, fontWeight: theme.font.weight.heavy, letterSpacing: -3, color: c.text }}
         >
           {big}
         </Text>
-        <Text style={{ fontSize: theme.font.size.hero, fontWeight: theme.font.weight.bold, color: c.text }}>{small}</Text>
+        <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.hero, fontWeight: theme.font.weight.bold, color: c.text }}>{small}</Text>
       </View>
       {!friend.paused && friend.streakWeeks > 0 && (
-        <View style={{ position: "absolute", left: 22, bottom: 30, backgroundColor: c.action, borderRadius: theme.radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}>
-          <Text style={{ fontSize: theme.font.size.heading, fontWeight: theme.font.weight.heavy, color: c.onAction }}>
+        <View style={{ position: "absolute", left: 22, bottom: 30, backgroundColor: c.surface, borderRadius: theme.radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}>
+          <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.heading, fontWeight: theme.font.weight.heavy, color: c.text }}>
             ×{formatMultiplier(friend.multiplier)} together
           </Text>
         </View>
@@ -228,18 +229,14 @@ function PlanCard({ plan, memberId, onBook }: { plan: MemberHome["plan"]; member
         ? "The approved plan"
         : "General suggestions, not personalised yet";
   return (
-    <Card style={{ padding: 18, gap: 14 }}>
-      <Row style={{ gap: 12, alignItems: "flex-start" }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Heading>Your plan this week</Heading>
-          <Muted>{footer}</Muted>
-        </View>
-        <Heading style={{ fontSize: theme.font.size.big }}>
-          {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"}` : `${done} of ${dose}`}
-        </Heading>
-      </Row>
-      <Divider dashed />
-      <PlanDots done={done} total={dose} />
-    </Card>
+    <Row style={{ gap: 12, paddingHorizontal: 6 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Heading>Your plan this week</Heading>
+        <Muted>{footer}</Muted>
+      </View>
+      <Heading style={{ fontSize: theme.font.size.big }}>
+        {done === 0 ? `${dose} ${dose === 1 ? "session" : "sessions"}` : `${done} of ${dose}`}
+      </Heading>
+    </Row>
   );
 }

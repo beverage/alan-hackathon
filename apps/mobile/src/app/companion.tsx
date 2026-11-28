@@ -13,11 +13,11 @@ import { api } from "../lib/api.ts";
 import { COMPANION_LIMITS, NOTICE, clock, longDate } from "../lib/move-together.ts";
 import { useUser } from "../lib/session.ts";
 import { Mascot } from "../lib/mascot.tsx";
-import { Berries, Body, Button, Card, Input, Label, MoreIcon, Muted, Note, NoteText, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
+import { Berries, Body, Button, Card, Input, Label, MoreIcon, Muted, Notice, Pill, Problem, Row, Screen, fieldFor, theme } from "../lib/ui.tsx";
 
 const FEELINGS = Array.from({ length: 10 }, (_, i) => i + 1);
 /** The message bar's two buttons: the input's corners, so the three read as one row. */
-const bar = { paddingHorizontal: 18, borderRadius: theme.radius.input };
+const bar = { paddingHorizontal: 18, borderRadius: theme.radius.input, borderWidth: 0, backgroundColor: theme.color.surface };
 
 /** One line of the thread: something said (hers on the right), or the companion's reply with what it did. */
 type Line = { text: string; mine?: boolean } | { reply: AnswerResult | SayResult };
@@ -89,7 +89,7 @@ export default function Companion() {
               returnKeyType="send"
               submitBehavior="submit"
               onSubmitEditing={(e) => void speak(e.nativeEvent.text)}
-              style={{ flex: 1 }}
+              style={{ flex: 1, borderWidth: 0 }}
             />
             <Button title="Send" variant="secondary" disabled={!draft.trim() || busy !== null} onPress={() => void speak()} style={bar} />
           </Row>
@@ -112,6 +112,7 @@ export default function Companion() {
             <Pill tone="neutral" big>
               <Text
                 style={{
+                  fontFamily: theme.font.family,
                   fontSize: theme.font.size.small,
                   fontWeight: theme.font.weight.bold,
                   color: theme.color.textSecondary,
@@ -126,7 +127,7 @@ export default function Companion() {
             </Pill>
           )}
           {moment.session && (
-            <Pill tone="good" big>
+            <Pill tone="surface" big style={moment.friendName ? { backgroundColor: fieldFor(moment.friendName) } : undefined}>
               {`${moment.session.activity} · ${moment.session.start}${moment.friendName ? ` · with ${moment.friendName}` : ""}`}
             </Pill>
           )}
@@ -147,16 +148,16 @@ export default function Companion() {
                       style={({ pressed }) => ({
                         width: 48,
                         height: 48,
-                        borderRadius: 12,
+                        borderRadius: 24,
                         borderWidth: theme.border.width,
-                        borderColor: on ? c.primary : c.line,
+                        borderColor: on ? c.text : c.line,
                         alignItems: "center",
                         justifyContent: "center",
-                        backgroundColor: on ? c.primary : c.surface,
+                        backgroundColor: on ? c.text : c.surface,
                         opacity: pressed ? 0.75 : 1,
                       })}
                     >
-                      <Text style={{ fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: on ? c.onPrimary : c.text }}>{n}</Text>
+                      <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.body, fontWeight: theme.font.weight.heavy, color: on ? c.onPrimary : c.text }}>{n}</Text>
                     </Pressable>
                   );
                 })}
@@ -179,9 +180,7 @@ export default function Companion() {
               />
             ))}
           </View>
-          <Note>
-            <NoteText>Only you see your answers. Your friends never do.</NoteText>
-          </Note>
+          <Muted style={{ textAlign: "center" }}>Only you see your answers. Your friends never do.</Muted>
         </>
       )}
       {sendError && <Problem>That didn&apos;t go through. Try again in a moment. ({sendError})</Problem>}
@@ -244,7 +243,7 @@ function Bubble({ children, mine }: { children: ReactNode; mine?: string }) {
           : { alignSelf: "flex-start", backgroundColor: c.surface, borderTopLeftRadius: theme.radius.bubbleTail },
       ]}
     >
-      <Text style={{ fontSize: theme.font.size.heading, lineHeight: 26, fontWeight: theme.font.weight.semibold, color: c.text }}>
+      <Text style={{ fontFamily: theme.font.family, fontSize: theme.font.size.heading, lineHeight: 26, fontWeight: theme.font.weight.semibold, color: c.text }}>
         {children}
       </Text>
     </View>
@@ -268,9 +267,6 @@ function openMenu() {
   );
 }
 
-/** The companion's limits, in the server's own words, in full. A fixed sentence, so it stays on the page. */
-const Limits = () => (
-  <Note>
-    <NoteText>{COMPANION_LIMITS}</NoteText>
-  </Note>
-);
+/** The companion's limits, in the server's own words, in full: a fixed sentence, so it stays on the page, as the
+ *  quiet line that opens the thread. */
+const Limits = () => <Muted style={{ textAlign: "center", paddingHorizontal: 12 }}>{COMPANION_LIMITS}</Muted>;
